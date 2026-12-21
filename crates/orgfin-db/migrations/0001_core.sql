@@ -395,7 +395,9 @@ CREATE TABLE expense (
     kind                TEXT    NOT NULL DEFAULT 'standard'
                         CHECK (kind IN ('standard', 'reimbursement', 'supplemental')),
     parent_expense_id   INTEGER REFERENCES expense(id),
-    resolution_id       INTEGER UNIQUE REFERENCES resolution(id),
+    resolution_id       INTEGER REFERENCES resolution(id),   -- one live expense per resolution (index below)
+    -- A DV redone after cancellation: the cancelled expense this one replaces.
+    replaces_expense_id INTEGER UNIQUE REFERENCES expense(id),
     payee_name          TEXT    NOT NULL,
     payee_position      TEXT,
     purpose             TEXT    NOT NULL,
@@ -423,8 +425,35 @@ CREATE TABLE expense (
     CHECK (lr_document_id       IS NULL OR released_on    IS NOT NULL),
     CHECK (lr_adopted_on        IS NULL OR lr_document_id IS NOT NULL),
     CHECK (closed_on            IS NULL OR lr_document_id IS NOT NULL),
-    CHECK (cancelled_on         IS NULL OR released_on    IS NULL)
+    -- Cancelling a released expense: see trigger expense_cancel_guard.
+    CHECK (cancelled_on         IS NULL OR lr_document_id IS NULL)
 ) STRICT;
+
+-- One resolution : one live DV : one liquidation report. A cancelled expense
+-- frees its resolution for a replacement.
+CREATE UNIQUE INDEX expense_one_live_per_resolution ON expense (resolution_id)
+    WHERE resolution_id IS NOT NULL AND cancelled_on IS NULL;
+
+-- A replacement redoes a cancelled expense under the same resolution and
+-- project.
+CREATE TRIGGER expense_replacement_target
+BEFORE INSERT ON expense
+WHEN NEW.replaces_expense_id IS NOT NULL
+ AND NOT EXISTS (SELECT 1 FROM expense o
+                  WHERE o.id = NEW.replaces_expense_id AND o.cancelled_on IS NOT NULL
+                    AND o.resolution_id IS NEW.resolution_id AND o.project_id = NEW.project_id)
+BEGIN
+    SELECT RAISE(ABORT, 'a replacement expense redoes a cancelled expense under the same resolution and project');
+END;
+
+CREATE TRIGGER expense_keys_fixed
+BEFORE UPDATE OF project_id, resolution_id, replaces_expense_id ON expense
+WHEN NEW.project_id IS NOT OLD.project_id
+  OR NEW.replaces_expense_id IS NOT OLD.replaces_expense_id
+  OR (OLD.resolution_id IS NOT NULL AND NEW.resolution_id IS NOT OLD.resolution_id)
+BEGIN
+    SELECT RAISE(ABORT, 'an expense cannot change project, resolution or the expense it replaces');
+END;
 
 CREATE VIEW expense_status AS
 SELECT x.id AS expense_id, p.semester_id,
@@ -610,6 +639,17 @@ BEGIN
 END;
 
 -- A replacement corrects a reversed entry of the same kind.
+-- A reversal carries its original's expense and resolution (or none), so
+-- per-expense sums such as net released include it.
+CREATE TRIGGER journal_entry_reversal_links
+BEFORE INSERT ON journal_entry
+WHEN NEW.kind = 'reversal'
+ AND (NEW.expense_id IS NOT (SELECT expense_id FROM journal_entry WHERE id = NEW.reverses_entry_id)
+   OR NEW.resolution_id IS NOT (SELECT resolution_id FROM journal_entry WHERE id = NEW.reverses_entry_id))
+BEGIN
+    SELECT RAISE(ABORT, 'a reversal carries the expense and resolution of the entry it reverses');
+END;
+
 CREATE TRIGGER journal_entry_replacement_target
 BEFORE INSERT ON journal_entry
 WHEN NEW.replaces_entry_id IS NOT NULL
@@ -627,6 +667,27 @@ CREATE TRIGGER journal_line_no_update BEFORE UPDATE ON journal_line
 BEGIN SELECT RAISE(ABORT, 'the journal is append-only; post a reversal'); END;
 CREATE TRIGGER journal_line_no_delete BEFORE DELETE ON journal_line
 BEGIN SELECT RAISE(ABORT, 'the journal is append-only; post a reversal'); END;
+
+-- An expense is cancelled only once every peso released for it has come back
+-- (its releases reversed), and only with its DV voided. The milestone dates
+-- stay: they record what happened. A cancelled expense is final.
+CREATE TRIGGER expense_cancel_guard
+BEFORE UPDATE OF cancelled_on ON expense
+WHEN NEW.cancelled_on IS NOT NULL
+ AND (COALESCE((SELECT SUM(l.amount) FROM journal_line l JOIN journal_entry e ON e.id = l.entry_id
+                 WHERE e.expense_id = NEW.id AND l.fund_id IS NOT NULL), 0) <> 0
+      OR (NEW.dv_document_id IS NOT NULL
+          AND (SELECT status FROM document WHERE id = NEW.dv_document_id) IS NOT 'void'))
+BEGIN
+    SELECT RAISE(ABORT, 'cancel an expense only after its release is reversed and its DV voided');
+END;
+
+CREATE TRIGGER expense_cancelled_is_final
+BEFORE UPDATE ON expense
+WHEN OLD.cancelled_on IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'a cancelled expense cannot be changed; redo it with a replacement');
+END;
 
 -- ---------------------------------------------------------------------------
 -- Petty cash vouchers and expense receipts

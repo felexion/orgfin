@@ -332,6 +332,119 @@ pub fn complete_receipts(
     Ok(entry)
 }
 
+/// Cancels an expense whose cash went out by mistake (wrong payee, wrong
+/// amount on the DV): reverses its release and any cash return, voids its DV
+/// (the number stays used) and marks the expense cancelled. The withdrawn
+/// cash stays in Cash on Hand until deposited or released again. Refused once
+/// receipts are recorded: money actually spent is liquidated, not cancelled.
+/// Returns the reversal entries. Redo the DV with [`replace_expense`].
+pub fn cancel_expense(
+    tx: &Transaction,
+    expense_id: i64,
+    date: &str,
+    reason: &str,
+    recorded_by: &str,
+    now: &str,
+) -> R<Vec<i64>> {
+    tx.execute_batch("SAVEPOINT cancel_expense")?;
+    let result = cancel_expense_inner(tx, expense_id, date, reason, recorded_by, now);
+    match result {
+        Ok(v) => {
+            tx.execute_batch("RELEASE cancel_expense")?;
+            Ok(v)
+        }
+        Err(e) => {
+            tx.execute_batch("ROLLBACK TO cancel_expense; RELEASE cancel_expense")?;
+            Err(e)
+        }
+    }
+}
+
+fn cancel_expense_inner(
+    tx: &Transaction,
+    expense_id: i64,
+    date: &str,
+    reason: &str,
+    recorded_by: &str,
+    now: &str,
+) -> R<Vec<i64>> {
+    let (cancelled, dv, receipts): (bool, Option<i64>, i64) = tx
+        .query_row(
+            "SELECT cancelled_on IS NOT NULL, dv_document_id,
+                    (SELECT COUNT(*) FROM expense_receipt WHERE expense_id = x.id)
+               FROM expense x WHERE id = ?1",
+            [expense_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?
+        .ok_or_else(|| rule(format!("expense {expense_id} does not exist")))?;
+    if cancelled {
+        return Err(rule("the expense is already cancelled"));
+    }
+    if receipts > 0 {
+        return Err(rule(
+            "receipts are recorded for this expense; liquidate it instead of cancelling",
+        ));
+    }
+    let entries: Vec<i64> = {
+        let mut stmt = tx.prepare(
+            "SELECT e.id FROM journal_entry e
+              WHERE e.expense_id = ?1 AND e.kind IN ('disbursement', 'cash_return')
+                AND NOT EXISTS (SELECT 1 FROM journal_entry r WHERE r.reverses_entry_id = e.id)
+              ORDER BY e.id DESC",
+        )?;
+        let rows = stmt.query_map([expense_id], |r| r.get(0))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    let mut reversals = Vec::with_capacity(entries.len());
+    for entry in entries {
+        reversals.push(reverse_entry(tx, entry, date, reason, recorded_by, now)?);
+    }
+    if let Some(dv) = dv {
+        tx.execute(
+            "UPDATE document SET status = 'void', voided_on = ?1, void_reason = ?2
+              WHERE id = ?3 AND status = 'issued'",
+            params![date, reason, dv],
+        )?;
+    }
+    tx.execute(
+        "UPDATE expense SET cancelled_on = ?1 WHERE id = ?2",
+        params![date, expense_id],
+    )?;
+    Ok(reversals)
+}
+
+/// Redoes a cancelled expense: a new expense under the same resolution and
+/// project, with the same DV lines and fund shares, linked to the one it
+/// replaces. It starts unissued; correct its lines before the new DV is
+/// issued, and the release rules apply as for any expense.
+pub fn replace_expense(tx: &Transaction, cancelled_expense: i64, now: &str) -> R<i64> {
+    tx.execute(
+        "INSERT INTO expense (project_id, kind, parent_expense_id, resolution_id, payee_name, payee_position,
+                              purpose, activity_starts_on, activity_ends_on, replaces_expense_id, created_at)
+         SELECT project_id, kind, parent_expense_id, resolution_id, payee_name, payee_position,
+                purpose, activity_starts_on, activity_ends_on, id, ?2
+           FROM expense WHERE id = ?1",
+        params![cancelled_expense, now],
+    )?;
+    if tx.changes() == 0 {
+        return Err(rule(format!("expense {cancelled_expense} does not exist")));
+    }
+    let new = tx.last_insert_rowid();
+    tx.execute(
+        "INSERT INTO expense_line (expense_id, line_no, particulars, quantity_milli, unit_cost, amount, is_contingency)
+         SELECT ?1, line_no, particulars, quantity_milli, unit_cost, amount, is_contingency
+           FROM expense_line WHERE expense_id = ?2",
+        params![new, cancelled_expense],
+    )?;
+    tx.execute(
+        "INSERT INTO expense_fund_share (expense_id, fund_id, amount)
+         SELECT ?1, fund_id, amount FROM expense_fund_share WHERE expense_id = ?2",
+        params![new, cancelled_expense],
+    )?;
+    Ok(new)
+}
+
 /// Moves money between funds as a resolution states it (Res. 47 style: exact
 /// amount per fund). `moves` lists (fund, signed amount) and must net to zero.
 pub fn fund_transfer(
@@ -490,6 +603,18 @@ pub fn reverse_entry(
         .ok_or_else(|| rule("no semester is open"))?;
     let mut e = NewEntry::new(semester, EntryKind::Reversal, date);
     e.reverses_entry_id = Some(entry_id);
+    // The reversal belongs to the same expense and resolution as the
+    // original, so per-expense sums (net released) include it.
+    let (expense, resolution): (Option<i64>, Option<i64>) = tx
+        .query_row(
+            "SELECT expense_id, resolution_id FROM journal_entry WHERE id = ?1",
+            [entry_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .ok_or_else(|| rule(format!("entry {entry_id} does not exist")))?;
+    e.expense_id = expense;
+    e.resolution_id = resolution;
     e.reason = Some(reason.to_owned());
     e.recorded_by = Some(recorded_by.to_owned());
     post_entry(tx, &e, now)

@@ -500,3 +500,139 @@ fn a_reversal_cannot_overdraw() {
         "nothing of the refused reversal remains"
     );
 }
+
+fn stage_and_dv(conn: &Connection, x: i64) -> (String, Option<String>) {
+    conn.query_row(
+        "SELECT s.stage, d.status FROM expense_status s JOIN expense x ON x.id = s.expense_id
+           LEFT JOIN document d ON d.id = x.dv_document_id WHERE s.expense_id = ?1",
+        [x],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+    .unwrap()
+}
+
+#[test]
+fn dv_released_by_mistake_is_cancelled_and_replaced() {
+    let mut conn = orgfin_db::open_in_memory().unwrap();
+    let o = seed(&conn);
+    let tx = conn.transaction().unwrap();
+    postings::opening_balance(
+        &tx,
+        o.sem,
+        "2026-08-10",
+        &[Opening {
+            fund_id: o.mf,
+            location_id: o.bank,
+            amount: 5_000_00,
+        }],
+        NOW,
+    )
+    .unwrap();
+    let (res, x) = simple_expense(&tx, &o, "30", &[(o.mf, 1_200_00)]);
+    postings::withdraw_for_expense(&tx, x, o.bank, "2026-09-03", Some("WS-1"), NOW).unwrap();
+    let release = postings::release_expense(&tx, x, "2026-09-04", NOW).unwrap();
+    assert_eq!(fund_balance(&tx, o.mf), 3_800_00);
+
+    // The cancel guard holds against a hand edit.
+    expect_err(
+        tx.execute(
+            "UPDATE expense SET cancelled_on = '2026-09-05' WHERE id = ?1",
+            [x],
+        ),
+        "after its release is reversed and its DV voided",
+    );
+
+    let reversals = postings::cancel_expense(
+        &tx,
+        x,
+        "2026-09-05",
+        "released to the wrong payee",
+        "Alex Sample",
+        NOW,
+    )
+    .unwrap();
+    assert_eq!(reversals.len(), 1);
+    assert_eq!(audit(&tx, release).0, "reversed");
+    assert_eq!(
+        stage_and_dv(&tx, x),
+        ("cancelled".into(), Some("void".into()))
+    );
+    assert_eq!(fund_balance(&tx, o.mf), 5_000_00);
+    assert_eq!(
+        location_balance(&tx, o.cash),
+        1_200_00,
+        "the withdrawn cash is back on hand"
+    );
+    let released_on: Option<String> = tx
+        .query_row("SELECT released_on FROM expense WHERE id = ?1", [x], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(
+        released_on.as_deref(),
+        Some("2026-09-04"),
+        "milestones stay as they happened"
+    );
+    expect_err(
+        postings::release_expense(&tx, x, "2026-09-06", NOW),
+        "cancelled",
+    );
+    expect_err(
+        tx.execute(
+            "UPDATE expense SET payee_name = 'Someone' WHERE id = ?1",
+            [x],
+        ),
+        "a cancelled expense cannot be changed",
+    );
+
+    // The replacement: same resolution, new DV, released once.
+    let y = postings::replace_expense(&tx, x, NOW).unwrap();
+    let (resolution, replaces): (i64, i64) = tx
+        .query_row(
+            "SELECT resolution_id, replaces_expense_id FROM expense WHERE id = ?1",
+            [y],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((resolution, replaces), (res, x));
+    sign_dv(&tx, y, "2026-09-06");
+    postings::release_expense(&tx, y, "2026-09-07", NOW).unwrap();
+    assert_eq!(fund_balance(&tx, o.mf), 3_800_00);
+    assert_eq!(location_balance(&tx, o.cash), 0);
+
+    // One live expense per resolution.
+    expect_err(postings::replace_expense(&tx, x, NOW), "UNIQUE");
+    assert_eq!(ledger::books_difference(&tx).unwrap(), 0);
+}
+
+#[test]
+fn spent_money_is_liquidated_not_cancelled() {
+    let mut conn = orgfin_db::open_in_memory().unwrap();
+    let o = seed(&conn);
+    let tx = conn.transaction().unwrap();
+    postings::opening_balance(
+        &tx,
+        o.sem,
+        "2026-08-10",
+        &[Opening {
+            fund_id: o.mf,
+            location_id: o.cash,
+            amount: 5_000_00,
+        }],
+        NOW,
+    )
+    .unwrap();
+    let (_res, x) = simple_expense(&tx, &o, "31", &[(o.mf, 1_000_00)]);
+    postings::release_expense(&tx, x, "2026-09-04", NOW).unwrap();
+    tx.execute(
+        "INSERT INTO expense_receipt (expense_id, receipt_date, particulars, amount, created_at)
+         VALUES (?1, '2026-09-05', 'Supplies', 40000, ?2)",
+        rusqlite::params![x, NOW],
+    )
+    .unwrap();
+    expect_err(
+        postings::cancel_expense(&tx, x, "2026-09-06", "changed plans", "Alex Sample", NOW),
+        "liquidate it instead",
+    );
+    assert_eq!(stage_and_dv(&tx, x).0, "released");
+}

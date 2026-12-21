@@ -123,13 +123,13 @@ Someone at the enrollment table will key PHP 1,000 as PHP 100, or pick the wrong
 - `hidden_pair` is true for an original and its reversal posted in the same semester. Transaction listings may leave such a pair out together, as a "hide corrected entries" toggle, and the totals don't change. A reversal posted in a later semester is never hidden. It shows in that semester as a prior-period correction, and the closed semester's report stays as it was printed.
 - `collection_receipt_audit` gives each booklet receipt record a status (`active`, `reversed`, `replacement`, `void`). The duplicate-number check skips a replacement, which shares its original's number on purpose.
 
-**Open: a voided DV after release (your call).** Reversing a release or withdrawal nets the money, but the expense keeps `released_on` and `withdrawn_on`, so it can't be released again. My recommendation:
-1. Leave the milestone dates as they are. They record what happened, and clearing them is an edit of history.
-2. Reverse the release, and the withdrawal or redeposit the cash. Then void the DV document, which keeps its number.
-3. Allow `cancelled_on` on a released expense once its net release is zero. That means replacing the CHECK with a trigger.
-4. If the payout should still happen, create a new expense row with `replaces_expense_id` and issue a new DV number. `expense.resolution_id` becomes unique among non-cancelled expenses (a partial index), so "one resolution : one live DV : one LR" still holds.
-
-The alternative is to clear the dates in place. It's simpler, but an auditor would see a DV number with no trace of why it was redone.
+**A DV released by mistake: cancel and replace** (Philip, 2026-12-21).
+- `postings::cancel_expense(expense, date, reason, recorded_by)` reverses the release and any cash return, voids the DV document (its number stays used), and sets `cancelled_on`, all in one savepoint. It is refused once receipts are recorded: money actually spent is liquidated, not cancelled.
+- The milestone dates stay as they happened. Trigger `expense_cancel_guard` allows `cancelled_on` only when the expense's fund lines net to zero and its DV is void. A cancelled expense is final (`expense_cancelled_is_final`).
+- Withdrawn cash stays in Cash on Hand until it is released again or deposited.
+- `postings::replace_expense(cancelled)` creates a new expense under the same resolution and project. It copies the DV lines and fund shares, links back through `replaces_expense_id` (trigger `expense_replacement_target`), and starts unissued, so its lines can be corrected before the new DV.
+- `expense.resolution_id` is unique among non-cancelled expenses (`expense_one_live_per_resolution`), so one resolution still has one live DV and one LR.
+- A reversal carries its original's `expense_id` and `resolution_id` (trigger `journal_entry_reversal_links`), so per-expense sums include it.
 
 ## Allocations
 
@@ -193,3 +193,5 @@ Every payment goes through `postings::record_collection`; the test compares the 
 - **Expenses without a project proposal** (Philip, 2026-12-21), such as bulk-buying receipt booklets, still need a budget-release resolution. The resolution's sponsor is the payee and proponent, stored on `resolution.sponsor_name` and `sponsor_position`. The project row carries only a name, and the DV cites the resolution alone.
 
 - **Promissory cap base** (Philip, 2026-12-21): the treasurer enters `semester.expected_members` when setting up the fee schedule, prefilled with last semester's actual headcount. The cap is 10% of that, and the session screen shows the live count beside it.
+
+- **DV released by mistake** (Philip, 2026-12-21): cancel and replace, as described under Corrections. Dates are never cleared.
