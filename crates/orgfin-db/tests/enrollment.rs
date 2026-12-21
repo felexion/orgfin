@@ -443,7 +443,8 @@ fn fines_other_income_and_reversal() {
 
     // Reversing the collection mirrors lines and payments; the fine and the
     // enrollment are owed again.
-    let r = postings::reverse_entry(&tx, e, "2026-09-23", "wrong member", NOW).unwrap();
+    let r =
+        postings::reverse_entry(&tx, e, "2026-09-23", "wrong member", "Alex Sample", NOW).unwrap();
     assert_eq!(
         entry_lines(&tx, r),
         want.iter()
@@ -460,12 +461,12 @@ fn fines_other_income_and_reversal() {
         .unwrap();
     assert_eq!(paid, 0);
     expect_err(
-        postings::reverse_entry(&tx, r, "2026-09-24", "undo", NOW),
+        postings::reverse_entry(&tx, r, "2026-09-24", "undo", "Alex Sample", NOW),
         "cannot itself be reversed",
     );
     expect_err(
-        postings::reverse_entry(&tx, e, "2026-09-24", "again", NOW),
-        "UNIQUE",
+        postings::reverse_entry(&tx, e, "2026-09-24", "again", "Alex Sample", NOW),
+        "already reversed",
     );
     assert_eq!(ledger::books_difference(&tx).unwrap(), 0);
 }

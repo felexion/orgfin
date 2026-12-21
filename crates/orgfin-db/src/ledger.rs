@@ -12,9 +12,13 @@
 //! * each payment equals the sum of its lines, and payments sum to the cash in;
 //! * afterwards, no touched fund and no touched location is below zero;
 //! * routing: for every kind with source records (payments, releases, cash
-//!   returns, withdrawals, category income, closes, reversals) the lines are
+//!   returns, withdrawals, category income, closes) the lines are
 //!   re-derived from those records (see [`crate::derive`]) and must match
 //!   exactly. A balanced entry posted to the wrong funds is refused.
+//!
+//! A reversal (storno) carries no lines: it names the entry, a reason and who
+//! recorded it, and the database writes the exact mirror (see migration
+//! triggers `journal_entry_reversal_*`).
 //!
 //! `post_entry` is crate-private. The app posts through the intents in
 //! [`crate::postings`], which never take journal lines from the caller.
@@ -103,6 +107,11 @@ pub(crate) struct NewEntry {
     pub expense_id: Option<i64>,
     pub document_id: Option<i64>,
     pub reverses_entry_id: Option<i64>,
+    /// Required on a reversal: why, and who recorded it.
+    pub reason: Option<String>,
+    pub recorded_by: Option<String>,
+    /// A correction: the reversed entry this one is posted in place of.
+    pub replaces_entry_id: Option<i64>,
     pub income_category_id: Option<i64>,
     pub payments: Vec<NewPayment>,
     pub lines: Vec<NewLine>,
@@ -120,6 +129,9 @@ impl NewEntry {
             expense_id: None,
             document_id: None,
             reverses_entry_id: None,
+            reason: None,
+            recorded_by: None,
+            replaces_entry_id: None,
             income_category_id: None,
             payments: Vec::new(),
             lines: Vec::new(),
@@ -270,7 +282,11 @@ pub(crate) fn post_entry(
 }
 
 fn post_entry_inner(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64, LedgerError> {
-    check_shape(entry)?;
+    if entry.kind == EntryKind::Reversal {
+        check_reversal(tx, entry)?;
+    } else {
+        check_shape(entry)?;
+    }
 
     let status: Option<String> = tx
         .query_row(
@@ -330,8 +346,9 @@ fn post_entry_inner(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64
 
     tx.execute(
         "INSERT INTO journal_entry (semester_id, kind, entry_date, memo, reference, resolution_id,
-             expense_id, document_id, reverses_entry_id, income_category_id, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+             expense_id, document_id, reverses_entry_id, income_category_id, created_at,
+             reason, recorded_by, replaces_entry_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         params![
             entry.semester_id,
             entry.kind.as_str(),
@@ -344,6 +361,9 @@ fn post_entry_inner(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64
             entry.reverses_entry_id,
             entry.income_category_id,
             now,
+            entry.reason,
+            entry.recorded_by,
+            entry.replaces_entry_id,
         ],
     )?;
     let entry_id = tx.last_insert_rowid();
@@ -382,6 +402,9 @@ fn post_entry_inner(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64
         }
     }
 
+    // Balance checks read what was written: a reversal's lines are generated
+    // by the database.
+    let funds: BTreeSet<i64> = written(tx, entry_id, "fund_id")?;
     for &fund_id in &funds {
         let (balance, name): (i64, String) = tx.query_row(
             "SELECT balance, name FROM fund_balance WHERE fund_id = ?1",
@@ -396,7 +419,7 @@ fn post_entry_inner(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64
             });
         }
     }
-    let locations: BTreeSet<i64> = entry.lines.iter().filter_map(|l| l.location_id).collect();
+    let locations: BTreeSet<i64> = written(tx, entry_id, "location_id")?;
     for &location_id in &locations {
         let (balance, name): (i64, String) = tx.query_row(
             "SELECT balance, name FROM location_balance WHERE location_id = ?1",
@@ -415,6 +438,54 @@ fn post_entry_inner(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64
     check_after(tx, entry)?;
 
     Ok(entry_id)
+}
+
+fn written(tx: &Transaction, entry_id: i64, column: &str) -> Result<BTreeSet<i64>, LedgerError> {
+    let mut stmt = tx.prepare(&format!(
+        "SELECT DISTINCT {column} FROM journal_line WHERE entry_id = ?1 AND {column} IS NOT NULL"
+    ))?;
+    let rows = stmt.query_map([entry_id], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// A storno: names an ordinary entry not yet reversed, gives a reason and
+/// who recorded it, and carries no lines or payments of its own. The
+/// database writes the exact mirror.
+fn check_reversal(tx: &Transaction, e: &NewEntry) -> Result<(), LedgerError> {
+    if !e.lines.is_empty() || !e.payments.is_empty() {
+        return Err(rule(
+            "a reversal's lines are generated by the database; pass none",
+        ));
+    }
+    let blank = |v: &Option<String>| v.as_deref().is_none_or(|s| s.trim().is_empty());
+    if blank(&e.reason) || blank(&e.recorded_by) {
+        return Err(rule("a reversal needs a reason and who recorded it"));
+    }
+    let orig = e
+        .reverses_entry_id
+        .ok_or_else(|| rule("a reversal names the entry it reverses"))?;
+    let kind: String = tx
+        .query_row(
+            "SELECT kind FROM journal_entry WHERE id = ?1",
+            [orig],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| rule(format!("entry {orig} does not exist")))?;
+    if kind == "reversal" {
+        return Err(rule(
+            "a reversal cannot itself be reversed; post the entry again",
+        ));
+    }
+    let reversed: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM journal_entry WHERE reverses_entry_id = ?1)",
+        [orig],
+        |r| r.get(0),
+    )?;
+    if reversed {
+        return Err(rule(format!("entry {orig} is already reversed")));
+    }
+    Ok(())
 }
 
 fn check_shape(entry: &NewEntry) -> Result<(), LedgerError> {
@@ -514,9 +585,6 @@ fn same(mut expected: Vec<Derived>, mut got: Vec<Derived>) -> Result<(), LedgerE
     }
 }
 
-/// (enrollment, note, fine, amount) of a payment.
-type PaymentKey = (Option<i64>, Option<i64>, Option<i64>, i64);
-
 fn rule(msg: impl Into<String>) -> LedgerError {
     LedgerError::Rule(msg.into())
 }
@@ -526,7 +594,10 @@ fn rule(msg: impl Into<String>) -> LedgerError {
 fn check_routing(tx: &Transaction, e: &NewEntry) -> Result<(), LedgerError> {
     use EntryKind::*;
     let all: Vec<Derived> = e.lines.iter().map(as_derived).collect();
-    if !e.payments.is_empty() && !matches!(e.kind, Income | Reversal) {
+    if e.replaces_entry_id.is_some() && e.kind != Income {
+        return Err(rule("only collections are corrected by replacement"));
+    }
+    if !e.payments.is_empty() && !matches!(e.kind, Income) {
         return Err(rule("only income entries carry payments"));
     }
     match e.kind {
@@ -707,52 +778,8 @@ fn check_routing(tx: &Transaction, e: &NewEntry) -> Result<(), LedgerError> {
             }
             Ok(())
         }
-        Reversal => {
-            let orig = e
-                .reverses_entry_id
-                .ok_or_else(|| rule("a reversal names the entry it reverses"))?;
-            let kind: String = tx.query_row(
-                "SELECT kind FROM journal_entry WHERE id = ?1",
-                [orig],
-                |r| r.get(0),
-            )?;
-            if kind == "reversal" {
-                return Err(rule(
-                    "a reversal cannot itself be reversed; post the entry again",
-                ));
-            }
-            let mut stmt = tx.prepare(
-                "SELECT fund_id, location_id, fee_part_id, amount FROM journal_line WHERE entry_id = ?1",
-            )?;
-            let expected: Vec<Derived> = stmt
-                .query_map([orig], |r| {
-                    Ok(Derived {
-                        fund_id: r.get(0)?,
-                        location_id: r.get(1)?,
-                        fee_part_id: r.get(2)?,
-                        amount: -r.get::<_, i64>(3)?,
-                    })
-                })?
-                .collect::<Result<_, _>>()?;
-            same(expected, all)?;
-            let mut stmt = tx.prepare(
-                "SELECT enrollment_id, promissory_note_id, fine_id, -amount FROM payment WHERE entry_id = ?1",
-            )?;
-            let mut want: Vec<PaymentKey> = stmt
-                .query_map([orig], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
-                .collect::<Result<_, _>>()?;
-            let mut have: Vec<_> = e
-                .payments
-                .iter()
-                .map(|p| (p.enrollment_id, p.promissory_note_id, p.fine_id, p.amount))
-                .collect();
-            want.sort();
-            have.sort();
-            if want != have {
-                return Err(rule("a reversal mirrors the original's payments"));
-            }
-            Ok(())
-        }
+        // Checked in check_reversal; the database writes the mirror.
+        Reversal => Ok(()),
     }
 }
 

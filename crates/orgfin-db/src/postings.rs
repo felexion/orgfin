@@ -19,10 +19,6 @@ use crate::ledger::{post_entry, EntryKind, LedgerError, NewEntry, NewLine, NewPa
 use crate::rules;
 
 type R<T> = Result<T, LedgerError>;
-/// (id, amount, enrollment, note, fine)
-type PaymentRow = (i64, i64, Option<i64>, Option<i64>, Option<i64>);
-/// (fund, location, amount, payment, fee part)
-type LineRow = (Option<i64>, Option<i64>, i64, Option<i64>, Option<i64>);
 
 fn rule(msg: impl Into<String>) -> LedgerError {
     LedgerError::Rule(msg.into())
@@ -110,12 +106,18 @@ pub struct Collection<'a> {
 
 /// Records a collection and its booklet receipt. Returns the entry id.
 pub fn record_collection(tx: &Transaction, c: &Collection, now: &str) -> R<i64> {
+    collect(tx, c, None, now)
+}
+
+/// `replaces`: (reversed entry, its receipt record) when correcting.
+fn collect(tx: &Transaction, c: &Collection, replaces: Option<(i64, i64)>, now: &str) -> R<i64> {
     if c.items.is_empty() {
         return Err(rule("a receipt pays for at least one thing"));
     }
     let mut e = NewEntry::new(c.semester_id, EntryKind::Income, c.date);
     e.reference = Some(c.receipt_no.to_owned());
     e.income_category_id = c.category_id;
+    e.replaces_entry_id = replaces.map(|r| r.0);
     for (i, item) in c.items.iter().enumerate() {
         let (payment, lines) = match *item {
             Pay::Enrollment {
@@ -158,8 +160,8 @@ pub fn record_collection(tx: &Transaction, c: &Collection, now: &str) -> R<i64> 
     let entry = post_entry(tx, &e, now)?;
     tx.execute(
         "INSERT INTO collection_receipt (semester_id, receipt_no, receipt_date, payer_member_id, payer_name,
-                                         received_by, session_id, entry_id, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                                         received_by, session_id, entry_id, created_at, replaces_receipt_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             c.semester_id,
             c.receipt_no,
@@ -169,7 +171,8 @@ pub fn record_collection(tx: &Transaction, c: &Collection, now: &str) -> R<i64> 
             c.received_by,
             c.session_id,
             entry,
-            now
+            now,
+            replaces.map(|r| r.1)
         ],
     )?;
     Ok(entry)
@@ -466,58 +469,73 @@ pub fn turnover(
     )
 }
 
-/// Undoes an entry with its mirror image, payments included. The original
-/// stays in the journal.
-pub fn reverse_entry(tx: &Transaction, entry_id: i64, date: &str, memo: &str, now: &str) -> R<i64> {
+/// Storno: undoes an entry with its exact mirror, payments included. The
+/// original stays in the journal, linked to the reversal. Posted in the
+/// semester that is open now; if the original's semester is closed, its fund
+/// lines come back out of this semester's carried-forward fund. A reversal
+/// cannot itself be reversed: to undo one, post the entry again.
+pub fn reverse_entry(
+    tx: &Transaction,
+    entry_id: i64,
+    date: &str,
+    reason: &str,
+    recorded_by: &str,
+    now: &str,
+) -> R<i64> {
     let semester: i64 = tx
+        .query_row("SELECT id FROM semester WHERE status = 'open'", [], |r| {
+            r.get(0)
+        })
+        .optional()?
+        .ok_or_else(|| rule("no semester is open"))?;
+    let mut e = NewEntry::new(semester, EntryKind::Reversal, date);
+    e.reverses_entry_id = Some(entry_id);
+    e.reason = Some(reason.to_owned());
+    e.recorded_by = Some(recorded_by.to_owned());
+    post_entry(tx, &e, now)
+}
+
+/// Corrects a collection keyed wrong (PHP 100 for 1,000, the wrong member,
+/// the wrong note): reverses the original and records the collection as it
+/// should have been, in one step. Both succeed or neither does. The new entry
+/// and receipt record point at the ones they replace. Returns (reversal,
+/// replacement).
+pub fn correct_collection(
+    tx: &Transaction,
+    original_entry: i64,
+    corrected: &Collection,
+    reason: &str,
+    recorded_by: &str,
+    now: &str,
+) -> R<(i64, i64)> {
+    let receipt: i64 = tx
         .query_row(
-            "SELECT semester_id FROM journal_entry WHERE id = ?1",
-            [entry_id],
+            "SELECT id FROM collection_receipt WHERE entry_id = ?1",
+            [original_entry],
             |r| r.get(0),
         )
         .optional()?
-        .ok_or_else(|| rule(format!("entry {entry_id} does not exist")))?;
-    let mut e = NewEntry::new(semester, EntryKind::Reversal, date);
-    e.reverses_entry_id = Some(entry_id);
-    e.memo = Some(memo.to_owned());
-    let payments: Vec<PaymentRow> = {
-        let mut stmt = tx.prepare(
-            "SELECT id, amount, enrollment_id, promissory_note_id, fine_id FROM payment
-              WHERE entry_id = ?1 ORDER BY id",
-        )?;
-        let rows = stmt.query_map([entry_id], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        .ok_or_else(|| {
+            rule(format!(
+                "entry {original_entry} is not a booklet collection"
+            ))
         })?;
-        rows.collect::<Result<_, _>>()?
-    };
-    for &(_, amount, enrollment_id, promissory_note_id, fine_id) in &payments {
-        e.payments.push(NewPayment {
-            amount: -amount,
-            enrollment_id,
-            promissory_note_id,
-            fine_id,
+    tx.execute_batch("SAVEPOINT correct_collection")?;
+    let result = reverse_entry(tx, original_entry, corrected.date, reason, recorded_by, now)
+        .and_then(|reversal| {
+            let replacement = collect(tx, corrected, Some((original_entry, receipt)), now)?;
+            Ok((reversal, replacement))
         });
+    match result {
+        Ok(ids) => {
+            tx.execute_batch("RELEASE correct_collection")?;
+            Ok(ids)
+        }
+        Err(e) => {
+            tx.execute_batch("ROLLBACK TO correct_collection; RELEASE correct_collection")?;
+            Err(e)
+        }
     }
-    let mut stmt = tx.prepare(
-        "SELECT fund_id, location_id, amount, payment_id, fee_part_id FROM journal_line
-          WHERE entry_id = ?1 ORDER BY id",
-    )?;
-    let lines: Vec<LineRow> = stmt
-        .query_map([entry_id], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
-        })?
-        .collect::<Result<_, _>>()?;
-    for (fund_id, location_id, amount, payment_id, fee_part_id) in lines {
-        let payment = payment_id.and_then(|id| payments.iter().position(|p| p.0 == id));
-        e.lines.push(NewLine {
-            fund_id,
-            location_id,
-            amount: -amount,
-            payment,
-            fee_part_id,
-        });
-    }
-    post_entry(tx, &e, now)
 }
 
 /// A member's enrollment for the semester, charged the mandatory fee items
