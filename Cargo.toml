@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[workspace]
+resolver = "2"
+members = ["crates/orgfin-db"]
+
+[workspace.package]
+version = "0.1.0-alpha.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/felexion/orgfin"
+rust-version = "1.85"

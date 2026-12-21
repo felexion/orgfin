@@ -1,0 +1,613 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
+--
+-- OrgFin schema, migration 1: organization setup, funds and locations, the
+-- journal, resolutions and allocations, expenses and documents.
+--
+-- Conventions
+--   * Money is INTEGER centavos. PHP 12,563.10 is 1256310.
+--   * Dates are TEXT 'YYYY-MM-DD'; timestamps are TEXT ISO-8601 UTC.
+--   * Booleans are INTEGER 0/1.
+--   * Balances are never stored. They are sums over journal_line.
+--   * The journal, allocations and issued documents are append-only. Triggers
+--     below refuse updates and deletes; corrections are reversing entries or
+--     voided-and-reissued documents.
+--   * Invariants that need the whole entry (fund sum = location sum, no
+--     negative fund or location, restricted funds) are checked in Rust inside
+--     the posting transaction (crate orgfin-db, module ledger).
+
+-- ---------------------------------------------------------------------------
+-- Files (logos, letterheads, receipt photos, rendered PDFs)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE attachment (
+    id          INTEGER PRIMARY KEY,
+    sha256      TEXT    NOT NULL UNIQUE CHECK (length(sha256) = 64),
+    file_name   TEXT    NOT NULL,
+    mime        TEXT    NOT NULL,
+    size_bytes  INTEGER NOT NULL CHECK (size_bytes >= 0),
+    rel_path    TEXT    NOT NULL UNIQUE,   -- relative to the app data directory
+    created_at  TEXT    NOT NULL
+) STRICT;
+
+-- ---------------------------------------------------------------------------
+-- Organization and calendar
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE org (
+    id                   INTEGER PRIMARY KEY CHECK (id = 1),
+    name                 TEXT    NOT NULL CHECK (length(trim(name)) > 0),
+    short_code           TEXT    NOT NULL CHECK (length(short_code) BETWEEN 1 AND 16
+                                                 AND short_code NOT GLOB '*[^A-Z0-9]*'),
+    parent_unit          TEXT,             -- department or college line on the letterhead
+    institution          TEXT,
+    contact              TEXT,
+    logo_attachment_id   INTEGER REFERENCES attachment(id),
+    contingency_bp       INTEGER NOT NULL DEFAULT 1000 CHECK (contingency_bp BETWEEN 0 AND 10000),
+    receipt_due_days     INTEGER NOT NULL DEFAULT 7    CHECK (receipt_due_days >= 0),
+    liquidation_due_days INTEGER NOT NULL DEFAULT 15   CHECK (liquidation_due_days >= 0),
+    created_at           TEXT    NOT NULL
+) STRICT;
+
+CREATE TABLE academic_year (
+    id         INTEGER PRIMARY KEY,
+    code       TEXT NOT NULL UNIQUE CHECK (code GLOB '[0-9][0-9][0-9][0-9]'),  -- '2627'
+    label      TEXT NOT NULL UNIQUE,                                          -- '2026-2027'
+    starts_on  TEXT NOT NULL CHECK (date(starts_on) IS starts_on),
+    ends_on    TEXT NOT NULL CHECK (date(ends_on) IS ends_on),
+    CHECK (starts_on < ends_on)
+) STRICT;
+
+-- A semester is the accounting period. 'planned' exists so the next
+-- semester's funds can be created before the current one closes: the closing
+-- entry moves leftovers into the next semester's funds, then this one closes
+-- and the next one opens.
+CREATE TABLE semester (
+    id                 INTEGER PRIMARY KEY,
+    academic_year_id   INTEGER NOT NULL REFERENCES academic_year(id),
+    term               TEXT    NOT NULL CHECK (term IN ('1', '2', 'summer')),
+    starts_on          TEXT    NOT NULL CHECK (date(starts_on) IS starts_on),
+    ends_on            TEXT    NOT NULL CHECK (date(ends_on) IS ends_on),
+    enrollment_ends_on TEXT    CHECK (enrollment_ends_on IS NULL OR date(enrollment_ends_on) IS enrollment_ends_on),
+    status             TEXT    NOT NULL DEFAULT 'planned' CHECK (status IN ('planned', 'open', 'closed')),
+    closed_at          TEXT,
+    UNIQUE (academic_year_id, term),
+    CHECK (starts_on < ends_on),
+    CHECK ((status = 'closed') = (closed_at IS NOT NULL))
+) STRICT;
+
+CREATE UNIQUE INDEX semester_one_open ON semester (status) WHERE status = 'open';
+
+CREATE TRIGGER semester_status_forward
+BEFORE UPDATE OF status ON semester
+WHEN NOT ((OLD.status = 'planned' AND NEW.status IN ('planned', 'open'))
+       OR (OLD.status = 'open'    AND NEW.status IN ('open', 'closed'))
+       OR (OLD.status = 'closed'  AND NEW.status = 'closed'))
+BEGIN
+    SELECT RAISE(ABORT, 'semester status only moves planned -> open -> closed');
+END;
+
+CREATE TRIGGER semester_closed_is_final
+BEFORE UPDATE ON semester
+WHEN OLD.status = 'closed'
+BEGIN
+    SELECT RAISE(ABORT, 'a closed semester cannot be changed');
+END;
+
+-- ---------------------------------------------------------------------------
+-- Officers. Role keys are fixed because documents look them up; titles are
+-- configurable. A new term means a new roster, never edited history.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE officer_role (
+    key         TEXT    PRIMARY KEY CHECK (key GLOB '[a-z]*'),
+    title       TEXT    NOT NULL,
+    sort_order  INTEGER NOT NULL DEFAULT 0
+) STRICT, WITHOUT ROWID;
+
+INSERT INTO officer_role (key, title, sort_order) VALUES
+    ('treasurer',           'Treasurer',           1),
+    ('associate_treasurer', 'Associate Treasurer', 2),
+    ('president',           'President',           3),
+    ('auditor',             'Auditor',             4),
+    ('adviser',             'Adviser',             5);
+
+CREATE TABLE officer (
+    id               INTEGER PRIMARY KEY,
+    academic_year_id INTEGER NOT NULL REFERENCES academic_year(id),
+    role_key         TEXT    NOT NULL REFERENCES officer_role(key),
+    full_name        TEXT    NOT NULL CHECK (length(trim(full_name)) > 0),
+    printed_title    TEXT,   -- overrides officer_role.title on documents
+    UNIQUE (academic_year_id, role_key)
+) STRICT;
+
+-- ---------------------------------------------------------------------------
+-- Funds (what money is for) and locations (where it sits)
+-- ---------------------------------------------------------------------------
+
+-- Org-level list that each new semester's funds are created from.
+CREATE TABLE fund_template (
+    id          INTEGER PRIMARY KEY,
+    code        TEXT    NOT NULL UNIQUE CHECK (code GLOB '[A-Z]*' AND code NOT GLOB '*[^A-Z0-9_]*'),
+    name        TEXT    NOT NULL,
+    role        TEXT    CHECK (role IN ('previous_administration', 'previous_semester', 'overdue_promissory')),
+    restricted  INTEGER NOT NULL DEFAULT 0 CHECK (restricted IN (0, 1)),
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    active      INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
+) STRICT;
+
+CREATE UNIQUE INDEX fund_template_role ON fund_template (role) WHERE role IS NOT NULL;
+
+-- Funds are recreated every semester.
+CREATE TABLE fund (
+    id           INTEGER PRIMARY KEY,
+    semester_id  INTEGER NOT NULL REFERENCES semester(id),
+    template_id  INTEGER REFERENCES fund_template(id),
+    code         TEXT    NOT NULL,
+    name         TEXT    NOT NULL,
+    role         TEXT    CHECK (role IN ('previous_administration', 'previous_semester', 'overdue_promissory')),
+    restricted   INTEGER NOT NULL DEFAULT 0 CHECK (restricted IN (0, 1)),
+    sort_order   INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (semester_id, code)
+) STRICT;
+
+CREATE UNIQUE INDEX fund_role_per_semester ON fund (semester_id, role) WHERE role IS NOT NULL;
+
+CREATE TABLE location (
+    id           INTEGER PRIMARY KEY,
+    kind         TEXT    NOT NULL CHECK (kind IN ('bank', 'cash_on_hand', 'petty_cash')),
+    name         TEXT    NOT NULL UNIQUE,
+    bank_name    TEXT,
+    account_ref  TEXT,   -- last digits only; the full number is not needed
+    active       INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    sort_order   INTEGER NOT NULL DEFAULT 0,
+    CHECK (kind = 'bank' OR (bank_name IS NULL AND account_ref IS NULL))
+) STRICT;
+
+CREATE UNIQUE INDEX location_single_cash ON location (kind) WHERE kind IN ('cash_on_hand', 'petty_cash');
+
+-- ---------------------------------------------------------------------------
+-- Documents and numbering
+-- ---------------------------------------------------------------------------
+
+-- Pattern tokens: {org} {doc} {ay} {yyyy} {yy} {seq} {seq:N} (zero-padded to N).
+CREATE TABLE doc_type (
+    code          TEXT PRIMARY KEY CHECK (code GLOB '[A-Z]*' AND code NOT GLOB '*[^A-Z]*'),
+    name          TEXT NOT NULL,
+    pattern       TEXT NOT NULL DEFAULT 'ORGFIN-{org}-{doc}-AY{ay}-{seq:3}',
+    reset_period  TEXT NOT NULL DEFAULT 'academic_year'
+                  CHECK (reset_period IN ('academic_year', 'calendar_year', 'never'))
+) STRICT, WITHOUT ROWID;
+
+INSERT INTO doc_type (code, name) VALUES
+    ('DV',  'Disbursement Voucher'),
+    ('LR',  'Liquidation Report'),
+    ('CRR', 'Cash Return Receipt'),
+    ('RER', 'Reimbursement Expense Receipt'),
+    ('AR',  'Acknowledgement Receipt'),
+    ('PCV', 'Petty Cash Voucher'),
+    ('PN',  'Promissory Note (Department Fee)'),
+    ('PNF', 'Promissory Note (Fines)'),
+    ('FC',  'Financial Clearance'),
+    ('SOC', 'Summary of Collection'),
+    ('SCF', 'Statement of Cash Flows'),
+    ('DP',  'Development Plan');
+
+CREATE TABLE doc_sequence (
+    doc_type    TEXT    NOT NULL REFERENCES doc_type(code),
+    period_key  TEXT    NOT NULL,    -- '2627', '2026' or 'all'
+    last_value  INTEGER NOT NULL CHECK (last_value >= 0),
+    PRIMARY KEY (doc_type, period_key)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE document (
+    id                    INTEGER PRIMARY KEY,
+    doc_type              TEXT    NOT NULL REFERENCES doc_type(code),
+    number                TEXT    NOT NULL UNIQUE,
+    period_key            TEXT    NOT NULL,
+    seq                   INTEGER NOT NULL CHECK (seq > 0),
+    issued_on             TEXT    NOT NULL CHECK (date(issued_on) IS issued_on),
+    status                TEXT    NOT NULL DEFAULT 'issued' CHECK (status IN ('issued', 'void')),
+    voided_on             TEXT    CHECK (voided_on IS NULL OR date(voided_on) IS voided_on),
+    void_reason           TEXT,
+    replaces_document_id  INTEGER UNIQUE REFERENCES document(id),
+    data_json             TEXT    NOT NULL CHECK (json_valid(data_json)),  -- snapshot incl. signatories
+    template_pack         TEXT    NOT NULL,
+    template_version      TEXT    NOT NULL,
+    pdf_attachment_id     INTEGER REFERENCES attachment(id),
+    created_at            TEXT    NOT NULL,
+    UNIQUE (doc_type, period_key, seq),
+    CHECK ((status = 'void') = (voided_on IS NOT NULL))
+) STRICT;
+
+-- An issued document may only be voided, or get its PDF attached once.
+CREATE TRIGGER document_locked
+BEFORE UPDATE ON document
+WHEN OLD.status = 'void'
+  OR NEW.doc_type IS NOT OLD.doc_type
+  OR NEW.number IS NOT OLD.number
+  OR NEW.period_key IS NOT OLD.period_key
+  OR NEW.seq IS NOT OLD.seq
+  OR NEW.issued_on IS NOT OLD.issued_on
+  OR NEW.replaces_document_id IS NOT OLD.replaces_document_id
+  OR NEW.data_json IS NOT OLD.data_json
+  OR NEW.template_pack IS NOT OLD.template_pack
+  OR NEW.template_version IS NOT OLD.template_version
+  OR NEW.created_at IS NOT OLD.created_at
+  OR (OLD.pdf_attachment_id IS NOT NULL AND NEW.pdf_attachment_id IS NOT OLD.pdf_attachment_id)
+BEGIN
+    SELECT RAISE(ABORT, 'issued documents are locked; void and reissue instead');
+END;
+
+CREATE TRIGGER document_no_delete
+BEFORE DELETE ON document
+BEGIN
+    SELECT RAISE(ABORT, 'documents are never deleted; void instead');
+END;
+
+-- Paper and letterhead. doc_type NULL is the org default.
+CREATE TABLE page_setup (
+    id                        INTEGER PRIMARY KEY,
+    doc_type                  TEXT    REFERENCES doc_type(code),
+    paper                     TEXT    NOT NULL DEFAULT 'a4' CHECK (paper IN ('a4', 'letter', 'long')),
+    half_page                 INTEGER NOT NULL DEFAULT 0 CHECK (half_page IN (0, 1)),
+    margin_top_mm             INTEGER NOT NULL DEFAULT 20 CHECK (margin_top_mm >= 0),
+    margin_bottom_mm          INTEGER NOT NULL DEFAULT 20 CHECK (margin_bottom_mm >= 0),
+    margin_left_mm            INTEGER NOT NULL DEFAULT 20 CHECK (margin_left_mm >= 0),
+    margin_right_mm           INTEGER NOT NULL DEFAULT 20 CHECK (margin_right_mm >= 0),
+    header_attachment_id      INTEGER REFERENCES attachment(id),
+    footer_attachment_id      INTEGER REFERENCES attachment(id),
+    background_attachment_id  INTEGER REFERENCES attachment(id)
+) STRICT;
+
+CREATE UNIQUE INDEX page_setup_one_per_type ON page_setup (ifnull(doc_type, ''));
+
+-- ---------------------------------------------------------------------------
+-- Resolutions, development plan, projects, allocations
+-- ---------------------------------------------------------------------------
+
+-- Entered by hand (OrgSec is a separate app). Number as printed: '47', '25-11'.
+CREATE TABLE resolution (
+    id                INTEGER PRIMARY KEY,
+    academic_year_id  INTEGER NOT NULL REFERENCES academic_year(id),
+    number            TEXT    NOT NULL CHECK (length(trim(number)) > 0),
+    title             TEXT    NOT NULL,
+    adopted_on        TEXT    NOT NULL CHECK (date(adopted_on) IS adopted_on),
+    notes             TEXT,
+    UNIQUE (academic_year_id, number)
+) STRICT;
+
+-- A resolution that explicitly authorizes drawing on a restricted fund.
+CREATE TABLE resolution_authorized_fund (
+    resolution_id  INTEGER NOT NULL REFERENCES resolution(id),
+    fund_id        INTEGER NOT NULL REFERENCES fund(id),
+    PRIMARY KEY (resolution_id, fund_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE dev_plan (
+    id           INTEGER PRIMARY KEY,
+    semester_id  INTEGER NOT NULL UNIQUE REFERENCES semester(id),
+    adopted_on   TEXT    CHECK (adopted_on IS NULL OR date(adopted_on) IS adopted_on),
+    notes        TEXT
+) STRICT;
+
+CREATE TABLE committee (
+    id           INTEGER PRIMARY KEY,
+    semester_id  INTEGER NOT NULL REFERENCES semester(id),
+    name         TEXT    NOT NULL,
+    sort_order   INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (semester_id, name)
+) STRICT;
+
+-- An activity on the development plan (planned = 1) or added later by
+-- resolution (planned = 0), or the petty cash fund.
+CREATE TABLE project (
+    id                  INTEGER PRIMARY KEY,
+    semester_id         INTEGER NOT NULL REFERENCES semester(id),
+    committee_id        INTEGER REFERENCES committee(id),
+    kind                TEXT    NOT NULL DEFAULT 'activity' CHECK (kind IN ('activity', 'petty_cash')),
+    name                TEXT    NOT NULL CHECK (length(trim(name)) > 0),
+    planned             INTEGER NOT NULL DEFAULT 1 CHECK (planned IN (0, 1)),
+    default_fund_id     INTEGER REFERENCES fund(id),
+    proposal_no         TEXT,
+    proponent_name      TEXT,
+    proponent_position  TEXT,
+    starts_on           TEXT    CHECK (starts_on IS NULL OR date(starts_on) IS starts_on),
+    ends_on             TEXT    CHECK (ends_on IS NULL OR date(ends_on) IS ends_on),
+    created_at          TEXT    NOT NULL
+) STRICT;
+
+-- Adopted budget lines (amended on the floor). Contingency is computed from
+-- org.contingency_bp, never typed.
+CREATE TABLE project_budget_line (
+    id              INTEGER PRIMARY KEY,
+    project_id      INTEGER NOT NULL REFERENCES project(id),
+    line_no         INTEGER NOT NULL CHECK (line_no > 0),
+    particulars     TEXT    NOT NULL,
+    quantity_milli  INTEGER CHECK (quantity_milli IS NULL OR quantity_milli > 0),  -- 1.5 pcs = 1500
+    unit_cost       INTEGER CHECK (unit_cost IS NULL OR unit_cost >= 0),
+    amount          INTEGER NOT NULL CHECK (amount >= 0),
+    UNIQUE (project_id, line_no)
+) STRICT;
+
+-- Earmarks inside a fund. Not cash: a fund's unallocated balance is its cash
+-- minus what remains allocated to projects (see view fund_allocation).
+CREATE TABLE allocation_entry (
+    id             INTEGER PRIMARY KEY,
+    semester_id    INTEGER NOT NULL REFERENCES semester(id),
+    -- closeout: automatic when an expense closes; returns what the project
+    -- did not spend to its fund's unallocated balance. Needs no resolution.
+    kind           TEXT    NOT NULL CHECK (kind IN ('dev_plan', 'allocate', 'reallocate', 'petty_cash',
+                                                    'closeout', 'reversal')),
+    entry_date     TEXT    NOT NULL CHECK (date(entry_date) IS entry_date),
+    resolution_id  INTEGER REFERENCES resolution(id),
+    dev_plan_id    INTEGER REFERENCES dev_plan(id),
+    reverses_id    INTEGER UNIQUE REFERENCES allocation_entry(id),
+    memo           TEXT,
+    created_at     TEXT    NOT NULL,
+    CHECK ((kind = 'dev_plan') = (dev_plan_id IS NOT NULL)),
+    CHECK (kind IN ('dev_plan', 'closeout', 'reversal') OR resolution_id IS NOT NULL),
+    CHECK ((kind = 'reversal') = (reverses_id IS NOT NULL))
+) STRICT;
+
+-- Positive = allocate to the project, negative = return to unallocated.
+-- A multi-fund allocation (Res. 47) is one entry with one line per fund.
+CREATE TABLE allocation_line (
+    id          INTEGER PRIMARY KEY,
+    entry_id    INTEGER NOT NULL REFERENCES allocation_entry(id),
+    project_id  INTEGER NOT NULL REFERENCES project(id),
+    fund_id     INTEGER NOT NULL REFERENCES fund(id),
+    amount      INTEGER NOT NULL CHECK (amount <> 0)
+) STRICT;
+
+CREATE INDEX allocation_line_entry ON allocation_line (entry_id);
+CREATE INDEX allocation_line_project_fund ON allocation_line (project_id, fund_id);
+
+CREATE TRIGGER allocation_entry_no_update BEFORE UPDATE ON allocation_entry
+BEGIN SELECT RAISE(ABORT, 'allocations are append-only; post a reversal'); END;
+CREATE TRIGGER allocation_entry_no_delete BEFORE DELETE ON allocation_entry
+BEGIN SELECT RAISE(ABORT, 'allocations are append-only; post a reversal'); END;
+CREATE TRIGGER allocation_line_no_update BEFORE UPDATE ON allocation_line
+BEGIN SELECT RAISE(ABORT, 'allocations are append-only; post a reversal'); END;
+CREATE TRIGGER allocation_line_no_delete BEFORE DELETE ON allocation_line
+BEGIN SELECT RAISE(ABORT, 'allocations are append-only; post a reversal'); END;
+
+-- ---------------------------------------------------------------------------
+-- Expenses: one resolution : one DV : one liquidation report
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE expense (
+    id                  INTEGER PRIMARY KEY,
+    semester_id         INTEGER NOT NULL REFERENCES semester(id),
+    project_id          INTEGER NOT NULL REFERENCES project(id),
+    kind                TEXT    NOT NULL DEFAULT 'standard'
+                        CHECK (kind IN ('standard', 'reimbursement', 'supplemental')),
+    parent_expense_id   INTEGER REFERENCES expense(id),
+    resolution_id       INTEGER UNIQUE REFERENCES resolution(id),
+    stage               TEXT    NOT NULL DEFAULT 'proposed' CHECK (stage IN (
+                            'proposed', 'approved', 'dv_issued', 'dv_signed', 'cash_withdrawn',
+                            'released', 'receipts_in', 'liquidated', 'closed', 'cancelled')),
+    payee_name          TEXT    NOT NULL,
+    payee_position      TEXT,
+    purpose             TEXT    NOT NULL,
+    activity_starts_on  TEXT    CHECK (activity_starts_on IS NULL OR date(activity_starts_on) IS activity_starts_on),
+    activity_ends_on    TEXT    CHECK (activity_ends_on IS NULL OR date(activity_ends_on) IS activity_ends_on),
+    dv_document_id      INTEGER UNIQUE REFERENCES document(id),
+    dv_signed_on        TEXT,
+    withdrawal_slip_no  TEXT,     -- NULL = N/A, paid from cash on hand
+    withdrawn_on        TEXT,
+    released_on         TEXT,
+    lr_document_id      INTEGER UNIQUE REFERENCES document(id),
+    lr_adopted_on       TEXT,     -- formal meeting with quorum
+    closed_on           TEXT,
+    created_at          TEXT    NOT NULL,
+    CHECK ((kind = 'supplemental') = (parent_expense_id IS NOT NULL)),
+    CHECK (stage IN ('proposed', 'cancelled') OR resolution_id IS NOT NULL)
+) STRICT;
+
+-- DV lines: budget lines plus at most one contingency line.
+CREATE TABLE expense_line (
+    id              INTEGER PRIMARY KEY,
+    expense_id      INTEGER NOT NULL REFERENCES expense(id),
+    line_no         INTEGER NOT NULL CHECK (line_no > 0),
+    particulars     TEXT    NOT NULL,
+    quantity_milli  INTEGER CHECK (quantity_milli IS NULL OR quantity_milli > 0),
+    unit_cost       INTEGER CHECK (unit_cost IS NULL OR unit_cost >= 0),
+    amount          INTEGER NOT NULL CHECK (amount >= 0),
+    is_contingency  INTEGER NOT NULL DEFAULT 0 CHECK (is_contingency IN (0, 1)),
+    UNIQUE (expense_id, line_no)
+) STRICT;
+
+CREATE UNIQUE INDEX expense_one_contingency ON expense_line (expense_id) WHERE is_contingency = 1;
+
+-- Per-fund shares as the resolution states them. Must sum to the DV total.
+CREATE TABLE expense_fund_share (
+    expense_id  INTEGER NOT NULL REFERENCES expense(id),
+    fund_id     INTEGER NOT NULL REFERENCES fund(id),
+    amount      INTEGER NOT NULL CHECK (amount > 0),
+    PRIMARY KEY (expense_id, fund_id)
+) STRICT, WITHOUT ROWID;
+
+-- ---------------------------------------------------------------------------
+-- The journal
+-- ---------------------------------------------------------------------------
+--
+-- Each line carries a fund, a location, or both:
+--   income            (fund, location, +)         one line per fund
+--   disbursement      (fund, location, -)         one line per fund share
+--   deposit/withdraw  (NULL, location, -/+)       fund balances unchanged
+--   fund transfer     (fund, NULL, -/+)           location balances unchanged
+-- Every entry satisfies  sum(amount where fund_id is set)
+--                      = sum(amount where location_id is set),
+-- so the total of all funds always equals the total of all locations.
+
+CREATE TABLE journal_entry (
+    id                 INTEGER PRIMARY KEY,
+    semester_id        INTEGER NOT NULL REFERENCES semester(id),
+    kind               TEXT    NOT NULL CHECK (kind IN (
+                           'opening_balance', 'income', 'disbursement', 'cash_return',
+                           'location_transfer', 'fund_transfer', 'bank_adjustment',
+                           'petty_cash_spend', 'semester_close', 'turnover', 'reversal')),
+    entry_date         TEXT    NOT NULL CHECK (date(entry_date) IS entry_date),
+    memo               TEXT,
+    reference          TEXT,      -- deposit slip, withdrawal slip, passbook line, AR no.
+    resolution_id      INTEGER REFERENCES resolution(id),
+    expense_id         INTEGER REFERENCES expense(id),
+    project_id         INTEGER REFERENCES project(id),
+    document_id        INTEGER REFERENCES document(id),
+    reverses_entry_id  INTEGER UNIQUE REFERENCES journal_entry(id),
+    created_at         TEXT    NOT NULL,
+    CHECK ((kind = 'reversal') = (reverses_entry_id IS NOT NULL)),
+    CHECK (kind <> 'fund_transfer' OR resolution_id IS NOT NULL),
+    CHECK (kind NOT IN ('disbursement', 'cash_return') OR (expense_id IS NOT NULL AND project_id IS NOT NULL)),
+    CHECK (kind <> 'petty_cash_spend' OR project_id IS NOT NULL)
+) STRICT;
+
+CREATE INDEX journal_entry_semester ON journal_entry (semester_id, entry_date);
+CREATE INDEX journal_entry_expense ON journal_entry (expense_id) WHERE expense_id IS NOT NULL;
+CREATE INDEX journal_entry_project ON journal_entry (project_id) WHERE project_id IS NOT NULL;
+
+CREATE TABLE journal_line (
+    id           INTEGER PRIMARY KEY,
+    entry_id     INTEGER NOT NULL REFERENCES journal_entry(id),
+    fund_id      INTEGER REFERENCES fund(id),
+    location_id  INTEGER REFERENCES location(id),
+    amount       INTEGER NOT NULL CHECK (amount <> 0),
+    CHECK (fund_id IS NOT NULL OR location_id IS NOT NULL)
+) STRICT;
+
+CREATE INDEX journal_line_entry ON journal_line (entry_id);
+CREATE INDEX journal_line_fund ON journal_line (fund_id) WHERE fund_id IS NOT NULL;
+CREATE INDEX journal_line_location ON journal_line (location_id) WHERE location_id IS NOT NULL;
+
+CREATE TRIGGER journal_entry_semester_open
+BEFORE INSERT ON journal_entry
+WHEN (SELECT status FROM semester WHERE id = NEW.semester_id) IS NOT 'open'
+BEGIN
+    SELECT RAISE(ABORT, 'journal entries can only be posted to an open semester');
+END;
+
+CREATE TRIGGER journal_line_semester_open
+BEFORE INSERT ON journal_line
+WHEN (SELECT s.status FROM journal_entry e JOIN semester s ON s.id = e.semester_id
+      WHERE e.id = NEW.entry_id) IS NOT 'open'
+BEGIN
+    SELECT RAISE(ABORT, 'journal lines can only be posted to an open semester');
+END;
+
+CREATE TRIGGER journal_entry_no_update BEFORE UPDATE ON journal_entry
+BEGIN SELECT RAISE(ABORT, 'the journal is append-only; post a reversal'); END;
+CREATE TRIGGER journal_entry_no_delete BEFORE DELETE ON journal_entry
+BEGIN SELECT RAISE(ABORT, 'the journal is append-only; post a reversal'); END;
+CREATE TRIGGER journal_line_no_update BEFORE UPDATE ON journal_line
+BEGIN SELECT RAISE(ABORT, 'the journal is append-only; post a reversal'); END;
+CREATE TRIGGER journal_line_no_delete BEFORE DELETE ON journal_line
+BEGIN SELECT RAISE(ABORT, 'the journal is append-only; post a reversal'); END;
+
+-- ---------------------------------------------------------------------------
+-- Petty cash vouchers and expense receipts
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE petty_cash_voucher (
+    id            INTEGER PRIMARY KEY,
+    semester_id   INTEGER NOT NULL REFERENCES semester(id),
+    project_id    INTEGER NOT NULL REFERENCES project(id),   -- the petty cash project
+    fund_id       INTEGER NOT NULL REFERENCES fund(id),
+    voucher_date  TEXT    NOT NULL CHECK (date(voucher_date) IS voucher_date),
+    purpose       TEXT    NOT NULL,
+    payee_name    TEXT    NOT NULL,
+    document_id   INTEGER UNIQUE REFERENCES document(id),
+    entry_id      INTEGER UNIQUE REFERENCES journal_entry(id),
+    created_at    TEXT    NOT NULL
+) STRICT;
+
+-- Receipts the proponent hands in. They feed the liquidation report; the
+-- journal records only the release and any cash return.
+CREATE TABLE expense_receipt (
+    id                     INTEGER PRIMARY KEY,
+    expense_id             INTEGER REFERENCES expense(id),
+    petty_cash_voucher_id  INTEGER REFERENCES petty_cash_voucher(id),
+    receipt_date           TEXT    NOT NULL CHECK (date(receipt_date) IS receipt_date),
+    reference              TEXT,   -- OR / invoice no.; NULL for no-receipt certifications
+    particulars            TEXT    NOT NULL,
+    quantity_milli         INTEGER CHECK (quantity_milli IS NULL OR quantity_milli > 0),
+    unit_cost              INTEGER CHECK (unit_cost IS NULL OR unit_cost >= 0),
+    amount                 INTEGER NOT NULL CHECK (amount > 0),
+    attachment_id          INTEGER REFERENCES attachment(id),
+    created_at             TEXT    NOT NULL,
+    CHECK ((expense_id IS NULL) <> (petty_cash_voucher_id IS NULL))
+) STRICT;
+
+CREATE INDEX expense_receipt_expense ON expense_receipt (expense_id) WHERE expense_id IS NOT NULL;
+
+-- ---------------------------------------------------------------------------
+-- Audit log (written by Rust for every command)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE audit_log (
+    id           INTEGER PRIMARY KEY,
+    at           TEXT    NOT NULL,
+    action       TEXT    NOT NULL,
+    entity       TEXT    NOT NULL,
+    entity_id    INTEGER,
+    before_json  TEXT    CHECK (before_json IS NULL OR json_valid(before_json)),
+    after_json   TEXT    CHECK (after_json IS NULL OR json_valid(after_json))
+) STRICT;
+
+CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
+CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
+
+-- ---------------------------------------------------------------------------
+-- Balance views
+-- ---------------------------------------------------------------------------
+
+CREATE VIEW fund_balance AS
+SELECT f.id AS fund_id, f.semester_id, f.code, f.name,
+       COALESCE(SUM(l.amount), 0) AS balance
+FROM fund f
+LEFT JOIN journal_line l ON l.fund_id = f.id
+GROUP BY f.id;
+
+CREATE VIEW location_balance AS
+SELECT loc.id AS location_id, loc.kind, loc.name,
+       COALESCE(SUM(l.amount), 0) AS balance
+FROM location loc
+LEFT JOIN journal_line l ON l.location_id = loc.id
+GROUP BY loc.id;
+
+-- Net spent per project and fund: releases minus cash returns (and petty cash
+-- spends), including reversals of those entries.
+CREATE VIEW project_fund_spent AS
+SELECT e.project_id, l.fund_id, -SUM(l.amount) AS spent
+FROM journal_line l
+JOIN journal_entry e ON e.id = l.entry_id
+WHERE e.project_id IS NOT NULL AND l.fund_id IS NOT NULL
+GROUP BY e.project_id, l.fund_id;
+
+CREATE VIEW project_fund_allocated AS
+SELECT project_id, fund_id, SUM(amount) AS allocated
+FROM allocation_line
+GROUP BY project_id, fund_id;
+
+-- Remaining allocation per project and fund. Negative = overspent (warning).
+CREATE VIEW project_fund_remaining AS
+SELECT k.project_id, k.fund_id,
+       COALESCE(a.allocated, 0) AS allocated,
+       COALESCE(s.spent, 0)     AS spent,
+       COALESCE(a.allocated, 0) - COALESCE(s.spent, 0) AS remaining
+FROM (SELECT project_id, fund_id FROM project_fund_allocated
+      UNION SELECT project_id, fund_id FROM project_fund_spent) k
+LEFT JOIN project_fund_allocated a ON a.project_id = k.project_id AND a.fund_id = k.fund_id
+LEFT JOIN project_fund_spent     s ON s.project_id = k.project_id AND s.fund_id = k.fund_id;
+
+-- Cash, still-allocated and unallocated per fund. Unallocated below zero means
+-- the body allocated more than the fund holds: a warning, not a block.
+CREATE VIEW fund_allocation AS
+SELECT fb.fund_id, fb.semester_id, fb.code, fb.name,
+       fb.balance AS cash,
+       COALESCE(r.remaining, 0) AS allocated_remaining,
+       fb.balance - COALESCE(r.remaining, 0) AS unallocated
+FROM fund_balance fb
+LEFT JOIN (SELECT fund_id, SUM(remaining) AS remaining
+           FROM project_fund_remaining GROUP BY fund_id) r ON r.fund_id = fb.fund_id;
