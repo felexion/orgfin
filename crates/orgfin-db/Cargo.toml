@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[package]
+name = "orgfin-db"
+description = "OrgFin database layer: SQLite schema, migrations and the ledger guard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# rusqlite_migration 2.9 requires rusqlite 0.43.
+rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite_migration = "2.9"

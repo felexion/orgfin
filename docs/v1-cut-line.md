@@ -1,0 +1,70 @@
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
+# OrgFin v1 cut line
+
+The schema in `crates/orgfin-db/migrations/` already covers everything through v1.0, and both migrations are tested. What follows decides which screens and documents ship in which release. Nothing here changes a settled decision; it only orders the work.
+
+## v0.1.0-alpha: target around January 1, 2027
+
+A labeled pre-release, Windows only, for one treasurer to run alongside the paper process. The goal is one complete expense from resolution to released cash, with the strict cash check and a real DV.
+
+In:
+
+- **Setup wizard**: organization profile and short code, letterhead images, paper size and margins, academic year and current semester, officer roster, funds created from the JITS fund templates, locations (bank accounts, cash on hand, petty cash).
+- **Opening balances** by fund and location, so a treasurer starting mid-year can enter what they inherited (for example Funds from the Previous Administration in the bank).
+- **Resolutions** entered by hand, including which restricted funds a resolution authorizes.
+- **Allocations by resolution**: allocate, reallocate and multi-fund (Res. 45, 46 and 47 patterns), with the over-allocation warning.
+- **Expense workflow up to release**: proposed, approved, DV issued, DV signed, cash withdrawn (or N/A for cash on hand), released. Contingency computed at 10%. DV blocked when any charged fund is short; warning when the project's allocation is short.
+- **DV PDF through Typst**, with document numbering (`ORGFIN-JITS-DV-AY2627-001`), the data snapshot, void and reissue.
+- **Simple income entry**: an amount, a category, a fund split typed by the treasurer, and a reference. This is a stopgap so funds can grow before Enrollment Mode exists.
+- **Deposits and withdrawals** between locations.
+- **Fund balances screen**: cash, allocated and unallocated per fund, and the balance of each location.
+- **Encrypted backup and restore** (`.orgfin`, age passphrase, keychain, recovery sheet), automatic backup before restore and before migration, integrity and books-balance check before every backup.
+- **Windows NSIS installer**, unsigned, standard variant.
+
+Out of the alpha, on purpose: receipts and liquidation, cash returns, everything in Enrollment Mode, promissory notes, reports, semester close, macOS and Linux builds, the updater, the docs site.
+
+Known gap: an expense can be released but not yet liquidated in the app, so receipts and the liquidation report stay on paper until v0.3.
+
+## v0.2: Enrollment Mode
+
+Needed before the next enrollment opens. This is the busiest day of the treasurer's semester, so it ships on its own once it has been tried on a full mock session.
+
+- Member registry with the RA 10173 privacy notice.
+- Semester fee schedule (items, fund parts, activities), locked once used.
+- Enrollment Mode: keyboard-first session, booklet receipt numbers with duplicate and gap flags, full or promissory, pro rata split, session close with expected against counted cash, automatic backup.
+- Promissory notes: 40% minimum, cap from expected headcount, one-month default due date, PN PDF, Promissory Mode with on-time and late routing.
+- Summary of Collection PDF at session close.
+- Deposit reminder after the enrollment period.
+
+## v0.3: Liquidation and reports
+
+- Expense receipts with photos, quantity times unit cost check, date range check.
+- Liquidation report, Cash Return Receipt, Reimbursement Expense Receipt, Acknowledgement Receipt, closeout of the allocation.
+- Reimbursement-first and supplemental expenses.
+- Petty cash: funding by resolution, Petty Cash Vouchers.
+- Development plan entry and PDF, budget against actual per project.
+- Statement of Cash Flows for any date range (semester and quarter presets), with generated notes and the bank and cash reconciliation.
+- Bank adjustments (interest, withholding tax).
+
+## v1.0
+
+- Semester close and the turnover export (rolls into Funds from the Previous Administration, handover PDF with unpaid notes, unliquidated expenses and booklet status, new backup passphrase).
+- Spreadsheet import with the JITS promissory sheet preset.
+- Fines: events, missed sign-ins and sign-outs, fines notes.
+- Clearance check, numbered Financial Clearance, outstanding-balances list for the President.
+- Calendar of financial deadlines with `.ics` export.
+- Privacy tools: per-member data export, anonymization after the retention period.
+- Tauri updater (opt-in) with Philip's signing key; offline WebView2 installer.
+- macOS and Linux builds from CI, best effort.
+- VitePress docs site and the offline manual under Help.
+- Fund transfers by resolution with exact per-fund amounts.
+
+## After v1.0
+
+- CASO-inspired alternative template pack and the supporting documents (canvass sheet, itinerary of travel, certification of expenses not requiring receipts, transportation receipt, meal attendance, receiving forms, donation acknowledgement).
+- A screen for building and importing custom template packs.
+- Anything that needs approval chains other than the JITS chain.
+
+## Why this order
+
+The alpha proves the part a wrong number would hurt most: the cash check, the multi-fund release and the documents that people sign. Enrollment comes next because it has a hard date. Liquidation and reports come after because paper covers them for a few weeks without risk, while a broken enrollment day can't be redone.
