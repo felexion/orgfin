@@ -90,4 +90,6 @@ Checks that pass: cash on hand after the session equals the sum of collections (
 
 ## Settled after review
 
+- **Expenses without a project proposal** (Philip, 2026-12-21), such as bulk-buying receipt booklets, still need a budget-release resolution. The resolution's sponsor is the payee and proponent, stored on `resolution.sponsor_name` and `sponsor_position`. The project row carries only a name, and the DV cites the resolution alone.
+
 - **Promissory cap base** (Philip, 2026-12-21): the treasurer enters `semester.expected_members` when setting up the fee schedule, prefilled with last semester's actual headcount. The cap is 10% of that, and the session screen shows the live count beside it.

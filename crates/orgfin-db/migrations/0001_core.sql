@@ -272,6 +272,10 @@ CREATE TABLE resolution (
     number            TEXT    NOT NULL CHECK (length(trim(number)) > 0),
     title             TEXT    NOT NULL,
     adopted_on        TEXT    NOT NULL CHECK (date(adopted_on) IS adopted_on),
+    -- The sponsor is the default payee/proponent of the expense the
+    -- resolution releases, including purchases with no project proposal.
+    sponsor_name      TEXT,
+    sponsor_position  TEXT,
     notes             TEXT,
     UNIQUE (academic_year_id, number)
 ) STRICT;
@@ -299,7 +303,9 @@ CREATE TABLE committee (
 ) STRICT;
 
 -- An activity on the development plan (planned = 1) or added later by
--- resolution (planned = 0), or the petty cash fund.
+-- resolution (planned = 0), or the petty cash fund. A purchase with no
+-- project proposal (receipt booklets) is still a project row, with only a
+-- name; proposal_no and the proponent stay NULL.
 CREATE TABLE project (
     id                  INTEGER PRIMARY KEY,
     semester_id         INTEGER NOT NULL REFERENCES semester(id),

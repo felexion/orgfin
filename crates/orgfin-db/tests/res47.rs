@@ -362,6 +362,12 @@ fn restricted_fund_needs_an_authorizing_resolution() {
         "A Resolution Authorizing the Budget Release for Project Print",
         "2026-09-02",
     );
+    // No project proposal: the resolution's sponsor is the payee.
+    tx.execute(
+        "UPDATE resolution SET sponsor_name = 'Gio Sponsor', sponsor_position = 'Senator' WHERE id = ?1",
+        [res],
+    )
+    .unwrap();
     tx.execute(
         "INSERT INTO project (semester_id, name, created_at) VALUES (?1, 'Project Print', ?2)",
         params![o.sem, NOW],
@@ -370,7 +376,7 @@ fn restricted_fund_needs_an_authorizing_resolution() {
     let project = tx.last_insert_rowid();
     tx.execute(
         "INSERT INTO expense (semester_id, project_id, resolution_id, stage, payee_name, purpose, created_at)
-         VALUES (?1, ?2, ?3, 'dv_signed', 'Fin Proponent', 'Printing', ?4)",
+         SELECT ?1, ?2, id, 'dv_signed', sponsor_name, 'Printing', ?4 FROM resolution WHERE id = ?3",
         params![o.sem, project, res, NOW],
     )
     .unwrap();
