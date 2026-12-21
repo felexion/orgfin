@@ -11,6 +11,9 @@
 --   * The journal, allocations and issued documents are append-only. Triggers
 --     below refuse updates and deletes; corrections are reversing entries or
 --     voided-and-reissued documents.
+--   * Normalized to 3NF. Columns that look redundant are either snapshots of
+--     a historical fact (what was printed or charged at the time) or are
+--     guarded by a trigger that refuses a mismatch; docs/schema.md lists each.
 --   * Invariants that need the whole entry (fund sum = location sum, no
 --     negative fund or location, restricted funds) are checked in Rust inside
 --     the posting transaction (crate orgfin-db, module ledger).
@@ -381,34 +384,61 @@ BEGIN SELECT RAISE(ABORT, 'allocations are append-only; post a reversal'); END;
 -- Expenses: one resolution : one DV : one liquidation report
 -- ---------------------------------------------------------------------------
 
+-- The semester comes from the project. The stage is not stored: it follows
+-- from which milestone is recorded (view expense_status), and the CHECKs
+-- below keep the milestones in order.
 CREATE TABLE expense (
     id                  INTEGER PRIMARY KEY,
-    semester_id         INTEGER NOT NULL REFERENCES semester(id),
     project_id          INTEGER NOT NULL REFERENCES project(id),
     kind                TEXT    NOT NULL DEFAULT 'standard'
                         CHECK (kind IN ('standard', 'reimbursement', 'supplemental')),
     parent_expense_id   INTEGER REFERENCES expense(id),
     resolution_id       INTEGER UNIQUE REFERENCES resolution(id),
-    stage               TEXT    NOT NULL DEFAULT 'proposed' CHECK (stage IN (
-                            'proposed', 'approved', 'dv_issued', 'dv_signed', 'cash_withdrawn',
-                            'released', 'receipts_in', 'liquidated', 'closed', 'cancelled')),
     payee_name          TEXT    NOT NULL,
     payee_position      TEXT,
     purpose             TEXT    NOT NULL,
     activity_starts_on  TEXT    CHECK (activity_starts_on IS NULL OR date(activity_starts_on) IS activity_starts_on),
     activity_ends_on    TEXT    CHECK (activity_ends_on IS NULL OR date(activity_ends_on) IS activity_ends_on),
     dv_document_id      INTEGER UNIQUE REFERENCES document(id),
-    dv_signed_on        TEXT,
+    dv_signed_on        TEXT    CHECK (dv_signed_on IS NULL OR date(dv_signed_on) IS dv_signed_on),
     withdrawal_slip_no  TEXT,     -- NULL = N/A, paid from cash on hand
-    withdrawn_on        TEXT,
-    released_on         TEXT,
+    withdrawn_on        TEXT    CHECK (withdrawn_on IS NULL OR date(withdrawn_on) IS withdrawn_on),
+    released_on         TEXT    CHECK (released_on IS NULL OR date(released_on) IS released_on),
+    receipts_complete_on TEXT   CHECK (receipts_complete_on IS NULL OR date(receipts_complete_on) IS receipts_complete_on),
     lr_document_id      INTEGER UNIQUE REFERENCES document(id),
-    lr_adopted_on       TEXT,     -- formal meeting with quorum
-    closed_on           TEXT,
+    lr_adopted_on       TEXT    CHECK (lr_adopted_on IS NULL OR date(lr_adopted_on) IS lr_adopted_on),
+    closed_on           TEXT    CHECK (closed_on IS NULL OR date(closed_on) IS closed_on),
+    cancelled_on        TEXT    CHECK (cancelled_on IS NULL OR date(cancelled_on) IS cancelled_on),
     created_at          TEXT    NOT NULL,
     CHECK ((kind = 'supplemental') = (parent_expense_id IS NOT NULL)),
-    CHECK (stage IN ('proposed', 'cancelled') OR resolution_id IS NOT NULL)
+    CHECK ((withdrawal_slip_no IS NULL) OR (withdrawn_on IS NOT NULL)),
+    -- milestones in order
+    CHECK (dv_document_id       IS NULL OR resolution_id  IS NOT NULL),
+    CHECK (dv_signed_on         IS NULL OR dv_document_id IS NOT NULL),
+    CHECK (withdrawn_on         IS NULL OR dv_signed_on   IS NOT NULL),
+    CHECK (released_on          IS NULL OR dv_signed_on   IS NOT NULL),
+    CHECK (receipts_complete_on IS NULL OR released_on    IS NOT NULL),
+    CHECK (lr_document_id       IS NULL OR released_on    IS NOT NULL),
+    CHECK (lr_adopted_on        IS NULL OR lr_document_id IS NOT NULL),
+    CHECK (closed_on            IS NULL OR lr_document_id IS NOT NULL),
+    CHECK (cancelled_on         IS NULL OR released_on    IS NULL)
 ) STRICT;
+
+CREATE VIEW expense_status AS
+SELECT x.id AS expense_id, p.semester_id,
+       CASE
+           WHEN x.cancelled_on         IS NOT NULL THEN 'cancelled'
+           WHEN x.closed_on            IS NOT NULL THEN 'closed'
+           WHEN x.lr_document_id       IS NOT NULL THEN 'liquidated'
+           WHEN x.receipts_complete_on IS NOT NULL THEN 'receipts_in'
+           WHEN x.released_on          IS NOT NULL THEN 'released'
+           WHEN x.withdrawn_on         IS NOT NULL THEN 'cash_withdrawn'
+           WHEN x.dv_signed_on         IS NOT NULL THEN 'dv_signed'
+           WHEN x.dv_document_id       IS NOT NULL THEN 'dv_issued'
+           WHEN x.resolution_id        IS NOT NULL THEN 'approved'
+           ELSE 'proposed'
+       END AS stage
+FROM expense x JOIN project p ON p.id = x.project_id;
 
 -- DV lines: budget lines plus at most one contingency line.
 CREATE TABLE expense_line (
@@ -458,19 +488,16 @@ CREATE TABLE journal_entry (
     reference          TEXT,      -- deposit slip, withdrawal slip, passbook line, AR no.
     resolution_id      INTEGER REFERENCES resolution(id),
     expense_id         INTEGER REFERENCES expense(id),
-    project_id         INTEGER REFERENCES project(id),
     document_id        INTEGER REFERENCES document(id),
     reverses_entry_id  INTEGER UNIQUE REFERENCES journal_entry(id),
     created_at         TEXT    NOT NULL,
     CHECK ((kind = 'reversal') = (reverses_entry_id IS NOT NULL)),
     CHECK (kind <> 'fund_transfer' OR resolution_id IS NOT NULL),
-    CHECK (kind NOT IN ('disbursement', 'cash_return') OR (expense_id IS NOT NULL AND project_id IS NOT NULL)),
-    CHECK (kind <> 'petty_cash_spend' OR project_id IS NOT NULL)
+    CHECK (kind NOT IN ('disbursement', 'cash_return') OR expense_id IS NOT NULL)
 ) STRICT;
 
 CREATE INDEX journal_entry_semester ON journal_entry (semester_id, entry_date);
 CREATE INDEX journal_entry_expense ON journal_entry (expense_id) WHERE expense_id IS NOT NULL;
-CREATE INDEX journal_entry_project ON journal_entry (project_id) WHERE project_id IS NOT NULL;
 
 CREATE TABLE journal_line (
     id           INTEGER PRIMARY KEY,
@@ -515,8 +542,7 @@ BEGIN SELECT RAISE(ABORT, 'the journal is append-only; post a reversal'); END;
 
 CREATE TABLE petty_cash_voucher (
     id            INTEGER PRIMARY KEY,
-    semester_id   INTEGER NOT NULL REFERENCES semester(id),
-    project_id    INTEGER NOT NULL REFERENCES project(id),   -- the petty cash project
+    project_id    INTEGER NOT NULL REFERENCES project(id),   -- the petty cash project; gives the semester
     fund_id       INTEGER NOT NULL REFERENCES fund(id),
     voucher_date  TEXT    NOT NULL CHECK (date(voucher_date) IS voucher_date),
     purpose       TEXT    NOT NULL,
@@ -582,14 +608,27 @@ FROM location loc
 LEFT JOIN journal_line l ON l.location_id = loc.id
 GROUP BY loc.id;
 
+-- The project an entry spends for, derived: through its expense, through the
+-- petty cash voucher that points at it, or, for a reversal, through the
+-- entry it reverses.
+CREATE VIEW journal_entry_project AS
+SELECT e.id AS entry_id,
+       COALESCE(x.project_id, v.project_id, ox.project_id, ov.project_id) AS project_id
+FROM journal_entry e
+LEFT JOIN expense x             ON x.id = e.expense_id
+LEFT JOIN petty_cash_voucher v  ON v.entry_id = e.id
+LEFT JOIN journal_entry o       ON o.id = e.reverses_entry_id
+LEFT JOIN expense ox            ON ox.id = o.expense_id
+LEFT JOIN petty_cash_voucher ov ON ov.entry_id = o.id;
+
 -- Net spent per project and fund: releases minus cash returns (and petty cash
 -- spends), including reversals of those entries.
 CREATE VIEW project_fund_spent AS
-SELECT e.project_id, l.fund_id, -SUM(l.amount) AS spent
+SELECT ep.project_id, l.fund_id, -SUM(l.amount) AS spent
 FROM journal_line l
-JOIN journal_entry e ON e.id = l.entry_id
-WHERE e.project_id IS NOT NULL AND l.fund_id IS NOT NULL
-GROUP BY e.project_id, l.fund_id;
+JOIN journal_entry_project ep ON ep.entry_id = l.entry_id
+WHERE ep.project_id IS NOT NULL AND l.fund_id IS NOT NULL
+GROUP BY ep.project_id, l.fund_id;
 
 CREATE VIEW project_fund_allocated AS
 SELECT project_id, fund_id, SUM(amount) AS allocated

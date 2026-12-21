@@ -172,8 +172,8 @@ fn collect(
     }
     let entry = ledger::post_entry(tx, &e, NOW).unwrap();
     tx.execute(
-        "INSERT INTO collection_receipt (semester_id, receipt_no, serial, receipt_date, payer_name, entry_id, created_at)
-         VALUES (?1, ?2, CAST(?2 AS INTEGER), ?3, 'payer', ?4, ?5)",
+        "INSERT INTO collection_receipt (semester_id, receipt_no, receipt_date, payer_name, entry_id, created_at)
+         VALUES (?1, ?2, ?3, 'payer', ?4, ?5)",
         params![o.sem, receipt_no, date, entry, NOW],
     )
     .unwrap();
@@ -326,6 +326,15 @@ fn enrollment_session_pro_rata_and_promissory_notes() {
     );
     let pn_c = issue_pn(&tx, &o, c, en_c, 350_00, "2026-09-12").unwrap();
 
+    // A note cannot be marked paid by hand; only payments do that.
+    expect_err(
+        tx.execute(
+            "UPDATE promissory_note SET status = 'paid' WHERE id = ?1",
+            [pn_c],
+        ),
+        "must match its payments",
+    );
+
     // C cannot hold a second fee note while one is open.
     assert!(issue_pn(&tx, &o, c, en_c, 1_00, "2026-09-12").is_err());
 
@@ -383,11 +392,15 @@ fn enrollment_session_pro_rata_and_promissory_notes() {
         },
         lines,
     );
-    tx.execute(
-        "UPDATE promissory_note SET status = 'paid' WHERE id = ?1",
-        [pn_b],
-    )
-    .unwrap();
+    // The database marks the note paid from its payment.
+    let status: String = tx
+        .query_row(
+            "SELECT status FROM promissory_note WHERE id = ?1",
+            [pn_b],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(status, "paid");
 
     // C pays after the due date: everything goes to the Overdue fund.
     collect(
@@ -403,11 +416,15 @@ fn enrollment_session_pro_rata_and_promissory_notes() {
         },
         vec![(o.overdue, None, 350_00)],
     );
-    tx.execute(
-        "UPDATE promissory_note SET status = 'paid' WHERE id = ?1",
-        [pn_c],
-    )
-    .unwrap();
+    // The database marks the note paid from its payment.
+    let status: String = tx
+        .query_row(
+            "SELECT status FROM promissory_note WHERE id = ?1",
+            [pn_c],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(status, "paid");
     tx.commit().unwrap();
 
     // Every enrollment is settled.
@@ -449,4 +466,104 @@ fn enrollment_session_pro_rata_and_promissory_notes() {
     // A paid note frees the member to take a new one.
     let tx = conn.transaction().unwrap();
     assert!(issue_pn(&tx, &o, c, en_c, 1_00, "2026-11-12").is_ok());
+}
+
+#[test]
+fn derived_values_and_guarded_copies() {
+    let mut conn = orgfin_db::open_in_memory().unwrap();
+    let o = seed(&conn);
+    let s = schedule(&conn, &o);
+    let tx = conn.transaction().unwrap();
+
+    // Collectors are rows, one per officer at the table.
+    tx.execute(
+        "INSERT INTO enrollment_session (semester_id, opened_at, opening_cash) VALUES (?1, '2026-08-12T08:00:00Z', 0)",
+        [o.sem],
+    )
+    .unwrap();
+    let session = tx.last_insert_rowid();
+    for (pos, name) in [(1, "Alex Sample"), (2, "Bea Placeholder")] {
+        tx.execute(
+            "INSERT INTO enrollment_session_collector (session_id, position, name) VALUES (?1, ?2, ?3)",
+            params![session, pos, name],
+        )
+        .unwrap();
+    }
+
+    // Receipt serial is derived from the receipt number.
+    let m = member(&tx, "2024-0009", "Delta", "Dee");
+    let en = enroll(&tx, &o, &s, session, m, false);
+    let lines = pro_rata_lines(650_00, &charge_parts(&s, false));
+    collect(
+        &tx,
+        &o,
+        s.category_enroll,
+        "001207",
+        "2026-08-12",
+        NewPayment {
+            amount: 650_00,
+            enrollment_id: Some(en),
+            ..Default::default()
+        },
+        lines,
+    );
+    let serial: Option<i64> = tx
+        .query_row(
+            "SELECT serial FROM collection_receipt WHERE receipt_no = '001207'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(serial, Some(1207));
+
+    // A line naming a fee part must carry that part's fund.
+    let mut bad = NewEntry::new(o.sem, EntryKind::Income, "2026-08-12");
+    bad.payments.push(NewPayment {
+        amount: 25_00,
+        enrollment_id: Some(en),
+        ..Default::default()
+    });
+    bad.lines.push(NewLine {
+        fund_id: Some(o.sa),
+        location_id: Some(o.cash),
+        amount: 25_00,
+        payment: Some(0),
+        fee_part_id: Some(s.fee_parts[0].0), // the MF part
+    });
+    expect_err(ledger::post_entry(&tx, &bad, NOW), "fee part's fund");
+
+    // A fee note must name the enrollment's own member.
+    let other = member(&tx, "2024-0010", "Echo", "Em");
+    expect_err(
+        issue_pn(&tx, &o, other, en, 1_00, "2026-09-12"),
+        "differs from its enrollment",
+    );
+
+    // Fine amounts are derived; the rate locks once fines exist.
+    tx.execute(
+        "INSERT INTO fine_event (semester_id, name, held_on) VALUES (?1, 'General Assembly', '2026-09-20')",
+        [o.sem],
+    )
+    .unwrap();
+    let ev = tx.last_insert_rowid();
+    tx.execute(
+        "INSERT INTO fine (fine_event_id, member_id, missed_sign_in, missed_sign_out) VALUES (?1, ?2, 1, 1)",
+        params![ev, m],
+    )
+    .unwrap();
+    let due: i64 = tx
+        .query_row(
+            "SELECT amount FROM fine_due WHERE member_id = ?1",
+            [m],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(due, 100_00);
+    expect_err(
+        tx.execute(
+            "UPDATE fine_event SET rate_per_miss = 10000 WHERE id = ?1",
+            [ev],
+        ),
+        "rate is locked",
+    );
 }

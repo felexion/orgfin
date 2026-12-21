@@ -120,12 +120,19 @@ CREATE TABLE enrollment_session (
     first_receipt_no   TEXT,
     opening_cash       INTEGER NOT NULL DEFAULT 0 CHECK (opening_cash >= 0),
     counted_cash       INTEGER CHECK (counted_cash IS NULL OR counted_cash >= 0),
-    collectors         TEXT,   -- names as printed on the SOC
     soc_document_id    INTEGER UNIQUE REFERENCES document(id),
     CHECK (closed_at IS NULL OR counted_cash IS NOT NULL)
 ) STRICT;
 
 CREATE UNIQUE INDEX enrollment_session_one_open ON enrollment_session (semester_id) WHERE closed_at IS NULL;
+
+-- Officers at the table, as printed on the Summary of Collection.
+CREATE TABLE enrollment_session_collector (
+    session_id  INTEGER NOT NULL REFERENCES enrollment_session(id),
+    position    INTEGER NOT NULL CHECK (position > 0),
+    name        TEXT    NOT NULL CHECK (length(trim(name)) > 0),
+    PRIMARY KEY (session_id, position)
+) STRICT, WITHOUT ROWID;
 
 CREATE TABLE enrollment (
     id           INTEGER PRIMARY KEY,
@@ -137,6 +144,22 @@ CREATE TABLE enrollment (
     session_id   INTEGER REFERENCES enrollment_session(id),
     UNIQUE (semester_id, member_id)
 ) STRICT;
+
+-- semester_id is needed for enrollments outside a session; with a session it
+-- must agree with the session's semester.
+CREATE TRIGGER enrollment_session_semester
+BEFORE INSERT ON enrollment
+WHEN NEW.session_id IS NOT NULL
+ AND NEW.semester_id IS NOT (SELECT semester_id FROM enrollment_session WHERE id = NEW.session_id)
+BEGIN
+    SELECT RAISE(ABORT, 'enrollment semester differs from its session');
+END;
+
+CREATE TRIGGER enrollment_keys_fixed
+BEFORE UPDATE OF semester_id, member_id, session_id ON enrollment
+BEGIN
+    SELECT RAISE(ABORT, 'an enrollment cannot move to another semester, member or session');
+END;
 
 -- What the member was charged: the mandatory fee plus optional items taken.
 -- amount is a snapshot of the item's total at enrollment.
@@ -166,11 +189,25 @@ CREATE TABLE fine (
     member_id        INTEGER NOT NULL REFERENCES member(id),
     missed_sign_in   INTEGER NOT NULL DEFAULT 0 CHECK (missed_sign_in IN (0, 1)),
     missed_sign_out  INTEGER NOT NULL DEFAULT 0 CHECK (missed_sign_out IN (0, 1)),
-    amount           INTEGER NOT NULL CHECK (amount > 0),
     waived_reason    TEXT,
     UNIQUE (fine_event_id, member_id),
     CHECK (missed_sign_in + missed_sign_out > 0)
 ) STRICT;
+
+-- The amount is derived, never stored.
+CREATE VIEW fine_due AS
+SELECT f.id AS fine_id, f.member_id, e.semester_id,
+       CASE WHEN f.waived_reason IS NOT NULL THEN 0
+            ELSE (f.missed_sign_in + f.missed_sign_out) * e.rate_per_miss END AS amount
+FROM fine f JOIN fine_event e ON e.id = f.fine_event_id;
+
+-- Changing the rate after fines exist would silently change what members owe.
+CREATE TRIGGER fine_event_rate_locked
+BEFORE UPDATE OF rate_per_miss ON fine_event
+WHEN EXISTS (SELECT 1 FROM fine WHERE fine_event_id = OLD.id)
+BEGIN
+    SELECT RAISE(ABORT, 'fines already exist for this event; its rate is locked');
+END;
 
 -- ---------------------------------------------------------------------------
 -- Promissory notes
@@ -206,6 +243,24 @@ CREATE TABLE promissory_note (
     CHECK (imported = 1 OR reason IS NOT NULL)
 ) STRICT;
 
+-- member_id and semester_id are needed for fines notes and imported notes,
+-- which have no enrollment, and for the one-open-note index below. On a fee
+-- note they must agree with the enrollment.
+CREATE TRIGGER promissory_note_matches_enrollment
+BEFORE INSERT ON promissory_note
+WHEN NEW.enrollment_id IS NOT NULL
+ AND (NEW.member_id   IS NOT (SELECT member_id   FROM enrollment WHERE id = NEW.enrollment_id)
+   OR NEW.semester_id IS NOT (SELECT semester_id FROM enrollment WHERE id = NEW.enrollment_id))
+BEGIN
+    SELECT RAISE(ABORT, 'promissory note member or semester differs from its enrollment');
+END;
+
+CREATE TRIGGER promissory_note_keys_fixed
+BEFORE UPDATE OF member_id, semester_id, enrollment_id, kind, amount ON promissory_note
+BEGIN
+    SELECT RAISE(ABORT, 'a promissory note cannot change member, semester, enrollment, kind or amount; void it');
+END;
+
 -- No new note while one of the same kind is unsettled.
 CREATE UNIQUE INDEX promissory_one_open ON promissory_note (member_id, kind) WHERE status = 'open';
 
@@ -227,7 +282,6 @@ CREATE TABLE collection_receipt (
     id               INTEGER PRIMARY KEY,
     semester_id      INTEGER NOT NULL REFERENCES semester(id),
     receipt_no       TEXT    NOT NULL,
-    serial           INTEGER,   -- numeric part of receipt_no, for gap detection
     receipt_date     TEXT    NOT NULL CHECK (date(receipt_date) IS receipt_date),
     status           TEXT    NOT NULL DEFAULT 'used' CHECK (status IN ('used', 'void')),
     payer_member_id  INTEGER REFERENCES member(id),
@@ -236,8 +290,33 @@ CREATE TABLE collection_receipt (
     session_id       INTEGER REFERENCES enrollment_session(id),
     entry_id         INTEGER UNIQUE REFERENCES journal_entry(id),
     created_at       TEXT    NOT NULL,
+    -- For gap detection; derived from receipt_no, NULL unless it is all digits.
+    serial           INTEGER GENERATED ALWAYS AS (
+                         CASE WHEN receipt_no <> '' AND receipt_no NOT GLOB '*[^0-9]*'
+                              THEN CAST(receipt_no AS INTEGER) END) VIRTUAL,
     CHECK ((status = 'void') = (entry_id IS NULL))
 ) STRICT;
+
+-- semester_id is needed for voided receipts, which have no entry; otherwise
+-- it must agree with the entry and the session.
+CREATE TRIGGER collection_receipt_semester
+BEFORE INSERT ON collection_receipt
+WHEN (NEW.entry_id IS NOT NULL
+      AND NEW.semester_id IS NOT (SELECT semester_id FROM journal_entry WHERE id = NEW.entry_id))
+  OR (NEW.session_id IS NOT NULL
+      AND NEW.semester_id IS NOT (SELECT semester_id FROM enrollment_session WHERE id = NEW.session_id))
+BEGIN
+    SELECT RAISE(ABORT, 'collection receipt semester differs from its entry or session');
+END;
+
+CREATE TRIGGER collection_receipt_keys_fixed
+BEFORE UPDATE OF semester_id, entry_id, session_id ON collection_receipt
+WHEN NEW.entry_id IS NOT OLD.entry_id
+  OR NEW.semester_id IS NOT OLD.semester_id
+  OR NEW.session_id IS NOT OLD.session_id
+BEGIN
+    SELECT RAISE(ABORT, 'a collection receipt cannot change semester, entry or session');
+END;
 
 CREATE INDEX collection_receipt_no ON collection_receipt (receipt_no);
 CREATE INDEX collection_receipt_serial ON collection_receipt (serial) WHERE serial IS NOT NULL;
@@ -270,6 +349,47 @@ ALTER TABLE journal_line ADD COLUMN fee_part_id INTEGER REFERENCES fee_part(id);
 
 CREATE INDEX journal_line_payment ON journal_line (payment_id) WHERE payment_id IS NOT NULL;
 CREATE INDEX journal_line_fee_part ON journal_line (fee_part_id) WHERE fee_part_id IS NOT NULL;
+
+-- fund_id is kept on every line (balances are sums over it); when a fee part
+-- is named, the fund must be that part's fund.
+CREATE TRIGGER journal_line_fee_part_fund
+BEFORE INSERT ON journal_line
+WHEN NEW.fee_part_id IS NOT NULL
+ AND NEW.fund_id IS NOT (SELECT fund_id FROM fee_part WHERE id = NEW.fee_part_id)
+BEGIN
+    SELECT RAISE(ABORT, 'journal line fund differs from its fee part''s fund');
+END;
+
+-- A line's payment must belong to the same entry.
+CREATE TRIGGER journal_line_payment_entry
+BEFORE INSERT ON journal_line
+WHEN NEW.payment_id IS NOT NULL
+ AND NEW.entry_id IS NOT (SELECT entry_id FROM payment WHERE id = NEW.payment_id)
+BEGIN
+    SELECT RAISE(ABORT, 'journal line payment belongs to another entry');
+END;
+
+-- promissory_note.status is kept by the database from its payments: 'paid'
+-- once payments reach the amount, back to 'open' if a reversal takes them
+-- below it. 'void' only for a note with no payments.
+CREATE TRIGGER payment_updates_note_status
+AFTER INSERT ON payment
+WHEN NEW.promissory_note_id IS NOT NULL
+BEGIN
+    UPDATE promissory_note
+       SET status = CASE WHEN (SELECT SUM(amount) FROM payment WHERE promissory_note_id = NEW.promissory_note_id)
+                              >= amount THEN 'paid' ELSE 'open' END
+     WHERE id = NEW.promissory_note_id AND status <> 'void';
+END;
+
+CREATE TRIGGER promissory_note_status_matches_payments
+BEFORE UPDATE OF status ON promissory_note
+WHEN (NEW.status = 'paid' AND COALESCE((SELECT SUM(amount) FROM payment WHERE promissory_note_id = OLD.id), 0) < OLD.amount)
+  OR (NEW.status = 'open' AND COALESCE((SELECT SUM(amount) FROM payment WHERE promissory_note_id = OLD.id), 0) >= OLD.amount)
+  OR (NEW.status = 'void' AND COALESCE((SELECT SUM(amount) FROM payment WHERE promissory_note_id = OLD.id), 0) <> 0)
+BEGIN
+    SELECT RAISE(ABORT, 'promissory note status must match its payments');
+END;
 
 -- ---------------------------------------------------------------------------
 -- Views

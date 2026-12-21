@@ -150,6 +150,27 @@ pub fn entry_count(conn: &Connection) -> i64 {
         .unwrap()
 }
 
+/// Asserts that `r` failed and that its message contains `needle`, so a test
+/// can't pass on the wrong error.
+pub fn expect_err<T: std::fmt::Debug, E: std::fmt::Display>(r: Result<T, E>, needle: &str) {
+    match r {
+        Ok(v) => panic!("expected an error containing {needle:?}, got Ok({v:?})"),
+        Err(e) => {
+            let msg = e.to_string();
+            assert!(msg.contains(needle), "expected {needle:?} in error: {msg}");
+        }
+    }
+}
+
+pub fn stage(conn: &Connection, expense_id: i64) -> String {
+    conn.query_row(
+        "SELECT stage FROM expense_status WHERE expense_id = ?1",
+        [expense_id],
+        |r| r.get(0),
+    )
+    .unwrap()
+}
+
 pub fn resolution(tx: &Transaction, ay: i64, number: &str, title: &str, adopted_on: &str) -> i64 {
     tx.execute(
         "INSERT INTO resolution (academic_year_id, number, title, adopted_on) VALUES (?1, ?2, ?3, ?4)",
