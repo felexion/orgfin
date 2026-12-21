@@ -8,7 +8,7 @@ Status: pre-release. Nothing is installable yet.
 
 ## Repository layout
 
-- `crates/orgfin-db`: SQLite schema (ordered migrations), the ledger guard that every money posting goes through, and document numbering.
+- `crates/orgfin-db`: SQLite schema (ordered migrations), the money API (`postings`) that computes every split and fund routing, the ledger guard that re-checks each entry, and document numbering.
 - `docs/schema.md`: how the data model works and the pressure tests behind it.
 - `docs/v1-cut-line.md`: what ships in which release.
 

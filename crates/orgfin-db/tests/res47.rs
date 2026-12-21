@@ -15,8 +15,9 @@
 mod common;
 
 use common::*;
-use orgfin_db::ledger::{self, EntryKind, LedgerError, NewEntry};
+use orgfin_db::ledger::{self, LedgerError};
 use orgfin_db::numbering;
+use orgfin_db::postings::{self, Opening};
 use rusqlite::{params, Connection};
 
 const MF_SHARE: i64 = 4_920_00;
@@ -26,12 +27,24 @@ const TOTAL: i64 = 12_563_10;
 
 fn opening_balances(conn: &mut Connection, o: &Org, sa_opening: i64) {
     let tx = conn.transaction().unwrap();
-    let e = NewEntry::new(o.sem, EntryKind::OpeningBalance, "2026-08-10")
-        .line(Some(o.prev_admin), Some(o.bank), 100_000_00)
-        .line(Some(o.mf), Some(o.bank), 9_950_00) // 25.00 x 398
-        .line(Some(o.sa), Some(o.bank), sa_opening)
-        .line(Some(o.pp), Some(o.bank), 29_850_00); // 75.00 x 398
-    ledger::post_entry(&tx, &e, NOW).unwrap();
+    let at_bank = |fund_id, amount| Opening {
+        fund_id,
+        location_id: o.bank,
+        amount,
+    };
+    postings::opening_balance(
+        &tx,
+        o.sem,
+        "2026-08-10",
+        &[
+            at_bank(o.prev_admin, 100_000_00),
+            at_bank(o.mf, 9_950_00), // 25.00 x 398
+            at_bank(o.sa, sa_opening),
+            at_bank(o.pp, 29_850_00), // 75.00 x 398
+        ],
+        NOW,
+    )
+    .unwrap();
     tx.commit().unwrap();
 }
 
@@ -148,16 +161,6 @@ fn adopt_res47(conn: &mut Connection, o: &Org) -> Aws {
     }
 }
 
-fn release_entry(o: &Org, a: &Aws) -> NewEntry {
-    let mut e = NewEntry::new(o.sem, EntryKind::Disbursement, "2026-11-04")
-        .line(Some(o.mf), Some(o.cash), -MF_SHARE)
-        .line(Some(o.sa), Some(o.cash), -SA_SHARE)
-        .line(Some(o.pp), Some(o.cash), -PP_SHARE);
-    e.resolution_id = Some(a.res);
-    e.expense_id = Some(a.expense);
-    e
-}
-
 #[test]
 fn res47_multi_fund_lifecycle() {
     let mut conn = orgfin_db::open_in_memory().unwrap();
@@ -223,31 +226,42 @@ fn res47_multi_fund_lifecycle() {
 
     // Signed, then withdrawn from the bank: locations move, funds do not.
     let tx = conn.transaction().unwrap();
-    let mut w = NewEntry::new(o.sem, EntryKind::LocationTransfer, "2026-11-03")
-        .line(None, Some(o.bank), -TOTAL)
-        .line(None, Some(o.cash), TOTAL);
-    w.expense_id = Some(a.expense);
-    w.reference = Some("WS-000123".into());
-    ledger::post_entry(&tx, &w, NOW).unwrap();
-    tx.execute(
-        "UPDATE expense SET withdrawal_slip_no = 'WS-000123', withdrawn_on = '2026-11-03' WHERE id = ?1",
-        [a.expense],
-    )
-    .unwrap();
+    postings::withdraw_for_expense(&tx, a.expense, o.bank, "2026-11-03", Some("WS-000123"), NOW)
+        .unwrap();
     assert_eq!(stage(&tx, a.expense), "cash_withdrawn");
+    // A second withdrawal for the same DV is refused.
+    expect_err(
+        postings::withdraw_for_expense(&tx, a.expense, o.bank, "2026-11-03", None, NOW),
+        "already been withdrawn",
+    );
     tx.commit().unwrap();
     assert_eq!(fund_balance(&conn, o.mf), 9_950_00);
     assert_eq!(location_balance(&conn, o.cash), TOTAL);
 
     // Release charges each fund its share.
     let tx = conn.transaction().unwrap();
-    ledger::post_entry(&tx, &release_entry(&o, &a), NOW).unwrap();
-    tx.execute(
-        "UPDATE expense SET released_on = '2026-11-04' WHERE id = ?1",
-        [a.expense],
-    )
-    .unwrap();
+    let release = postings::release_expense(&tx, a.expense, "2026-11-04", NOW).unwrap();
     assert_eq!(stage(&tx, a.expense), "released");
+    assert_eq!(
+        entry_lines(&tx, release),
+        vec![
+            (Some(o.mf), Some(o.cash), None, -MF_SHARE),
+            (Some(o.sa), Some(o.cash), None, -SA_SHARE),
+            (Some(o.pp), Some(o.cash), None, -PP_SHARE),
+        ]
+    );
+    let cited: Option<i64> = tx
+        .query_row(
+            "SELECT resolution_id FROM journal_entry WHERE id = ?1",
+            [release],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(cited, Some(a.res), "the release cites Res. 47");
+    expect_err(
+        postings::release_expense(&tx, a.expense, "2026-11-05", NOW),
+        "already released",
+    );
     tx.commit().unwrap();
     assert_eq!(fund_balance(&conn, o.mf), 9_950_00 - MF_SHARE);
     assert_eq!(fund_balance(&conn, o.sa), 85_570_00 - SA_SHARE);
@@ -286,18 +300,17 @@ fn res47_multi_fund_lifecycle() {
     // The return goes back to each fund in proportion to what it put in.
     let split = pro_rata(returned, &[MF_SHARE, SA_SHARE, PP_SHARE]);
     assert_eq!(split, vec![298_85, 239_00, 225_25]);
-    let mut crr = NewEntry::new(o.sem, EntryKind::CashReturn, "2026-11-12")
-        .line(Some(o.mf), Some(o.cash), split[0])
-        .line(Some(o.sa), Some(o.cash), split[1])
-        .line(Some(o.pp), Some(o.cash), split[2]);
-    crr.expense_id = Some(a.expense);
-    crr.resolution_id = Some(a.res);
-    ledger::post_entry(&tx, &crr, NOW).unwrap();
-    tx.execute(
-        "UPDATE expense SET receipts_complete_on = '2026-11-12' WHERE id = ?1",
-        [a.expense],
-    )
-    .unwrap();
+    let crr = postings::complete_receipts(&tx, a.expense, "2026-11-12", NOW)
+        .unwrap()
+        .expect("unspent cash comes back");
+    assert_eq!(
+        entry_lines(&tx, crr),
+        vec![
+            (Some(o.mf), Some(o.cash), None, split[0]),
+            (Some(o.sa), Some(o.cash), None, split[1]),
+            (Some(o.pp), Some(o.cash), None, split[2]),
+        ]
+    );
     assert_eq!(stage(&tx, a.expense), "receipts_in");
     tx.commit().unwrap();
 
@@ -393,11 +406,9 @@ fn dv_blocked_when_one_fund_is_short() {
     // Even if the UI skipped the check, the posting itself refuses and rolls back.
     let before = entry_count(&conn);
     let tx = conn.transaction().unwrap();
-    let w = NewEntry::new(o.sem, EntryKind::LocationTransfer, "2026-11-03")
-        .line(None, Some(o.bank), -TOTAL)
-        .line(None, Some(o.cash), TOTAL);
-    ledger::post_entry(&tx, &w, NOW).unwrap();
-    let err = ledger::post_entry(&tx, &release_entry(&o, &a), NOW).unwrap_err();
+    sign_dv(&tx, a.expense, "2026-10-22");
+    postings::withdraw_for_expense(&tx, a.expense, o.bank, "2026-11-03", None, NOW).unwrap();
+    let err = postings::release_expense(&tx, a.expense, "2026-11-04", NOW).unwrap_err();
     assert!(matches!(err, LedgerError::FundShort { fund_id, .. } if fund_id == o.sa));
     drop(tx); // rollback
     assert_eq!(entry_count(&conn), before);
@@ -409,42 +420,12 @@ fn restricted_fund_needs_an_authorizing_resolution() {
     let o = seed(&conn);
     opening_balances(&mut conn, &o, 85_570_00);
 
+    // Project Print: no proposal, so the resolution's sponsor is the payee.
     let tx = conn.transaction().unwrap();
-    let res = resolution(
-        &tx,
-        o.ay,
-        "12",
-        "A Resolution Authorizing the Budget Release for Project Print",
-        "2026-09-02",
-    );
-    // No project proposal: the resolution's sponsor is the payee.
-    tx.execute(
-        "UPDATE resolution SET sponsor_name = 'Gio Sponsor', sponsor_position = 'Senator' WHERE id = ?1",
-        [res],
-    )
-    .unwrap();
-    tx.execute(
-        "INSERT INTO project (semester_id, name, created_at) VALUES (?1, 'Project Print', ?2)",
-        params![o.sem, NOW],
-    )
-    .unwrap();
-    let project = tx.last_insert_rowid();
-    tx.execute(
-        "INSERT INTO expense (project_id, resolution_id, payee_name, purpose, created_at)
-         SELECT ?1, id, sponsor_name, 'Printing', ?3 FROM resolution WHERE id = ?2",
-        params![project, res, NOW],
-    )
-    .unwrap();
-    let expense = tx.last_insert_rowid();
-    let mut e = NewEntry::new(o.sem, EntryKind::Disbursement, "2026-09-05").line(
-        Some(o.prev_admin),
-        Some(o.bank),
-        -2_000_00,
-    );
-    e.resolution_id = Some(res);
-    e.expense_id = Some(expense);
+    let (res, expense) = simple_expense(&tx, &o, "12", &[(o.prev_admin, 2_000_00)]);
+    postings::withdraw_for_expense(&tx, expense, o.bank, "2026-09-04", None, NOW).unwrap();
 
-    let err = ledger::post_entry(&tx, &e, NOW).unwrap_err();
+    let err = postings::release_expense(&tx, expense, "2026-09-05", NOW).unwrap_err();
     assert!(
         matches!(err, LedgerError::RestrictedFundNeedsResolution { fund_id, .. } if fund_id == o.prev_admin)
     );
@@ -454,52 +435,9 @@ fn restricted_fund_needs_an_authorizing_resolution() {
         params![res, o.prev_admin],
     )
     .unwrap();
-    ledger::post_entry(&tx, &e, NOW).unwrap();
+    postings::release_expense(&tx, expense, "2026-09-05", NOW).unwrap();
     tx.commit().unwrap();
     assert_eq!(fund_balance(&conn, o.prev_admin), 98_000_00);
-}
-
-#[test]
-fn unbalanced_and_cross_semester_entries_are_refused() {
-    let mut conn = orgfin_db::open_in_memory().unwrap();
-    let o = seed(&conn);
-    let tx = conn.transaction().unwrap();
-    let e = NewEntry::new(o.sem, EntryKind::Income, "2026-08-12")
-        .line(Some(o.income), Some(o.cash), 500_00)
-        .line(Some(o.income), None, 1_00);
-    assert!(matches!(
-        ledger::post_entry(&tx, &e, NOW),
-        Err(LedgerError::Unbalanced { .. })
-    ));
-
-    let e = NewEntry::new(o.sem, EntryKind::Income, "2026-08-12").line(None, None, 500_00);
-    assert!(matches!(
-        ledger::post_entry(&tx, &e, NOW),
-        Err(LedgerError::LineWithoutFundOrLocation { .. })
-    ));
-
-    // A fund from a planned (next) semester is off limits to ordinary entries.
-    tx.execute(
-        "INSERT INTO semester (academic_year_id, term, starts_on, ends_on) VALUES (?1, '2', '2027-01-11', '2027-05-28')",
-        [o.ay],
-    )
-    .unwrap();
-    let sem2 = tx.last_insert_rowid();
-    tx.execute(
-        "INSERT INTO fund (semester_id, code, name, role) VALUES (?1, 'PREV_SEM', 'Funds from the Previous Semester', 'previous_semester')",
-        [sem2],
-    )
-    .unwrap();
-    let prev_sem = tx.last_insert_rowid();
-    let e = NewEntry::new(o.sem, EntryKind::Income, "2026-08-12").line(
-        Some(prev_sem),
-        Some(o.cash),
-        1_00,
-    );
-    assert!(matches!(
-        ledger::post_entry(&tx, &e, NOW),
-        Err(LedgerError::FundOutsideSemester { .. })
-    ));
 }
 
 #[test]
@@ -509,64 +447,31 @@ fn semester_close_rolls_leftovers_and_locks_the_semester() {
     opening_balances(&mut conn, &o, 85_570_00);
 
     let tx = conn.transaction().unwrap();
-    tx.execute(
-        "INSERT INTO semester (academic_year_id, term, starts_on, ends_on) VALUES (?1, '2', '2027-01-11', '2027-05-28')",
-        [o.ay],
-    )
-    .unwrap();
-    let sem2 = tx.last_insert_rowid();
-    tx.execute(
-        "INSERT INTO fund (semester_id, code, name, role) VALUES (?1, 'PREV_SEM', 'Funds from the Previous Semester', 'previous_semester')",
-        [sem2],
-    )
-    .unwrap();
-    let prev_sem = tx.last_insert_rowid();
-
-    // Move every non-zero fund of semester 1 into Funds from the Previous Semester.
-    let balances: Vec<(i64, i64)> = {
-        let mut s = tx
-            .prepare(
-                "SELECT fund_id, balance FROM fund_balance WHERE semester_id = ?1 AND balance <> 0",
-            )
-            .unwrap();
-        s.query_map([o.sem], |r| Ok((r.get(0)?, r.get(1)?)))
-            .unwrap()
-            .map(Result::unwrap)
-            .collect()
-    };
-    let total: i64 = balances.iter().map(|b| b.1).sum();
-    let mut e = NewEntry::new(o.sem, EntryKind::SemesterClose, "2026-12-18");
-    for (fund, bal) in &balances {
-        e = e.line(Some(*fund), None, -bal);
-    }
-    e = e.line(Some(prev_sem), None, total);
-    ledger::post_entry(&tx, &e, NOW).unwrap();
-    tx.execute(
-        "UPDATE semester SET status = 'closed', closed_at = ?1 WHERE id = ?2",
-        params![NOW, o.sem],
-    )
-    .unwrap();
-    tx.execute("UPDATE semester SET status = 'open' WHERE id = ?1", [sem2])
-        .unwrap();
+    let (sem2, prev_sem) = next_semester(&tx, &o);
+    postings::close_semester(&tx, o.sem, sem2, "2026-12-18", NOW)
+        .unwrap()
+        .expect("leftovers to roll");
     tx.commit().unwrap();
 
     assert_eq!(fund_balance(&conn, prev_sem), 225_370_00);
     assert_eq!(fund_balance(&conn, o.mf), 0);
+    assert_eq!(fund_balance(&conn, o.prev_admin), 0);
     assert_eq!(
         location_balance(&conn, o.bank),
         225_370_00,
         "cash by location carries over untouched"
     );
+    let status: String = conn
+        .query_row("SELECT status FROM semester WHERE id = ?1", [sem2], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(status, "open");
 
     // The closed semester takes nothing new, at the guard and at the trigger.
     let tx = conn.transaction().unwrap();
-    let e = NewEntry::new(o.sem, EntryKind::Income, "2026-12-19").line(
-        Some(o.income),
-        Some(o.cash),
-        1_00,
-    );
     assert!(matches!(
-        ledger::post_entry(&tx, &e, NOW),
+        postings::transfer_cash(&tx, o.sem, o.bank, o.cash, 1_00, "2026-12-19", None, NOW),
         Err(LedgerError::SemesterNotOpen { .. })
     ));
     let raw = tx.execute(

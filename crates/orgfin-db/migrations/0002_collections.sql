@@ -44,8 +44,8 @@ CREATE INDEX member_name ON member (last_name, first_name);
 
 -- kind decides the fund routing:
 --   enrollment  -> pro rata over the member's fee parts
---   promissory  -> remaining fee parts if on time, Overdue Promissory fund if late
---   fines       -> income_category_split (JITS: Fines Fund)
+--   promissory  -> remaining fee parts if on time, role 'overdue_promissory' fund if late
+--   fines       -> the fund with role 'fines' (paid against fine records)
 --   other       -> income_category_split (JITS: Income Fund)
 CREATE TABLE income_category (
     id          INTEGER PRIMARY KEY,
@@ -56,8 +56,8 @@ CREATE TABLE income_category (
     active      INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
 ) STRICT;
 
--- Split rule for 'fines' and 'other' categories. Shares sum to 10000 (checked
--- in Rust); the last fund takes any leftover centavo.
+-- Split rule for 'other' categories. Shares sum to 10000 (checked in Rust
+-- when income is posted); the last fund takes any leftover centavo.
 CREATE TABLE income_category_split (
     category_id       INTEGER NOT NULL REFERENCES income_category(id),
     fund_template_id  INTEGER NOT NULL REFERENCES fund_template(id),
@@ -73,7 +73,7 @@ ALTER TABLE journal_entry ADD COLUMN income_category_id INTEGER REFERENCES incom
 -- ---------------------------------------------------------------------------
 -- 1st sem 2026-2027: 'Department Fee' PHP 650 over six funds (mandatory) and
 -- 'Department T-Shirt' PHP 350 (optional). The schedule is locked once any
--- enrollment uses it (checked in Rust), so pro rata never shifts under
+-- enrollment uses it (triggers below), so pro rata never shifts under
 -- payments already split.
 
 CREATE TABLE fee_item (
@@ -169,6 +169,59 @@ CREATE TABLE enrollment_charge (
     amount         INTEGER NOT NULL CHECK (amount > 0),
     PRIMARY KEY (enrollment_id, fee_item_id)
 ) STRICT, WITHOUT ROWID;
+
+-- The fee schedule locks once any enrollment is charged an item, so money
+-- already split pro rata never shifts.
+CREATE TRIGGER fee_item_locked
+BEFORE UPDATE ON fee_item
+WHEN EXISTS (SELECT 1 FROM enrollment_charge WHERE fee_item_id = OLD.id)
+BEGIN
+    SELECT RAISE(ABORT, 'fee schedule is in use and locked');
+END;
+
+CREATE TRIGGER fee_item_no_delete_in_use
+BEFORE DELETE ON fee_item
+WHEN EXISTS (SELECT 1 FROM enrollment_charge WHERE fee_item_id = OLD.id)
+BEGIN
+    SELECT RAISE(ABORT, 'fee schedule is in use and locked');
+END;
+
+CREATE TRIGGER fee_part_locked_insert
+BEFORE INSERT ON fee_part
+WHEN EXISTS (SELECT 1 FROM enrollment_charge WHERE fee_item_id = NEW.fee_item_id)
+BEGIN
+    SELECT RAISE(ABORT, 'fee schedule is in use and locked');
+END;
+
+CREATE TRIGGER fee_part_locked_update
+BEFORE UPDATE ON fee_part
+WHEN EXISTS (SELECT 1 FROM enrollment_charge WHERE fee_item_id IN (OLD.fee_item_id, NEW.fee_item_id))
+BEGIN
+    SELECT RAISE(ABORT, 'fee schedule is in use and locked');
+END;
+
+CREATE TRIGGER fee_part_locked_delete
+BEFORE DELETE ON fee_part
+WHEN EXISTS (SELECT 1 FROM enrollment_charge WHERE fee_item_id = OLD.fee_item_id)
+BEGIN
+    SELECT RAISE(ABORT, 'fee schedule is in use and locked');
+END;
+
+-- A charge snapshots the item's total at the time.
+CREATE TRIGGER enrollment_charge_amount
+BEFORE INSERT ON enrollment_charge
+WHEN NEW.amount IS NOT (SELECT SUM(amount) FROM fee_part WHERE fee_item_id = NEW.fee_item_id)
+BEGIN
+    SELECT RAISE(ABORT, 'charge amount must equal the fee item total');
+END;
+
+-- A charge is a snapshot: never edited, and dropped only before any payment
+-- (pro rata splits already posted depend on it).
+CREATE TRIGGER enrollment_charge_no_update
+BEFORE UPDATE ON enrollment_charge
+BEGIN
+    SELECT RAISE(ABORT, 'an enrollment charge cannot be changed; remove it before any payment');
+END;
 
 -- ---------------------------------------------------------------------------
 -- Fines
@@ -351,11 +404,18 @@ CREATE INDEX journal_line_payment ON journal_line (payment_id) WHERE payment_id 
 CREATE INDEX journal_line_fee_part ON journal_line (fee_part_id) WHERE fee_part_id IS NOT NULL;
 
 -- fund_id is kept on every line (balances are sums over it); when a fee part
--- is named, the fund must be that part's fund.
+-- is named, the fund must be that part's fund, or, once that part's semester
+-- is closed, the current semester's fund made from the same template.
 CREATE TRIGGER journal_line_fee_part_fund
 BEFORE INSERT ON journal_line
 WHEN NEW.fee_part_id IS NOT NULL
  AND NEW.fund_id IS NOT (SELECT fund_id FROM fee_part WHERE id = NEW.fee_part_id)
+ AND NOT EXISTS (SELECT 1 FROM fee_part fp
+                   JOIN fund old ON old.id = fp.fund_id
+                   JOIN semester s ON s.id = old.semester_id
+                   JOIN fund cur ON cur.id = NEW.fund_id
+                  WHERE fp.id = NEW.fee_part_id AND s.status = 'closed'
+                    AND old.template_id IS NOT NULL AND cur.template_id = old.template_id)
 BEGIN
     SELECT RAISE(ABORT, 'journal line fund differs from its fee part''s fund');
 END;
@@ -389,6 +449,14 @@ WHEN (NEW.status = 'paid' AND COALESCE((SELECT SUM(amount) FROM payment WHERE pr
   OR (NEW.status = 'void' AND COALESCE((SELECT SUM(amount) FROM payment WHERE promissory_note_id = OLD.id), 0) <> 0)
 BEGIN
     SELECT RAISE(ABORT, 'promissory note status must match its payments');
+END;
+
+CREATE TRIGGER enrollment_charge_no_delete_after_payment
+BEFORE DELETE ON enrollment_charge
+WHEN EXISTS (SELECT 1 FROM payment p LEFT JOIN promissory_note n ON n.id = p.promissory_note_id
+              WHERE p.enrollment_id = OLD.enrollment_id OR n.enrollment_id = OLD.enrollment_id)
+BEGIN
+    SELECT RAISE(ABORT, 'an enrollment charge cannot be removed once payments exist');
 END;
 
 -- ---------------------------------------------------------------------------

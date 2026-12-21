@@ -132,7 +132,8 @@ CREATE TABLE fund_template (
     id          INTEGER PRIMARY KEY,
     code        TEXT    NOT NULL UNIQUE CHECK (code GLOB '[A-Z]*' AND code NOT GLOB '*[^A-Z0-9_]*'),
     name        TEXT    NOT NULL,
-    role        TEXT    CHECK (role IN ('previous_administration', 'previous_semester', 'overdue_promissory')),
+    role        TEXT    CHECK (role IN ('previous_administration', 'previous_semester', 'overdue_promissory',
+                                     'fines', 'tshirt')),
     restricted  INTEGER NOT NULL DEFAULT 0 CHECK (restricted IN (0, 1)),
     sort_order  INTEGER NOT NULL DEFAULT 0,
     active      INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
@@ -147,7 +148,8 @@ CREATE TABLE fund (
     template_id  INTEGER REFERENCES fund_template(id),
     code         TEXT    NOT NULL,
     name         TEXT    NOT NULL,
-    role         TEXT    CHECK (role IN ('previous_administration', 'previous_semester', 'overdue_promissory')),
+    role         TEXT    CHECK (role IN ('previous_administration', 'previous_semester', 'overdue_promissory',
+                                     'fines', 'tshirt')),
     restricted   INTEGER NOT NULL DEFAULT 0 CHECK (restricted IN (0, 1)),
     sort_order   INTEGER NOT NULL DEFAULT 0,
     UNIQUE (semester_id, code)
@@ -527,6 +529,41 @@ BEGIN
     SELECT RAISE(ABORT, 'journal lines can only be posted to an open semester');
 END;
 
+-- Lines may only be added to the newest entry, i.e. inside the transaction
+-- that created it. An old entry can never gain lines.
+CREATE TRIGGER journal_line_newest_entry_only
+BEFORE INSERT ON journal_line
+WHEN NEW.entry_id IS NOT (SELECT MAX(id) FROM journal_entry)
+BEGIN
+    SELECT RAISE(ABORT, 'lines can only be added to the entry being posted');
+END;
+
+-- A fund line belongs to the entry's semester; only semester close and
+-- turnover reach into the next semester's funds.
+CREATE TRIGGER journal_line_fund_semester
+BEFORE INSERT ON journal_line
+WHEN NEW.fund_id IS NOT NULL
+ AND (SELECT semester_id FROM fund WHERE id = NEW.fund_id)
+     IS NOT (SELECT semester_id FROM journal_entry WHERE id = NEW.entry_id)
+ AND (SELECT kind FROM journal_entry WHERE id = NEW.entry_id) NOT IN ('semester_close', 'turnover')
+BEGIN
+    SELECT RAISE(ABORT, 'fund belongs to another semester');
+END;
+
+-- Money leaving a restricted fund needs a resolution that authorizes that
+-- fund. Rolling balances forward and reversals are exempt.
+CREATE TRIGGER journal_line_restricted_fund
+BEFORE INSERT ON journal_line
+WHEN NEW.amount < 0
+ AND (SELECT restricted FROM fund WHERE id = NEW.fund_id) = 1
+ AND (SELECT kind FROM journal_entry WHERE id = NEW.entry_id) NOT IN ('semester_close', 'turnover', 'reversal')
+ AND NOT EXISTS (SELECT 1 FROM resolution_authorized_fund a
+                   JOIN journal_entry e ON e.resolution_id = a.resolution_id
+                  WHERE e.id = NEW.entry_id AND a.fund_id = NEW.fund_id)
+BEGIN
+    SELECT RAISE(ABORT, 'restricted fund: a resolution authorizing its use is required');
+END;
+
 CREATE TRIGGER journal_entry_no_update BEFORE UPDATE ON journal_entry
 BEGIN SELECT RAISE(ABORT, 'the journal is append-only; post a reversal'); END;
 CREATE TRIGGER journal_entry_no_delete BEFORE DELETE ON journal_entry
@@ -570,6 +607,28 @@ CREATE TABLE expense_receipt (
 ) STRICT;
 
 CREATE INDEX expense_receipt_expense ON expense_receipt (expense_id) WHERE expense_id IS NOT NULL;
+
+-- Once the liquidation report is issued, its receipts are frozen.
+CREATE TRIGGER expense_receipt_locked_insert
+BEFORE INSERT ON expense_receipt
+WHEN (SELECT lr_document_id FROM expense WHERE id = NEW.expense_id) IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'the liquidation report is issued; receipts are locked');
+END;
+
+CREATE TRIGGER expense_receipt_locked_update
+BEFORE UPDATE ON expense_receipt
+WHEN (SELECT lr_document_id FROM expense WHERE id = OLD.expense_id) IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'the liquidation report is issued; receipts are locked');
+END;
+
+CREATE TRIGGER expense_receipt_locked_delete
+BEFORE DELETE ON expense_receipt
+WHEN (SELECT lr_document_id FROM expense WHERE id = OLD.expense_id) IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'the liquidation report is issued; receipts are locked');
+END;
 
 -- ---------------------------------------------------------------------------
 -- Audit log (written by Rust for every command)
