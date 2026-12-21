@@ -73,7 +73,7 @@ Checks that pass: cash on hand after the session equals the sum of collections (
 
 ## What the pressure tests changed
 
-- **The 10% promissory cap can't use the live headcount.** At the enrollment table, members are counted as they pay, so early in the session 10% of the headcount is zero or one. The schema stores `semester.expected_members`; the cap is `floor(expected_members × 10%)`, which gives 39 for 398. Where that number comes from is an open question below.
+- **The 10% promissory cap can't use the live headcount.** At the enrollment table, members are counted as they pay, so early in the session 10% of the headcount is zero or one. The schema stores `semester.expected_members`; the cap is `floor(expected_members × 10%)`, which gives 39 for 398. Where that number comes from is settled below.
 - **Completing a note pays exact remainders, not a second pro rata.** Splitting B's 600 pro rata again would leave some parts a centavo off the schedule after rounding. Paying "part amount minus paid so far" lands every part exactly on its schedule amount. `enrollment_part_paid` gives those remainders.
 - **A late note payment settles the member but not the parts.** C owes nothing, but C's fee parts show 350 short because that money went to the Overdue fund, as the policy says. Settlement is read from `enrollment_balance` (charged vs paid); fund reports read the journal. Per-part "collected vs expected" reports have to show the Overdue fund as its own line.
 - **Leftover allocation needed a home.** After liquidation, the 763.10 returned to the funds still counted as allocated to the AWS project, which would have understated unallocated balances forever. That's why `closeout` exists.
@@ -88,6 +88,6 @@ Checks that pass: cash on hand after the session equals the sum of collections (
 - **Duplicate or skipped booklet receipt numbers are flagged, not refused.** Real booklets do repeat, and a refusal at the enrollment table would stop the queue.
 - **Member student ID is nullable** because the spreadsheet import has none. The app asks for it at the member's next enrollment.
 
-## Open questions
+## Settled after review
 
-- **Where `expected_members` comes from.** Proposal: the treasurer enters it when setting up the semester's fee schedule, prefilled with last semester's actual headcount, and the session screen also shows the live count so the treasurer sees both.
+- **Promissory cap base** (Philip, 2026-12-21): the treasurer enters `semester.expected_members` when setting up the fee schedule, prefilled with last semester's actual headcount. The cap is 10% of that, and the session screen shows the live count beside it.
