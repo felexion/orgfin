@@ -166,11 +166,10 @@ fn dv_data(
             })
         })
         .collect();
-    let (short_code, receipt_days, logo): (String, i64, Option<i64>) = conn.query_row(
-        "SELECT short_code, receipt_due_days, logo_attachment_id FROM org",
-        [],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-    )?;
+    let (short_code, receipt_days): (String, i64) =
+        conn.query_row("SELECT short_code, receipt_due_days FROM org", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
     let signatory = |role: &str, deputy: &Option<String>| -> Res<Value> {
         let row: Option<(String, String)> = conn
             .query_row(
@@ -212,23 +211,24 @@ fn dv_data(
             "approved": signatory("adviser", &in_charge.adviser)?,
         },
         "receiptDueDays": receipt_days,
-        "letterhead": letterhead(conn, logo)?,
+        "letterhead": letterhead(conn)?,
     }))
 }
 
 /// Organization lines, paper and letterhead images, as ids of stored files.
-fn letterhead(conn: &Connection, logo: Option<i64>) -> Res<Value> {
+pub(crate) fn letterhead(conn: &Connection) -> Res<Value> {
     let (page, [header, footer, background]) = page_setup(conn, "DV")?;
-    let org = conn.query_row(
-        "SELECT name, parent_unit, institution, contact FROM org",
+    let (org, logo) = conn.query_row(
+        "SELECT name, parent_unit, institution, contact, logo_attachment_id FROM org",
         [],
         |r| {
-            Ok(json!({
+            let org = json!({
                 "name": r.get::<_, String>(0)?,
                 "unit": r.get::<_, Option<String>>(1)?,
                 "institution": r.get::<_, Option<String>>(2)?,
                 "contact": r.get::<_, Option<String>>(3)?,
-            }))
+            });
+            Ok((org, r.get::<_, Option<i64>>(4)?))
         },
     )?;
     Ok(json!({
