@@ -494,6 +494,50 @@ CREATE TABLE expense_fund_share (
     PRIMARY KEY (expense_id, fund_id)
 ) STRICT, WITHOUT ROWID;
 
+-- Once a DV is issued, its lines and fund shares are what people signed.
+-- Correct them by cancelling the expense and redoing it.
+CREATE TRIGGER expense_line_locked_insert
+BEFORE INSERT ON expense_line
+WHEN EXISTS (SELECT 1 FROM expense WHERE id IN (NEW.expense_id) AND dv_document_id IS NOT NULL)
+BEGIN
+    SELECT RAISE(ABORT, 'the DV is issued; its lines and fund shares are locked');
+END;
+
+CREATE TRIGGER expense_line_locked_update
+BEFORE UPDATE ON expense_line
+WHEN EXISTS (SELECT 1 FROM expense WHERE id IN (OLD.expense_id, NEW.expense_id) AND dv_document_id IS NOT NULL)
+BEGIN
+    SELECT RAISE(ABORT, 'the DV is issued; its lines and fund shares are locked');
+END;
+
+CREATE TRIGGER expense_line_locked_delete
+BEFORE DELETE ON expense_line
+WHEN EXISTS (SELECT 1 FROM expense WHERE id IN (OLD.expense_id) AND dv_document_id IS NOT NULL)
+BEGIN
+    SELECT RAISE(ABORT, 'the DV is issued; its lines and fund shares are locked');
+END;
+
+CREATE TRIGGER expense_fund_share_locked_insert
+BEFORE INSERT ON expense_fund_share
+WHEN EXISTS (SELECT 1 FROM expense WHERE id IN (NEW.expense_id) AND dv_document_id IS NOT NULL)
+BEGIN
+    SELECT RAISE(ABORT, 'the DV is issued; its lines and fund shares are locked');
+END;
+
+CREATE TRIGGER expense_fund_share_locked_update
+BEFORE UPDATE ON expense_fund_share
+WHEN EXISTS (SELECT 1 FROM expense WHERE id IN (OLD.expense_id, NEW.expense_id) AND dv_document_id IS NOT NULL)
+BEGIN
+    SELECT RAISE(ABORT, 'the DV is issued; its lines and fund shares are locked');
+END;
+
+CREATE TRIGGER expense_fund_share_locked_delete
+BEFORE DELETE ON expense_fund_share
+WHEN EXISTS (SELECT 1 FROM expense WHERE id IN (OLD.expense_id) AND dv_document_id IS NOT NULL)
+BEGIN
+    SELECT RAISE(ABORT, 'the DV is issued; its lines and fund shares are locked');
+END;
+
 -- ---------------------------------------------------------------------------
 -- The journal
 -- ---------------------------------------------------------------------------

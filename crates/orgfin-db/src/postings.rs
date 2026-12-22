@@ -199,6 +199,51 @@ pub fn record_other_income(
     post_entry(tx, &e, now)
 }
 
+/// Income whose fund split the treasurer types, for categories of kind
+/// `manual`. A stopgap until Enrollment Mode derives the split. `shares` lists
+/// (fund, amount) and must add up to `amount`.
+#[allow(clippy::too_many_arguments)]
+pub fn record_manual_income(
+    tx: &Transaction,
+    semester_id: i64,
+    category_id: i64,
+    location_id: i64,
+    amount: i64,
+    shares: &[(i64, i64)],
+    date: &str,
+    reference: Option<&str>,
+    now: &str,
+) -> R<i64> {
+    let kind: Option<String> = tx
+        .query_row(
+            "SELECT kind FROM income_category WHERE id = ?1",
+            [category_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if kind.as_deref() != Some("manual") {
+        return Err(rule(
+            "this income category does not take a typed fund split",
+        ));
+    }
+    let total: i64 = shares.iter().map(|s| s.1).sum();
+    if total != amount {
+        return Err(rule(format!(
+            "the fund split totals {total} but the income is {amount}"
+        )));
+    }
+    let mut e = NewEntry::new(semester_id, EntryKind::Income, date);
+    e.income_category_id = Some(category_id);
+    e.reference = reference.map(str::to_owned);
+    e.lines.extend(shares.iter().map(|&(fund, amount)| NewLine {
+        fund_id: Some(fund),
+        location_id: Some(location_id),
+        amount,
+        ..Default::default()
+    }));
+    post_entry(tx, &e, now)
+}
+
 /// Moves cash between locations (deposit, withdrawal for petty cash, ...).
 /// Fund balances do not change.
 #[allow(clippy::too_many_arguments)]
