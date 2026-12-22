@@ -252,7 +252,6 @@ function ExpenseView({
             <Table>
               <Table.Tbody>
                 {x.lines.map((l, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: the list is read-only
                   <Table.Tr key={i}>
                     <Table.Td>
                       {l.particulars}

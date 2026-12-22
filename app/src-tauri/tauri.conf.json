@@ -12,6 +12,7 @@
   "app": {
     "windows": [
       {
+        "create": false,
         "title": "OrgFin",
         "width": 1280,
         "height": 800,

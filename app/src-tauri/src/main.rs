@@ -12,7 +12,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use orgfin_app::{backup, Store};
-use tauri::Manager;
+use tauri::{Manager, WebviewWindowBuilder};
 
 pub struct Shell {
     pub store: Store,
@@ -88,6 +88,9 @@ fn main() {
                 unlocked: AtomicBool::new(false),
                 drawn: AtomicBool::new(false),
             });
+            // Only now, since the page asks for the books as soon as it loads.
+            let main = &app.config().app.windows[0];
+            WebviewWindowBuilder::from_config(app.handle(), main)?.build()?;
             let app = app.handle().clone();
             std::thread::spawn(move || show_main(&app));
             Ok(())

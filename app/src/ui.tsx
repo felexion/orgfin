@@ -304,7 +304,6 @@ export function ParsedField({
   const input = useRef<HTMLInputElement>(null);
   const bad = text.trim() !== "" && parse(text) === null;
   // A value set from outside, such as "put the rest here".
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the value itself changes
   useEffect(() => {
     if (parse(text) !== value && !(bad && value === null)) setText(show(value));
   }, [value]);
