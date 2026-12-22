@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-  <rect width="512" height="512" rx="104" fill="#0b7285"/>
-  <path d="M138 96h236a22 22 0 0 1 22 22v298l-46-30-47 30-47-30-47 30-47-30-46 30V118a22 22 0 0 1 22-22z" fill="#fff"/>
-  <g fill="none" stroke="#0b7285" stroke-width="24" stroke-linecap="round">
-    <path d="M216 322V158h48a48 48 0 0 1 0 96h-48"/>
-    <path d="M182 188h148M182 224h148" stroke-width="16"/>
-  </g>
-</svg>

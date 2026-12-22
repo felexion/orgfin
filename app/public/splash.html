@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- The launch window: the logo and nothing else. The white edge keeps the
-     black logo visible on a dark desktop. -->
+<!-- The launch window: the logotype and nothing else. Black ink
+     on light Windows, white on dark, with an edge in the opposite color for
+     wallpapers that don't match. -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -11,12 +12,15 @@
       body { display: grid; place-items: center; cursor: default; user-select: none; }
       img {
         width: 80%;
-        filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 5px #fff);
+        --edge: #fff;
+        --ink: invert(0);
+        filter: var(--ink) drop-shadow(0 0 1.5px var(--edge)) drop-shadow(0 0 1.5px var(--edge)) drop-shadow(0 0 5px var(--edge));
         animation: in 0.5s ease-out;
       }
       @keyframes in { from { opacity: 0; transform: scale(0.96); } }
+      @media (prefers-color-scheme: dark) { img { --edge: #000; --ink: invert(1); } }
       @media (prefers-reduced-motion: reduce) { img { animation: none; } }
     </style>
   </head>
-  <body><img src="/logo.png" alt="OrgFin" draggable="false" /></body>
+  <body><img src="/logotype.png" alt="OrgFin, Student Organization Finances Assistant" draggable="false" /></body>
 </html>

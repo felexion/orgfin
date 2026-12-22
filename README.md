@@ -1,18 +1,77 @@
-# orgfin
+<h1 align="center">
+  <img src="assets/readme-banner.png" alt="OrgFin: Student Organization Finances Assistant" width="100%">
+</h1>
 
-A free, open-source offline desktop app for a student org's treasurer.
+<p align="center">
+  <a href="docs/v1-cut-line.md"><img src="https://img.shields.io/badge/version-0.2.0--alpha-b3541e" alt="Version 0.2.0-alpha"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-1f8a5b" alt="License: GPL-3.0-or-later"></a>
+  <img src="https://img.shields.io/badge/platform-Windows-1d6fa5" alt="Platform: Windows">
+  <br>
+  <img src="https://img.shields.io/badge/Tauri-2-24C8D8?logo=tauri&amp;logoColor=white" alt="Tauri 2">
+  <img src="https://img.shields.io/badge/React-19-087EA4?logo=react&amp;logoColor=white" alt="React 19">
+  <img src="https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&amp;logoColor=white" alt="TypeScript 7">
+  <img src="https://img.shields.io/badge/Rust-1.95%2B-4b4b4b?logo=rust&amp;logoColor=white" alt="Rust 1.95 or later">
+  <img src="https://img.shields.io/badge/SQLite-bundled-003B57?logo=sqlite&amp;logoColor=white" alt="SQLite, bundled">
+</p>
 
-OrgFin keeps a student organization's books with strict fund accounting, generates its financial documents (disbursement vouchers, liquidation reports, receipts, statements), and runs the enrollment collection table. It ships with the JITS (MSU-General Santos) workflow as its default and is configurable for other organizations.
+OrgFin is a free, open-source, offline desktop app for a student organization's treasurer. It keeps the books with strict fund accounting, prints the financial documents, and runs the enrollment collection table. It ships with the JITS (MSU-General Santos) workflow as its default and is configurable for other organizations.
 
-Status: `v0.2.0-alpha` in development, Windows only. It takes one expense from resolution to released cash with a printed Disbursement Voucher, runs enrollment days, exports the member list for the Secretary General, and keeps scans with resolutions and expenses. Liquidation and promissory notes are not in it yet, so keep paper records beside it. See `docs/v1-cut-line.md`.
+> **Early test version.** `v0.2.0-alpha` is in development and runs on Windows only. Liquidation and promissory notes are not in it yet, so keep paper records beside it.
 
-## Repository layout
+## What it does
 
-- `crates/orgfin-db`: SQLite schema (ordered migrations), the money API (`postings`) that computes every split and fund routing, the ledger guard that re-checks each entry, and document numbering.
-- `crates/orgfin-app`: everything the app does, without a window: setup, resolutions and budgets, expenses, enrollment sessions, the member list, attached files, the Typst templates, sign-in, and encrypted backups.
-- `app`: the desktop app. React screens in `app/src`, the Tauri shell in `app/src-tauri`.
-- `docs/schema.md`: how the data model works and the pressure tests behind it.
-- `docs/v1-cut-line.md`: what ships in which release.
+- **Expenses:** takes one expense from resolution to released cash, with a printed Disbursement Voucher.
+- **Strict funds:** computes every split and fund routing, and checks each entry again before it is saved.
+- **Enrollment days:** runs collection sessions, with expected against counted cash at the end of each.
+- **Member list:** exports who enrolled for the Secretary General, as Excel or PDF, without amounts.
+- **Attached files:** keeps scans with resolutions and expenses.
+- **Encrypted backups:** saves the books to one file that only the backup passphrase opens.
+- **Your organization's look:** its own logo and accent color, on light or dark.
+
+Liquidation reports, receipts and financial statements come in later releases. [`docs/v1-cut-line.md`](docs/v1-cut-line.md) lists what ships when.
+
+## Installing the alpha
+
+The installer is not signed, so Windows SmartScreen warns about an unknown publisher. Choose **More info**, then **Run anyway**, only if you got the file from this repository's releases page. It installs for the current user and needs no administrator password. It downloads Microsoft's WebView2 runtime if the computer doesn't have it; OrgFin itself makes no network connections.
+
+## Signing in
+
+OrgFin asks for a username and password every time it opens, and **Lock** closes the books without closing the app. This is a screen lock. It does not encrypt the database, so anyone who can use the Windows account can still read the file. Encrypting it with the same password is planned.
+
+The username and an Argon2id hash of the password are in `login.json` in the data folder, and are not part of a backup. If you forget the password, choose **I forgot the password** and enter the backup passphrase from the recovery sheet. If no passphrase was ever set, close OrgFin and delete `login.json`; it then asks for a new username and password.
+
+## Your data
+
+The books live in `%APPDATA%\io.github.felexion.orgfin` as an ordinary, unencrypted SQLite database, readable by anyone who can use that Windows account. Backups (`.orgfin`) are encrypted with a passphrase in the [age](https://age-encryption.org) format. The passphrase is kept in Windows Credential Manager and printed on a recovery sheet for the Adviser. If both are lost, nobody can open the backups.
+
+Member records are personal information under the Data Privacy Act of 2012 (RA 10173). The exported member list shows who enrolled and whether they paid in full or in part, never the amounts. Exports are ordinary files: give them only to the Secretary General and delete the copies you no longer need.
+
+## Tech stack
+
+| Concern | Choice |
+| --- | --- |
+| Desktop shell | [Tauri 2](https://v2.tauri.app/) on Microsoft's WebView2 |
+| Screens | React 19, TypeScript and [Mantine](https://mantine.dev/) |
+| Accounting | Rust, with the ledger rules in their own crate |
+| Storage | SQLite, in one local file |
+| Documents | [Typst](https://typst.app/) templates rendered to PDF |
+| Backups | [age](https://age-encryption.org) encryption |
+
+## Project structure
+
+```text
+app/                 Desktop app
+  src/               React screens
+  src-tauri/         Tauri shell, app icons and installer settings
+  icon.png           Source of the app icons
+crates/orgfin-db/    SQLite schema (ordered migrations), the money API, the ledger
+                     guard and document numbering
+crates/orgfin-app/   Everything the app does, without a window: setup, resolutions,
+                     expenses, enrollment, files, templates, sign-in and backups
+docs/schema.md       How the data model works and the pressure tests behind it
+docs/v1-cut-line.md  What ships in which release
+assets/              README banner
+```
 
 ## Development
 
@@ -35,21 +94,11 @@ pnpm tauri build   # installer in target/release/bundle/nsis
 
 Set `ORGFIN_DATA_DIR` to an empty folder to try things on practice books. They get their own backup passphrase and never touch the real ones.
 
-## Installing the alpha
+To change the app icon, replace `app/icon.png`, run `pnpm tauri icon icon.png -o <empty folder>`, and copy the four files listed under `bundle.icon` in `app/src-tauri/tauri.conf.json` into `app/src-tauri/icons`.
 
-The installer is not signed, so Windows SmartScreen warns about an unknown publisher. Choose **More info**, then **Run anyway**, only if you got the file from this repository's releases page. It installs for the current user and needs no administrator password. It downloads Microsoft's WebView2 runtime if the computer doesn't have it; OrgFin itself makes no network connections.
+## Contributing
 
-## Signing in
-
-OrgFin asks for a username and password every time it opens, and **Lock** closes the books without closing the app. This is a screen lock. It does not encrypt the database, so anyone who can use the Windows account can still read the file. Encrypting it with the same password is planned.
-
-The username and an Argon2id hash of the password are in `login.json` in the data folder, and are not part of a backup. If you forget the password, choose **I forgot the password** and enter the backup passphrase from the recovery sheet. If no passphrase was ever set, close OrgFin and delete `login.json`; it then asks for a new username and password.
-
-## Your data
-
-The books live in `%APPDATA%\io.github.felexion.orgfin` as an ordinary, unencrypted SQLite database, readable by anyone who can use that Windows account. Backups (`.orgfin`) are encrypted with a passphrase in the [age](https://age-encryption.org) format. The passphrase is kept in Windows Credential Manager and printed on a recovery sheet for the Adviser. If both are lost, nobody can open the backups.
-
-Member records are personal information under the Data Privacy Act of 2012 (RA 10173). The exported member list shows who enrolled and whether they paid in full or in part, never the amounts. Exports are ordinary files: give them only to the Secretary General and delete the copies you no longer need.
+Pull requests go to the `develop` branch. `main` holds reviewed releases.
 
 ## Use of AI
 
@@ -62,10 +111,6 @@ OrgFin is written with heavy AI assistance, and this section says how.
 - **Responsibility:** the maintainer is responsible for what ships. Report bugs through GitHub issues as you would for any project.
 
 Real people's names, signatures and records from the organizations OrgFin was modeled on are never used in this repository. Sample data uses invented people.
-
-## Contributing
-
-Pull requests go to the `develop` branch. `main` holds reviewed releases.
 
 ## License
 

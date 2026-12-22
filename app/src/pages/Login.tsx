@@ -32,7 +32,7 @@ function Gate({
   return (
     <div className="gate">
       <div>
-        <span className="mark" aria-hidden />
+        <span className="logotype" role="img" aria-label="OrgFin" />
         <h1>{title}</h1>
         <Text size="sm" c="dimmed" mb="lg">
           {text}
