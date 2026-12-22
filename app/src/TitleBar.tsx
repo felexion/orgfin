@@ -25,8 +25,7 @@ export function TitleBar() {
   const w = getCurrentWindow();
   return (
     <header className="titlebar" data-tauri-drag-region>
-      <span className="mark" aria-hidden />
-      <span className="name">OrgFin</span>
+      <span className="logotype" role="img" aria-label="OrgFin" />
       {button("Minimize", "M0 5h10", () => w.minimize())}
       {full
         ? button("Restore", "M.5 2.5h7v7h-7zM2.5 2.5v-2h7v7h-2", () => w.toggleMaximize())

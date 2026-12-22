@@ -73,16 +73,9 @@ body {
   border-bottom: 1px solid var(--line);
   user-select: none;
 }
-.titlebar .mark {
-  width: 20px;
-  height: 20px;
-  pointer-events: none;
-}
-.titlebar .name {
-  flex: 1;
-  margin-left: 8px;
-  font-size: 13px;
-  font-weight: 600;
+.titlebar .logotype {
+  height: 24px;
+  margin-right: auto;
   pointer-events: none;
 }
 .titlebar button {
@@ -130,13 +123,13 @@ body {
   min-width: 0;
   overflow-y: auto;
 }
-.mark {
+/* OrgFin's logotype, in the text color so it suits both themes */
+.logotype {
   display: inline-block;
-  width: 28px;
-  height: 28px;
+  aspect-ratio: 1090 / 396;
   flex: none;
   background: currentColor;
-  mask: url("./assets/mark.png") center / contain no-repeat;
+  mask: url("./assets/logotype.png") center / contain no-repeat;
 }
 .org,
 .search {
@@ -419,9 +412,8 @@ kbd {
   border: 1px solid var(--line);
   background: var(--panel);
 }
-.gate .mark {
-  width: 56px;
-  height: 56px;
+.gate .logotype {
+  height: 60px;
 }
 .gate h1 {
   margin: 16px 0 4px;
