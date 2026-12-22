@@ -525,7 +525,10 @@ fn release_of_unsigned_or_unbalanced_dv_is_refused() {
     let tx = conn.transaction().unwrap();
     open_books(&tx, &o);
     let (_res, x) = simple_expense(&tx, &o, "50", &[(o.mf, 1_000_00)]);
-    // Fund shares that no longer match the DV lines.
+    // Fund shares that no longer match the DV lines. The database locks them
+    // once the DV is issued; drop that lock to test the release's own check.
+    tx.execute_batch("DROP TRIGGER expense_fund_share_locked_update")
+        .unwrap();
     tx.execute(
         "UPDATE expense_fund_share SET amount = 900_00 WHERE expense_id = ?1",
         [x],

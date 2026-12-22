@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! OrgFin application services.
+//!
+//! Everything the desktop shell can do, as plain functions over a database
+//! connection and a data folder, so it can be tested without a window. Money
+//! moves only through [`orgfin_db::postings`]; nothing here builds journal
+//! lines. Every change writes one row to the audit log in the same
+//! transaction.
+
+pub mod backup;
+pub mod cash;
+pub mod common;
+pub mod documents;
+pub mod expenses;
+pub mod overview;
+pub mod render;
+pub mod resolutions;
+pub mod settings;
+pub mod store;
+pub mod text;
+
+pub use common::{AppError, Res};
+pub use store::Store;

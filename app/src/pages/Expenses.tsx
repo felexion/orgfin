@@ -1,0 +1,454 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Expenses from proposal to released cash.
+
+import {
+  Alert,
+  Anchor,
+  Badge,
+  Button,
+  Card,
+  Grid,
+  Group,
+  Stack,
+  Stepper,
+  Table,
+  Text,
+  Title,
+} from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
+import { save } from "@tauri-apps/plugin-dialog";
+import { type ReactNode, useState } from "react";
+import type { Go } from "../App";
+import { api, type Expense, type ExpenseRow, type Settings, type Stage } from "../api";
+import { php, quantity } from "../money";
+import {
+  done,
+  Empty,
+  Loaded,
+  Money,
+  PageTitle,
+  Problem,
+  showDate,
+  useAction,
+  useSettings,
+} from "../ui";
+import { ExpenseForm } from "./ExpenseForm";
+import { CancelModal, IssueModal, ReleaseModal, SignModal, WithdrawModal } from "./ExpenseSteps";
+import { useProjects } from "./Resolutions";
+
+const STAGES: Record<Stage, [string, string]> = {
+  proposed: ["Proposed", "gray"],
+  approved: ["Approved", "blue"],
+  dv_issued: ["For signature", "orange"],
+  dv_signed: ["Signed", "yellow"],
+  cash_withdrawn: ["Cash ready", "lime"],
+  released: ["Released", "teal"],
+  cancelled: ["Cancelled", "red"],
+};
+
+const ORDER: Stage[] = [
+  "proposed",
+  "approved",
+  "dv_issued",
+  "dv_signed",
+  "cash_withdrawn",
+  "released",
+];
+
+const StageBadge = ({ stage }: { stage: Stage }) => (
+  <Badge color={STAGES[stage][1]} variant="light">
+    {STAGES[stage][0]}
+  </Badge>
+);
+
+export function ExpenseTable({ rows, go, empty }: { rows: ExpenseRow[]; go: Go; empty: string }) {
+  return (
+    <Table verticalSpacing="sm" highlightOnHover>
+      <Table.Thead>
+        <Table.Tr>
+          <Table.Th>Project</Table.Th>
+          <Table.Th>Payee</Table.Th>
+          <Table.Th>DV No.</Table.Th>
+          <Table.Th ta="right">Amount</Table.Th>
+          <Table.Th>Stage</Table.Th>
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody>
+        {rows.length === 0 && <Empty columns={5}>{empty}</Empty>}
+        {rows.map((x) => (
+          <Table.Tr key={x.id}>
+            <Table.Td>
+              <Anchor component="button" ta="left" size="sm" onClick={() => go("expenses", x.id)}>
+                {x.project}
+              </Anchor>
+              {x.resolution && (
+                <Text size="xs" c="dimmed">
+                  Resolution No. {x.resolution}
+                </Text>
+              )}
+            </Table.Td>
+            <Table.Td>{x.payee}</Table.Td>
+            <Table.Td>{x.dvNumber}</Table.Td>
+            <Table.Td ta="right">
+              <Money value={x.total} />
+            </Table.Td>
+            <Table.Td>
+              <StageBadge stage={x.stage} />
+            </Table.Td>
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </Table>
+  );
+}
+
+export function Expenses({ go }: { go: Go }) {
+  const list = useQuery({ queryKey: ["expenses"], queryFn: api.expenses });
+  const projects = useProjects();
+  const [adding, setAdding] = useState(false);
+  return (
+    <>
+      <PageTitle title="Expenses">
+        <Button disabled={!projects.data?.length} onClick={() => setAdding(true)}>
+          New expense
+        </Button>
+      </PageTitle>
+      {projects.data?.length === 0 && (
+        <Alert mb="md">
+          An expense belongs to a project.{" "}
+          <Anchor component="button" size="sm" onClick={() => go("resolutions")}>
+            Add the project first
+          </Anchor>
+          , with its resolution and budget.
+        </Alert>
+      )}
+      <Loaded query={list}>
+        {(rows) => <ExpenseTable rows={rows} go={go} empty="No expenses yet." />}
+      </Loaded>
+      {adding && (
+        <ExpenseForm
+          edit={null}
+          onClose={() => setAdding(false)}
+          onSaved={(id) => go("expenses", id)}
+        />
+      )}
+    </>
+  );
+}
+
+export type Step = "edit" | "issue" | "sign" | "withdraw" | "release" | "cancel";
+
+export function ExpensePage({ id, go }: { id: number; go: Go }) {
+  const query = useQuery({ queryKey: ["expense", id], queryFn: () => api.expense(id) });
+  const settings = useSettings();
+  return (
+    <>
+      <Anchor component="button" size="sm" onClick={() => go("expenses")}>
+        All expenses
+      </Anchor>
+      <Loaded query={query}>
+        {(x) =>
+          settings.data ? <ExpenseView expense={x} settings={settings.data} go={go} /> : null
+        }
+      </Loaded>
+    </>
+  );
+}
+
+function ExpenseView({
+  expense: x,
+  settings,
+  go,
+}: {
+  expense: Expense;
+  settings: Settings;
+  go: Go;
+}) {
+  const [step, setStep] = useState<Step | null>(null);
+  const close = () => setStep(null);
+  const cancelled = x.stage === "cancelled";
+  return (
+    <Stack gap="lg" mt="xs">
+      <Group justify="space-between" align="flex-start">
+        <div>
+          <Title order={2}>{x.project}</Title>
+          <Group gap="xs" mt={4}>
+            <StageBadge stage={x.stage} />
+            <Text size="sm">{x.dvNumber}</Text>
+          </Group>
+        </div>
+        <Text fz={28} fw={700}>
+          <Money value={x.total} />
+        </Text>
+      </Group>
+
+      {x.replaces && (
+        <Alert color="gray">
+          This replaces a cancelled expense.{" "}
+          <Anchor
+            component="button"
+            size="sm"
+            onClick={() => go("expenses", x.replaces ?? undefined)}
+          >
+            See the original
+          </Anchor>
+        </Alert>
+      )}
+      {cancelled ? (
+        <Alert color="red" title={`Cancelled ${showDate(x.cancelledOn)}`}>
+          <Text size="sm">{x.cancelReason}</Text>
+          {x.replacedBy && (
+            <Anchor
+              component="button"
+              size="sm"
+              onClick={() => go("expenses", x.replacedBy ?? undefined)}
+            >
+              See the expense that replaced it
+            </Anchor>
+          )}
+        </Alert>
+      ) : (
+        <Stepper active={ORDER.indexOf(x.stage) + 1} size="xs">
+          <Stepper.Step label="Proposed" />
+          <Stepper.Step label="Approved" description={x.resolution && `Res. No. ${x.resolution}`} />
+          <Stepper.Step label="DV issued" description={showDate(x.dvIssuedOn)} />
+          <Stepper.Step label="Signed" description={showDate(x.dvSignedOn)} />
+          <Stepper.Step
+            label="Cash ready"
+            description={
+              x.releasedOn && !x.withdrawnOn ? "From cash on hand" : showDate(x.withdrawnOn)
+            }
+          />
+          <Stepper.Step label="Released" description={showDate(x.releasedOn)} />
+        </Stepper>
+      )}
+
+      <Card withBorder>
+        <Stack gap="sm" align="flex-start">
+          {!cancelled && <NextStep expense={x} open={setStep} />}
+          <Voucher expense={x}>
+            {!cancelled && (
+              <Button variant="subtle" color="red" onClick={() => setStep("cancel")}>
+                {x.dvNumber ? "Cancel this DV" : "Cancel this expense"}
+              </Button>
+            )}
+          </Voucher>
+        </Stack>
+      </Card>
+
+      <Grid>
+        <Grid.Col span={7}>
+          <Title order={4}>Budget</Title>
+          <Table>
+            <Table.Tbody>
+              {x.lines.map((l, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the list is read-only
+                <Table.Tr key={i}>
+                  <Table.Td>
+                    {l.particulars}
+                    {l.quantityMilli !== null && l.unitCost !== null && (
+                      <Text span size="sm" c="dimmed">
+                        {" "}
+                        ({quantity(l.quantityMilli)} at {php(l.unitCost)})
+                      </Text>
+                    )}
+                  </Table.Td>
+                  <Table.Td ta="right">
+                    <Money value={l.amount} />
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+            <Table.Tfoot>
+              <Table.Tr>
+                <Table.Th>Total</Table.Th>
+                <Table.Th ta="right">
+                  <Money value={x.total} />
+                </Table.Th>
+              </Table.Tr>
+            </Table.Tfoot>
+          </Table>
+          <Title order={4} mt="md">
+            Charged to
+          </Title>
+          <Table>
+            <Table.Tbody>
+              {x.shares.length === 0 && <Empty columns={2}>No fund is chosen yet.</Empty>}
+              {x.shares.map((s) => (
+                <Table.Tr key={s.fundId}>
+                  <Table.Td>
+                    {s.fund}
+                    {!x.releasedOn && !cancelled && (
+                      <Text size="sm" c={s.balance < s.amount ? "red" : "dimmed"}>
+                        Holds {php(s.balance)} now
+                      </Text>
+                    )}
+                  </Table.Td>
+                  <Table.Td ta="right">
+                    <Money value={s.amount} />
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Grid.Col>
+        <Grid.Col span={5}>
+          <Title order={4} mb="xs">
+            Details
+          </Title>
+          <Stack gap="xs">
+            <Fact label="Payee">
+              {x.payeeName}
+              {x.payeePosition && `, ${x.payeePosition}`}
+            </Fact>
+            <Fact label="Purpose">{x.purpose}</Fact>
+            {x.resolution && (
+              <Fact label="Resolution">
+                No. {x.resolution}: {x.resolutionTitle}
+              </Fact>
+            )}
+            {x.proposalNo && <Fact label="Proposal">{x.proposalNo}</Fact>}
+            {x.activityStartsOn && (
+              <Fact label="Activity">
+                {showDate(x.activityStartsOn)}
+                {x.activityEndsOn &&
+                  x.activityEndsOn !== x.activityStartsOn &&
+                  ` to ${showDate(x.activityEndsOn)}`}
+              </Fact>
+            )}
+            {x.withdrawalSlipNo && <Fact label="Withdrawal slip">{x.withdrawalSlipNo}</Fact>}
+          </Stack>
+        </Grid.Col>
+      </Grid>
+
+      {step === "edit" && <ExpenseForm edit={x} onClose={close} />}
+      {step === "issue" && <IssueModal expense={x} settings={settings} onClose={close} />}
+      {step === "sign" && <SignModal expense={x} onClose={close} />}
+      {step === "withdraw" && <WithdrawModal expense={x} settings={settings} onClose={close} />}
+      {step === "release" && <ReleaseModal expense={x} onClose={close} />}
+      {step === "cancel" && <CancelModal expense={x} settings={settings} go={go} onClose={close} />}
+    </Stack>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <Text size="xs" c="dimmed">
+        {label}
+      </Text>
+      <Text size="sm">{children}</Text>
+    </div>
+  );
+}
+
+/** The issued DV as a file, and whatever else goes beside it. */
+function Voucher({ expense: x, children }: { expense: Expense; children: ReactNode }) {
+  const { busy, error, run } = useAction();
+  const dv = x.dvDocumentId;
+  async function saveAs(id: number) {
+    const path = await save({
+      defaultPath: `${x.dvNumber}.pdf`,
+      filters: [{ name: "PDF", extensions: ["pdf"] }],
+    });
+    if (!path) return;
+    await api.exportDocument(id, path);
+    done("DV saved.");
+  }
+  return (
+    <>
+      <Group gap="xs">
+        {dv && (
+          <>
+            <Button
+              variant="default"
+              disabled={busy}
+              onClick={() => run(() => api.viewDocument(dv))}
+            >
+              Open the DV to print
+            </Button>
+            <Button variant="default" disabled={busy} onClick={() => run(() => saveAs(dv))}>
+              Save the DV as a file
+            </Button>
+          </>
+        )}
+        {children}
+      </Group>
+      <Problem text={error} />
+    </>
+  );
+}
+
+function Notes({ color, title, items }: { color: string; title: string; items: string[] }) {
+  return items.length ? (
+    <Alert color={color} title={title} w="100%">
+      {items.map((t) => (
+        <Text size="sm" key={t}>
+          {t}
+        </Text>
+      ))}
+    </Alert>
+  ) : null;
+}
+
+function NextStep({ expense: x, open }: { expense: Expense; open: (s: Step) => void }) {
+  const { blocks, warnings } = x.readiness;
+  switch (x.stage) {
+    case "proposed":
+    case "approved":
+      return (
+        <>
+          <Notes color="orange" title="Before the DV can be issued" items={blocks} />
+          <Notes color="yellow" title="Worth checking" items={warnings} />
+          {blocks.length === 0 && (
+            <Text size="sm">Every fund charged has the cash. The DV can be issued.</Text>
+          )}
+          <Group gap="xs">
+            <Button disabled={blocks.length > 0} onClick={() => open("issue")}>
+              Issue the DV
+            </Button>
+            <Button variant="default" onClick={() => open("edit")}>
+              Edit
+            </Button>
+          </Group>
+        </>
+      );
+    case "dv_issued":
+      return (
+        <>
+          <Text size="sm">Print the DV and have the Treasurer, President and Adviser sign it.</Text>
+          <Button onClick={() => open("sign")}>Record the signatures</Button>
+        </>
+      );
+    case "dv_signed":
+      return (
+        <>
+          <Text size="sm">
+            Withdraw the amount from the bank, or release it now if Cash on Hand already has it.
+          </Text>
+          <Group gap="xs">
+            <Button onClick={() => open("withdraw")}>Record the withdrawal</Button>
+            <Button variant="default" onClick={() => open("release")}>
+              Release from Cash on Hand
+            </Button>
+          </Group>
+        </>
+      );
+    case "cash_withdrawn":
+      return (
+        <>
+          <Text size="sm">
+            The cash is ready. Hand it to {x.payeeName} and have them sign Received By on the DV.
+          </Text>
+          <Button onClick={() => open("release")}>Record the release</Button>
+        </>
+      );
+    default:
+      return (
+        <Text size="sm">
+          The cash was released on {showDate(x.releasedOn)}. Keep the receipts and the liquidation
+          report on paper; this version doesn't record them yet.
+        </Text>
+      );
+  }
+}

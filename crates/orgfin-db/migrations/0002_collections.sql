@@ -47,11 +47,12 @@ CREATE INDEX member_name ON member (last_name, first_name);
 --   promissory  -> remaining fee parts if on time, role 'overdue_promissory' fund if late
 --   fines       -> the fund with role 'fines' (paid against fine records)
 --   other       -> income_category_split (JITS: Income Fund)
+--   manual      -> no rule: the treasurer types the fund split per entry
 CREATE TABLE income_category (
     id          INTEGER PRIMARY KEY,
     code        TEXT    NOT NULL UNIQUE,
     name        TEXT    NOT NULL,
-    kind        TEXT    NOT NULL CHECK (kind IN ('enrollment', 'promissory', 'fines', 'other')),
+    kind        TEXT    NOT NULL CHECK (kind IN ('enrollment', 'promissory', 'fines', 'other', 'manual')),
     sort_order  INTEGER NOT NULL DEFAULT 0,
     active      INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
 ) STRICT;

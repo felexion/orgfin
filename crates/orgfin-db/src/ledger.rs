@@ -610,6 +610,30 @@ fn check_routing(tx: &Transaction, e: &NewEntry) -> Result<(), LedgerError> {
                 [Some(l)] => *l,
                 _ => return Err(rule("income lands in exactly one location")),
             };
+            let kind: Option<String> = tx
+                .query_row(
+                    "SELECT kind FROM income_category WHERE id = ?1",
+                    [category],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if kind.as_deref() == Some("manual") {
+                // No source record to derive from: the split is what the
+                // treasurer typed, so only its shape can be checked.
+                let mut funds = BTreeSet::new();
+                for l in &e.lines {
+                    if l.amount <= 0 {
+                        return Err(rule("income must be more than zero"));
+                    }
+                    if l.fund_id.is_none() || l.fee_part_id.is_some() {
+                        return Err(rule("manual income names a fund and no fee part"));
+                    }
+                    if !funds.insert(l.fund_id) {
+                        return Err(rule("manual income names each fund once"));
+                    }
+                }
+                return Ok(());
+            }
             let total: i64 = e.lines.iter().map(|l| l.amount).sum();
             same(
                 derive::category_lines(tx, category, total, location, e.semester_id)?,
@@ -731,7 +755,12 @@ fn check_routing(tx: &Transaction, e: &NewEntry) -> Result<(), LedgerError> {
         }
         OpeningBalance => {
             let started: bool = tx.query_row(
-                "SELECT EXISTS (SELECT 1 FROM journal_entry WHERE semester_id = ?1 AND kind <> 'opening_balance')",
+                // A reversed opening balance doesn't count: a mistyped one is
+                // reversed and entered again.
+                "SELECT EXISTS (SELECT 1 FROM journal_entry e
+                                  LEFT JOIN journal_entry o ON o.id = e.reverses_entry_id
+                                 WHERE e.semester_id = ?1 AND e.kind <> 'opening_balance'
+                                   AND NOT (e.kind = 'reversal' AND o.kind = 'opening_balance'))",
                 [e.semester_id],
                 |r| r.get(0),
             )?;

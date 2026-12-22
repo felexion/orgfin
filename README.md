@@ -4,21 +4,44 @@ A free, open-source offline desktop app for a student org's treasurer.
 
 OrgFin keeps a student organization's books with strict fund accounting, generates its financial documents (disbursement vouchers, liquidation reports, receipts, statements), and runs the enrollment collection table. It ships with the JITS (MSU-General Santos) workflow as its default and is configurable for other organizations.
 
-Status: pre-release. Nothing is installable yet.
+Status: `v0.1.0-alpha` in development, Windows only. It takes one expense from resolution to released cash, with a printed Disbursement Voucher. Receipts, liquidation, enrollment and promissory notes are not in it yet, so keep paper records beside it. See `docs/v1-cut-line.md`.
 
 ## Repository layout
 
 - `crates/orgfin-db`: SQLite schema (ordered migrations), the money API (`postings`) that computes every split and fund routing, the ledger guard that re-checks each entry, and document numbering.
+- `crates/orgfin-app`: everything the app does, without a window: setup, resolutions and budgets, expenses, the Typst voucher templates, and encrypted backups.
+- `app`: the desktop app. React screens in `app/src`, the Tauri shell in `app/src-tauri`.
 - `docs/schema.md`: how the data model works and the pressure tests behind it.
 - `docs/v1-cut-line.md`: what ships in which release.
 
 ## Development
 
-Requires a stable Rust toolchain.
+The accounting needs only a stable Rust toolchain (1.95 or later):
 
 ```sh
 cargo test
 ```
+
+The desktop app also needs Node.js LTS, pnpm, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for Windows:
+
+```sh
+cd app
+pnpm install
+pnpm check         # formatting, lints and types
+pnpm test
+pnpm tauri dev     # run the app
+pnpm tauri build   # installer in target/release/bundle/nsis
+```
+
+Set `ORGFIN_DATA_DIR` to an empty folder to try things on practice books. They get their own backup passphrase and never touch the real ones.
+
+## Installing the alpha
+
+The installer is not signed, so Windows SmartScreen warns about an unknown publisher. Choose **More info**, then **Run anyway**, only if you got the file from this repository's releases page. It installs for the current user and needs no administrator password. It downloads Microsoft's WebView2 runtime if the computer doesn't have it; OrgFin itself makes no network connections.
+
+## Your data
+
+The books live in `%APPDATA%\io.github.felexion.orgfin` as an ordinary, unencrypted SQLite database, readable by anyone who can use that Windows account. Backups (`.orgfin`) are encrypted with a passphrase in the [age](https://age-encryption.org) format. The passphrase is kept in Windows Credential Manager and printed on a recovery sheet for the Adviser. If both are lost, nobody can open the backups.
 
 ## Use of AI
 
@@ -42,4 +65,4 @@ Copyright (C) 2026 OrgFin contributors.
 
 OrgFin is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See `LICENSE`. Documentation under `docs/` is licensed CC BY-SA 4.0.
 
-Every source file carries `SPDX-License-Identifier: GPL-3.0-or-later`.
+Every source file carries `SPDX-License-Identifier: GPL-3.0-or-later`. The bundled Arimo font is under the SIL Open Font License 1.1 (`crates/orgfin-app/fonts/OFL.txt`).

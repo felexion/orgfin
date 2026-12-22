@@ -72,6 +72,7 @@ The rules live in two modules:
 | Promissory note | late: all to the fund with role `overdue_promissory`. On time: a fee note pays its enrollment's outstanding parts; a fines note goes to role `fines`; an imported note splits by its fee / shirt / fines columns into roles `previous_semester`, `tshirt`, `fines`. Paid in full, once. |
 | Fine | what is still due (`fine_due` minus payments), to role `fines`; refused if an open fines note covers it. |
 | Other income | the category's `income_category_split` over this semester's funds; shares must total 100%. |
+| Manual income (categories of kind `manual`) | nothing to derive from: the treasurer types the split. Each fund once, all amounts positive, one location, and the split adds up to the amount. Used in the alpha, before Enrollment Mode. |
 | Bank withdrawal for a DV | the DV total, bank to Cash on Hand; DV must be signed; once. |
 | Release | each `expense_fund_share` exactly, from Cash on Hand; shares must equal the DV lines; DV signed; once; must cite the expense's resolution. |
 | Cash return | released minus receipts, pro rata over the fund shares. Spending more than was released needs a new resolution. |
@@ -80,7 +81,7 @@ The rules live in two modules:
 
 A fee part whose semester has closed is paid into the current semester's fund made from the same template; the line still names the fee part, so `enrollment_part_paid` stays exact.
 
-**2. `post_entry` derives the lines again and compares.** Before writing, it re-runs the same derivation for the entry's kind and refuses with `LedgerError::Misrouted` (expected lines vs got) if they differ in any fund, location, fee part or centavo. Kinds with no source record get shape rules instead: a cash transfer is one amount between two locations and touches no fund; a fund transfer touches no location and needs a resolution; a bank adjustment is one line on a bank and a fund; opening balances come before anything else in the semester. It also checks, as before:
+**2. `post_entry` derives the lines again and compares.** Before writing, it re-runs the same derivation for the entry's kind and refuses with `LedgerError::Misrouted` (expected lines vs got) if they differ in any fund, location, fee part or centavo. Kinds with no source record get shape rules instead: a cash transfer is one amount between two locations and touches no fund; a fund transfer touches no location and needs a resolution; a bank adjustment is one line on a bank and a fund; opening balances come before anything else in the semester (reversing a mistyped opening balance doesn't count, so it can be entered again). It also checks, as before:
 
 - the entry balances, and each payment equals the sum of its lines;
 - the semester is open and every fund belongs to it (close and turnover may also reach the next semester's funds);
@@ -98,6 +99,7 @@ A refused entry is rolled back to a savepoint inside `post_entry`, so nothing of
 - take money out of a restricted fund without an authorizing resolution (`journal_line_restricted_fund`);
 - name a fee part with a fund that is neither the part's fund nor, after its semester closed, the same template's current fund (`journal_line_fee_part_fund`);
 - edit the fee schedule once a member is charged (`fee_item_locked`, `fee_part_locked_*`), charge anything but the item's total (`enrollment_charge_amount`), edit a charge, or drop one once payments exist;
+- change a DV's lines or fund shares once it is issued (`expense_line_locked_*`, `expense_fund_share_locked_*`);
 - add, edit or delete expense receipts once the liquidation report is issued (`expense_receipt_locked_*`);
 - plus everything from before: bad dates, zero amounts, a line with neither fund nor location, a disbursement with no expense, a fund transfer with no resolution, edits to history, posting into a closed semester.
 
