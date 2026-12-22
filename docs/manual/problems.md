@@ -1,0 +1,44 @@
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
+# Fix a problem
+
+## Windows says it protected your PC
+
+The installer is not signed yet. See [Installation](/installation/) before you continue.
+
+## I forgot my password
+
+Click **I forgot the password** on the sign-in page and type the backup passphrase. This works only if the passphrase was set on this computer.
+
+If it was never set, close OrgFin and delete the file `login.json` from the [OrgFin folder](/documentation/data). OrgFin then asks you to create a new sign-in. The books are not affected.
+
+## I forgot the backup passphrase
+
+Ask the Adviser for the sealed recovery sheet. If you can still open the books, you can also click **Print the recovery sheet again** on the Backup page.
+
+If the passphrase is lost and you can no longer open the books, the backups cannot be opened.
+
+## I recorded something wrong
+
+| What is wrong | What to do |
+| --- | --- |
+| Income, a deposit or a withdrawal | [Undo it](/manual/income#undo-an-entry) and record it again |
+| An enrollment payment | [Correct or undo it](/manual/enrollment#fix-a-payment) |
+| A budget | [Undo it](/manual/budgets#fix-a-budget) |
+| A DV that was issued | [Cancel it](/manual/expenses#cancel-an-expense) and make a corrected copy |
+| Opening balances | [Undo them](/manual/setup#enter-the-opening-balances) before recording anything else |
+
+## I can't issue a DV
+
+The expense page lists what is missing. See [the list of reasons](/manual/expenses#check-it).
+
+## The books will not open
+
+OrgFin shows a page where you can restore a backup, and tells you the folder it uses. Files that would not open are kept in the backups folder. Do not delete anything there until the books are working again.
+
+## Report a problem
+
+Open an [issue on GitHub](https://github.com/felexion/orgfin/issues). Say what you did, what you expected and what happened.
+
+::: danger
+Issues are public. Never attach a backup, the books, a member list, or a picture that shows real names, student IDs or balances.
+:::

@@ -6,3 +6,5 @@
 node_modules/
 /app/dist/
 /app/src-tauri/gen/
+/docs/.vitepress/cache/
+/docs/.vitepress/dist/

@@ -1,0 +1,3 @@
+# esbuild works without its install script: its program comes as an optional package.
+allowBuilds:
+  esbuild: false
