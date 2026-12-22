@@ -135,7 +135,7 @@ END;
 -- The look of the app
 -- ---------------------------------------------------------------------------
 
-ALTER TABLE org ADD COLUMN accent TEXT NOT NULL DEFAULT '#1f8a5b'
+ALTER TABLE org ADD COLUMN accent TEXT NOT NULL DEFAULT '#262626'
     CHECK (length(accent) = 7 AND accent GLOB '#[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]');
 ALTER TABLE org ADD COLUMN theme TEXT NOT NULL DEFAULT 'system'
     CHECK (theme IN ('light', 'dark', 'system'));

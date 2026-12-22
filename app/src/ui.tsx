@@ -177,7 +177,7 @@ export function Panel({
         <h2>{title}</h2>
         {typeof note === "string" ? <small>{note}</small> : note}
       </header>
-      <div className={pad ? "pad" : "scroll"}>{children}</div>
+      <div className={pad ? "pad" : undefined}>{children}</div>
     </section>
   );
 }

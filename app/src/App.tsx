@@ -25,6 +25,7 @@ import { Resolutions } from "./pages/Resolutions";
 import { Search } from "./pages/Search";
 import { Settings } from "./pages/Settings";
 import { Setup } from "./pages/Setup";
+import { TitleBar } from "./TitleBar";
 import { shades } from "./theme";
 import { Frame, Loaded, OrgLogo, semesterName, today, useSettings } from "./ui";
 
@@ -65,13 +66,16 @@ export function App() {
   return (
     <>
       <Look appearance={start.data?.appearance ?? null} />
-      <Loaded query={start}>
-        {({ login, open, version }) => {
-          if (!open) return <Login exists={login !== "none"} />;
-          if (open.problem) return <Broken start={open} />;
-          return open.configured ? <Main start={open} version={version} /> : <FirstRun />;
-        }}
-      </Loaded>
+      <TitleBar />
+      <div className="body">
+        <Loaded query={start}>
+          {({ login, open, version }) => {
+            if (!open) return <Login exists={login !== "none"} />;
+            if (open.problem) return <Broken start={open} />;
+            return open.configured ? <Main start={open} version={version} /> : <FirstRun />;
+          }}
+        </Loaded>
+      </div>
     </>
   );
 }
@@ -233,10 +237,6 @@ function Side({
   const share = overview?.total ? Math.min(100, Math.max(0, (cash / overview.total) * 100)) : 0;
   return (
     <aside className="side">
-      <div className="brand">
-        <span className="mark" aria-hidden />
-        OrgFin
-      </div>
       {settings && (
         <button type="button" className="org" onClick={() => go("settings")}>
           <OrgLogo name={settings.organization.name} />

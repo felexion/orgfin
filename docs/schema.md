@@ -8,6 +8,7 @@ The schema lives in `crates/orgfin-db/migrations/` as ordered SQL scripts. The `
 | `0001_core.sql` | org, academic years, semesters, officers, fund templates, funds, locations, documents and numbering, page setup, resolutions, development plan, projects, allocations, expenses, the journal, petty cash vouchers, expense receipts, audit log, balance views |
 | `0002_collections.sql` | promissory note policy per semester, members, income categories, fee schedule, enrollment sessions and ledger, fines, promissory notes, booklet receipts, payments, enrollment views |
 | `0003_enrollment_mode.sql` | enrollment day, date, pause and expected cash on a session; payments only while a session runs; files attached to resolutions and expenses (`record_file`); the organization's accent color and theme |
+| `0004_neutral_accent.sql` | moves books opened with an early 0.2.0-alpha build from its green accent to the neutral default |
 
 ## The model in five rules
 

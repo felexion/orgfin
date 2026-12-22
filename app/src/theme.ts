@@ -3,6 +3,8 @@
 
 /** Swatches offered in Settings: the color on light, then on dark. */
 export const ACCENTS: [string, string][] = [
+  // The default: near black on light, near white on dark.
+  ["#262626", "#ededed"],
   ["#1f8a5b", "#4fd08e"],
   ["#1d6fa5", "#5db4f0"],
   ["#6a4fb3", "#b39bf0"],
@@ -10,8 +12,8 @@ export const ACCENTS: [string, string][] = [
   ["#a3304f", "#f07a9a"],
 ];
 
-const BACKGROUND = { light: "#f6f7f3", dark: "#101b16" };
-const INK = { light: "#ffffff", dark: "#04120b" };
+export const BACKGROUND = { light: "#f6f6f6", dark: "#181818" };
+const INK = { light: "#ffffff", dark: "#0c0c0c" };
 
 const channels = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
 

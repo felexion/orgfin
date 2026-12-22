@@ -22,6 +22,7 @@ import {
   Loader,
   type MantineColorsTuple,
   MantineProvider,
+  Modal,
   Table,
 } from "@mantine/core";
 import { Notifications } from "@mantine/notifications";
@@ -31,7 +32,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 
 // The real color is a CSS variable, set once the organization is known.
-const accent = Array(10).fill("#1f8a5b") as unknown as MantineColorsTuple;
+const accent = Array(10).fill("#262626") as unknown as MantineColorsTuple;
 
 const theme = createTheme({
   colors: { accent },
@@ -47,6 +48,8 @@ const theme = createTheme({
   },
   components: {
     Checkbox: Checkbox.extend({ defaultProps: { iconColor: "var(--accent-ink)" } }),
+    // Below the title bar.
+    Modal: Modal.extend({ defaultProps: { yOffset: 60 } }),
     // The default spinner is a circle; corners are square here.
     Loader: Loader.extend({ defaultProps: { type: "bars" } }),
     Table: Table.extend({ defaultProps: { verticalSpacing: "sm" } }),
