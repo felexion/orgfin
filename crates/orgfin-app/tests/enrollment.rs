@@ -184,7 +184,7 @@ fn an_enrollment_day() {
     let list = membership::member_list(a.db(), Some(day1)).unwrap();
     assert_eq!(list.rows[0].name, "Abad, Ben");
     assert_eq!(list.rows[0].receipts, "0103, 0201");
-    assert_eq!(list.rows[0].status, "Paid in full");
+    assert_eq!(list.rows[0].status, "Confirmed, paid in full");
     assert!(membership::member_list(a.db(), Some(day2))
         .unwrap()
         .rows
@@ -219,7 +219,8 @@ fn a_wrong_receipt_is_corrected_after_the_day_ended() {
     assert_eq!(d.session.expected_cash, 1_150_00);
     let list = membership::member_list(a.db(), None).unwrap();
     assert_eq!(list.rows[0].receipts, "0101");
-    assert_eq!(list.rows[0].status, "Partial");
+    assert_eq!(list.rows[0].status, "Confirmed, partly paid");
+    assert_eq!(list.summary, [("1st year", 0, 1)]);
 
     // Undone altogether, she is no member; paying again on Day 2 enrolls her
     // there.
@@ -380,7 +381,7 @@ fn alpha_books_upgrade() {
     let mut conn = backup::open_with_migration_backup(&store, None).unwrap();
     assert!(store.backups().join("before-migration-v2.sqlite").exists());
     let s = settings::settings(&conn).unwrap();
-    assert_eq!(s.appearance.accent, "#1f8a5b");
+    assert_eq!(s.appearance.accent, "#262626");
     enrollment::save_fee_schedule(
         &mut conn,
         &[FeeItem {
@@ -410,7 +411,7 @@ fn appearance_and_logo() {
     };
     refused(
         settings::set_appearance(a.db(), &look("green", "dark")),
-        "#1f8a5b",
+        "#262626",
     );
     refused(
         settings::set_appearance(a.db(), &look("#1D6FA5", "blue")),
@@ -428,4 +429,17 @@ fn appearance_and_logo() {
     let (mime, bytes) = settings::logo(a.db(), &store).unwrap().unwrap();
     assert_eq!(mime, "image/png");
     assert_eq!(bytes, fs::read(&png).unwrap());
+}
+
+/// The first 0.2.0-alpha builds were green without anyone choosing it.
+#[test]
+fn early_green_books_turn_neutral() {
+    let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+    orgfin_db::configure(&conn).unwrap();
+    orgfin_db::migrations().to_version(&mut conn, 3).unwrap();
+    settings::setup(&mut conn, &setup_input()).unwrap();
+    conn.execute("UPDATE org SET accent = '#1f8a5b'", [])
+        .unwrap();
+    orgfin_db::migrations().to_latest(&mut conn).unwrap();
+    assert_eq!(settings::appearance(&conn).unwrap().accent, "#262626");
 }

@@ -567,7 +567,8 @@ export function ExportModal({
     >
       <Text size="sm">
         For the Secretary General to confirm who is a member: student ID, name, year level, track,
-        date enrolled, receipt numbers, and paid in full or partial. No peso amounts.
+        date enrolled, receipt numbers, and whether they paid in full or in part. Everyone listed is
+        a confirmed member. No peso amounts.
       </Text>
       <Select
         label="Members of"

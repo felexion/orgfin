@@ -16,6 +16,9 @@ use crate::render;
 use crate::store::Store;
 use crate::text::long_date;
 
+const PAID: &str = "Confirmed, paid in full";
+const PARTLY: &str = "Confirmed, partly paid";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FileKind {
@@ -44,7 +47,7 @@ pub struct MemberList {
     /// One session with its date, or the whole semester.
     pub scope: String,
     pub rows: Vec<Row>,
-    /// Year level, paid in full, partial. Only levels that have members.
+    /// Year level, paid in full, partly paid. Only levels that have members.
     pub summary: Vec<(&'static str, usize, usize)>,
 }
 
@@ -54,8 +57,8 @@ impl From<XlsxError> for AppError {
     }
 }
 
-/// Members enrolled in a session, or in the whole semester. A member counts
-/// once something is paid that was not reversed.
+/// Members enrolled in a session, or in the whole semester. A member is
+/// confirmed once something is paid that was not reversed, in full or in part.
 pub fn member_list(conn: &Connection, session: Option<i64>) -> Res<MemberList> {
     let sem = open_semester(conn)?;
     let (organization, term): (String, String) = conn.query_row(
@@ -111,7 +114,7 @@ pub fn member_list(conn: &Connection, session: Option<i64>) -> Res<MemberList> {
                 track: r.get(6)?,
                 enrolled_on: r.get(7)?,
                 receipts: r.get::<_, Option<String>>(8)?.unwrap_or_default(),
-                status: if r.get(9)? { "Paid in full" } else { "Partial" },
+                status: if r.get(9)? { PAID } else { PARTLY },
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -121,7 +124,7 @@ pub fn member_list(conn: &Connection, session: Option<i64>) -> Res<MemberList> {
             summary.push((r.year, 0, 0));
         }
         if let Some(s) = summary.last_mut() {
-            if r.status == "Partial" {
+            if r.status == PARTLY {
                 s.2 += 1;
             } else {
                 s.1 += 1;
@@ -172,7 +175,7 @@ const COLUMNS: [(&str, f64); 8] = [
     ("Track", 16.0),
     ("Date enrolled", 14.0),
     ("Receipt no.", 18.0),
-    ("Status", 14.0),
+    ("Status", 24.0),
 ];
 
 fn xlsx(list: &MemberList, today: &str) -> Res<Vec<u8>> {
@@ -219,7 +222,7 @@ fn xlsx(list: &MemberList, today: &str) -> Res<Vec<u8>> {
 
     let sheet = book.add_worksheet();
     sheet.set_name("Summary")?;
-    for (c, title) in (0u16..).zip(["Year level", "Paid in full", "Partial", "Total"]) {
+    for (c, title) in (0u16..).zip(["Year level", "Paid in full", "Partly paid", "Total"]) {
         sheet.write_string_with_format(0, c, title, &head)?;
         sheet.set_column_width(c, 14)?;
     }

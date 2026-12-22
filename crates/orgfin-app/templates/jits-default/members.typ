@@ -53,7 +53,7 @@
   #table(
     columns: (auto, auto, auto, auto),
     align: (left, right, right, right),
-    [*Year level*], [*Paid in full*], [*Partial*], [*Total*],
+    [*Year level*], [*Paid in full*], [*Partly paid*], [*Total*],
     ..d.summary.map(((year, full, partial)) => ([#year], [#full], [#partial], [#(full + partial)])).flatten(),
     [*Total*],
     [*#d.summary.map(s => s.at(1)).sum()*],
@@ -78,7 +78,7 @@
   )
   #v(10pt)
   #text(size: 8pt)[
-    Prepared #d.date. This list holds personal information. Use it only to confirm membership, and keep it
+    Prepared #d.date. Every student listed is a confirmed member, paid in full or in part. This list holds personal information. Use it only to confirm membership, and keep it
     under the Data Privacy Act of 2012 (RA 10173).
   ]
 ]

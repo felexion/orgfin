@@ -29,11 +29,11 @@ Known gap: an expense can be released but not yet liquidated in the app, so rece
 
 - **Enrollment sessions**: Day 1 to 4 for 1st to 4th years, Day 5 for late and irregular students. Start, pause, resume, end with expected against counted cash, then start the next one. An ended session stays ended.
 - **Members and fees**: member registry with a short RA 10173 notice, the semester's fees split into funds, fixed once a member pays.
-- **Payments**: full or partial (at least 40% first), booklet receipt numbers with skipped and repeated numbers flagged, corrections by reversal, spoiled receipts.
+- **Payments**: full, or at least 40% first (a partly paid student is a confirmed member), booklet receipt numbers with skipped and repeated numbers flagged, corrections by reversal, spoiled receipts.
 - **Member list export** for the Secretary General, as Excel or a PDF to sign, for one session or the semester. No amounts.
 - **Attached files** on resolutions and expenses (PDF, PNG, JPEG), included in backups. This brings forward the photo part of v0.3's expense receipts.
 - **Sign-in** at every launch and a splash window. The database is not encrypted yet.
-- **New look**: light and dark themes, sidebar, search, and each organization's logo and accent color.
+- **New look**: neutral light and dark themes, its own title bar, sidebar, search, and each organization's logo and accent color.
 
 ## v0.2: the rest of Enrollment Mode
 

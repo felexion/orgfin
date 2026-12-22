@@ -762,7 +762,7 @@ pub fn add_category(conn: &mut Connection, name: &str) -> Res<i64> {
 /// How the app looks for this organization. Nothing printed uses it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Appearance {
-    /// `#1f8a5b`. The window derives readable shades from it.
+    /// `#262626`. The window derives readable shades from it.
     pub accent: String,
     /// `light`, `dark` or `system`.
     pub theme: String,
@@ -781,7 +781,7 @@ pub fn set_appearance(conn: &mut Connection, a: &Appearance) -> Res<()> {
     let accent = a.accent.to_lowercase();
     let hex = accent.strip_prefix('#').unwrap_or_default();
     if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(rule("Write the color like #1f8a5b."));
+        return Err(rule("Write the color like #262626."));
     }
     if !["light", "dark", "system"].contains(&a.theme.as_str()) {
         return Err(rule("Choose the light, dark or system theme."));

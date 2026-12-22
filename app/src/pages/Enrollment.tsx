@@ -394,7 +394,7 @@ function SessionPage({ id, go }: { id: number; go: Go }) {
 
 export function standing(m: Member): [string, Tone?] {
   if (!m.paid) return ["Not enrolled"];
-  return m.paid >= (m.charged ?? 0) ? ["Paid in full", "good"] : ["Partial", "warn"];
+  return m.paid >= (m.charged ?? 0) ? ["Paid in full", "good"] : ["Partly paid", "warn"];
 }
 
 function Members({ find }: { find: string }) {
