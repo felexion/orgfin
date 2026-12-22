@@ -92,7 +92,6 @@ pub struct NewEntry {
     pub reference: Option<String>,
     pub resolution_id: Option<i64>,
     pub expense_id: Option<i64>,
-    pub project_id: Option<i64>,
     pub document_id: Option<i64>,
     pub reverses_entry_id: Option<i64>,
     pub income_category_id: Option<i64>,
@@ -110,7 +109,6 @@ impl NewEntry {
             reference: None,
             resolution_id: None,
             expense_id: None,
-            project_id: None,
             document_id: None,
             reverses_entry_id: None,
             income_category_id: None,
@@ -282,8 +280,8 @@ pub fn post_entry(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64, 
 
     tx.execute(
         "INSERT INTO journal_entry (semester_id, kind, entry_date, memo, reference, resolution_id,
-             expense_id, project_id, document_id, reverses_entry_id, income_category_id, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+             expense_id, document_id, reverses_entry_id, income_category_id, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![
             entry.semester_id,
             entry.kind.as_str(),
@@ -292,7 +290,6 @@ pub fn post_entry(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64, 
             entry.reference,
             entry.resolution_id,
             entry.expense_id,
-            entry.project_id,
             entry.document_id,
             entry.reverses_entry_id,
             entry.income_category_id,

@@ -16,6 +16,45 @@ The schema lives in `crates/orgfin-db/migrations/` as ordered SQL scripts. The `
 4. **Balances are sums, never stored.** `fund_balance`, `location_balance`, `project_fund_remaining` and `fund_allocation` are views.
 5. **History is append-only.** Triggers refuse UPDATE and DELETE on the journal, payments, allocations and the audit log. An issued document can only be voided (keeping its number) or get its PDF attached once. A closed semester refuses new entries.
 
+## Normalization
+
+The schema is in third normal form. Every non-key column depends on the key, the whole key, and nothing but the key, with two kinds of exception, both listed here. Nothing else repeats a fact stored elsewhere.
+
+**Derived, not stored.** These were columns in the first draft and are now computed:
+
+| Value | Derived from | Where |
+|---|---|---|
+| Expense stage | which milestone date or document is filled in; CHECKs keep the milestones in order | view `expense_status` |
+| Project an entry spends for | the entry's expense, or the petty cash voucher that points at it, or the entry it reverses | view `journal_entry_project` |
+| Semester of an expense or petty cash voucher | its project | join through `project` |
+| Fine amount | missed sign-in and sign-out × the event's rate, zero if waived | view `fine_due`; the rate locks once fines exist |
+| Booklet receipt serial | the receipt number, when it is all digits | generated column `collection_receipt.serial` |
+| Session collectors | one row per officer (was a comma list, a 1NF breach) | table `enrollment_session_collector` |
+
+**Historical snapshots.** These copy a value on purpose. Each records what was true when something was printed, charged or set up, so a later edit to the source must not change it.
+
+| Column | Copy of | Why it stays |
+|---|---|---|
+| `fund.code`, `name`, `role`, `restricted` | `fund_template` | Funds are recreated each semester. Renaming a template must not rename last semester's funds. |
+| `enrollment_charge.amount` | the fee item's total | The charge as made. The schedule locks once used, but the record should not depend on that. |
+| `enrollment.year_level`, `track` | `member` | The member's standing that semester, a different fact from their current standing. |
+| `collection_receipt.payer_name` | `member` name | What is written on the paper receipt; also covers payers who are not members. |
+| `semester.pn_*` policy columns | the previous semester | The policy in force that semester. |
+| `document.data_json`, `number` | everything printed | The signed document, frozen. A reprint uses this, never live data. |
+| `expense_line` contingency amount | budget × contingency rate | The amount printed on the DV. |
+
+**Kept copies, guarded.** These columns could be derived in some rows but are needed in others, or carry an index that the reports and rules rely on. A trigger refuses any row where the copy disagrees with its source, and the key columns cannot be changed afterwards.
+
+| Column | Agrees with | Needed because |
+|---|---|---|
+| `journal_line.fund_id` | `fee_part.fund_id` when a fee part is named | Every balance is a sum over `fund_id`; most lines have no fee part. |
+| `journal_line.payment_id` | must belong to the same entry | Links a line to what it paid for. |
+| `promissory_note.member_id`, `semester_id` | the enrollment, on fee notes | Fines notes and imported notes have no enrollment, and the one-open-note index needs the member. |
+| `enrollment.semester_id` | the session's semester | Enrollments outside a session still need a semester. |
+| `collection_receipt.semester_id` | the entry's and the session's semester | Voided receipts have no entry. |
+| `promissory_note.status` | its payments | The one-open-note index needs it. The database sets it to paid when payments reach the amount, and refuses a hand edit that disagrees. |
+| `semester.status`, `document.status`, `collection_receipt.status` | `closed_at`, `voided_on`, `entry_id` | Guarded by CHECK constraints; the partial indexes and triggers read the status. |
+
 ## Who checks what
 
 SQLite constraints and triggers catch anything that one row can get wrong: bad dates, zero amounts, a line with neither fund nor location, a disbursement with no expense, a fund transfer with no resolution, edits to history, posting into a closed semester.

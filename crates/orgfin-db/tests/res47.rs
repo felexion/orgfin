@@ -78,14 +78,15 @@ fn adopt_res47(conn: &mut Connection, o: &Org) -> Aws {
     }
 
     tx.execute(
-        "INSERT INTO expense (semester_id, project_id, resolution_id, stage, payee_name, payee_position,
+        "INSERT INTO expense (project_id, resolution_id, payee_name, payee_position,
                               purpose, activity_starts_on, activity_ends_on, created_at)
-         VALUES (?1, ?2, ?3, 'approved', 'Fin Proponent', 'Councilor',
-                 'Participation in AWS Student Community Day Mindanao 2026', '2026-11-07', '2026-11-07', ?4)",
-        params![o.sem, project, res, NOW],
+         VALUES (?1, ?2, 'Fin Proponent', 'Councilor',
+                 'Participation in AWS Student Community Day Mindanao 2026', '2026-11-07', '2026-11-07', ?3)",
+        params![project, res, NOW],
     )
     .unwrap();
     let expense = tx.last_insert_rowid();
+    assert_eq!(stage(&tx, expense), "approved");
 
     // Budget lines (invented) that sum to 11,421.00; contingency is computed.
     let lines = [
@@ -154,7 +155,6 @@ fn release_entry(o: &Org, a: &Aws) -> NewEntry {
         .line(Some(o.pp), Some(o.cash), -PP_SHARE);
     e.resolution_id = Some(a.res);
     e.expense_id = Some(a.expense);
-    e.project_id = Some(a.project);
     e
 }
 
@@ -201,8 +201,22 @@ fn res47_multi_fund_lifecycle() {
     .unwrap();
     let dv = tx.last_insert_rowid();
     tx.execute(
-        "UPDATE expense SET dv_document_id = ?1, stage = 'dv_issued' WHERE id = ?2",
+        "UPDATE expense SET dv_document_id = ?1 WHERE id = ?2",
         params![dv, a.expense],
+    )
+    .unwrap();
+    assert_eq!(stage(&tx, a.expense), "dv_issued");
+    // Milestones must come in order: no release before the DV is signed.
+    expect_err(
+        tx.execute(
+            "UPDATE expense SET released_on = '2026-11-04' WHERE id = ?1",
+            [a.expense],
+        ),
+        "CHECK constraint failed",
+    );
+    tx.execute(
+        "UPDATE expense SET dv_signed_on = '2026-10-22' WHERE id = ?1",
+        [a.expense],
     )
     .unwrap();
     tx.commit().unwrap();
@@ -215,6 +229,12 @@ fn res47_multi_fund_lifecycle() {
     w.expense_id = Some(a.expense);
     w.reference = Some("WS-000123".into());
     ledger::post_entry(&tx, &w, NOW).unwrap();
+    tx.execute(
+        "UPDATE expense SET withdrawal_slip_no = 'WS-000123', withdrawn_on = '2026-11-03' WHERE id = ?1",
+        [a.expense],
+    )
+    .unwrap();
+    assert_eq!(stage(&tx, a.expense), "cash_withdrawn");
     tx.commit().unwrap();
     assert_eq!(fund_balance(&conn, o.mf), 9_950_00);
     assert_eq!(location_balance(&conn, o.cash), TOTAL);
@@ -222,6 +242,12 @@ fn res47_multi_fund_lifecycle() {
     // Release charges each fund its share.
     let tx = conn.transaction().unwrap();
     ledger::post_entry(&tx, &release_entry(&o, &a), NOW).unwrap();
+    tx.execute(
+        "UPDATE expense SET released_on = '2026-11-04' WHERE id = ?1",
+        [a.expense],
+    )
+    .unwrap();
+    assert_eq!(stage(&tx, a.expense), "released");
     tx.commit().unwrap();
     assert_eq!(fund_balance(&conn, o.mf), 9_950_00 - MF_SHARE);
     assert_eq!(fund_balance(&conn, o.sa), 85_570_00 - SA_SHARE);
@@ -265,9 +291,14 @@ fn res47_multi_fund_lifecycle() {
         .line(Some(o.sa), Some(o.cash), split[1])
         .line(Some(o.pp), Some(o.cash), split[2]);
     crr.expense_id = Some(a.expense);
-    crr.project_id = Some(a.project);
     crr.resolution_id = Some(a.res);
     ledger::post_entry(&tx, &crr, NOW).unwrap();
+    tx.execute(
+        "UPDATE expense SET receipts_complete_on = '2026-11-12' WHERE id = ?1",
+        [a.expense],
+    )
+    .unwrap();
+    assert_eq!(stage(&tx, a.expense), "receipts_in");
     tx.commit().unwrap();
 
     // Net spent per fund, as the liquidation report and cash flow statement need it.
@@ -307,6 +338,30 @@ fn res47_multi_fund_lifecycle() {
         )
         .unwrap();
     }
+    // Liquidation report issued, adopted, expense closed.
+    expect_err(
+        tx.execute(
+            "UPDATE expense SET closed_on = '2026-11-20' WHERE id = ?1",
+            [a.expense],
+        ),
+        "CHECK constraint failed",
+    );
+    let n = numbering::next_number(&tx, "LR", "2627", "2026-11-18").unwrap();
+    tx.execute(
+        "INSERT INTO document (doc_type, number, period_key, seq, issued_on, data_json, template_pack,
+                               template_version, created_at)
+         VALUES ('LR', ?1, ?2, ?3, '2026-11-18', '{}', 'jits-default', '0.1.0', ?4)",
+        params![n.number, n.period_key, n.seq, NOW],
+    )
+    .unwrap();
+    let lr = tx.last_insert_rowid();
+    tx.execute(
+        "UPDATE expense SET lr_document_id = ?1, lr_adopted_on = '2026-11-19', closed_on = '2026-11-20'
+          WHERE id = ?2",
+        params![lr, a.expense],
+    )
+    .unwrap();
+    assert_eq!(stage(&tx, a.expense), "closed");
     tx.commit().unwrap();
     assert_eq!(unalloc(&conn, o.mf), 9_950_00 - MF_SHARE + split[0]);
     assert_eq!(unalloc(&conn, o.mf), fund_balance(&conn, o.mf));
@@ -375,9 +430,9 @@ fn restricted_fund_needs_an_authorizing_resolution() {
     .unwrap();
     let project = tx.last_insert_rowid();
     tx.execute(
-        "INSERT INTO expense (semester_id, project_id, resolution_id, stage, payee_name, purpose, created_at)
-         SELECT ?1, ?2, id, 'dv_signed', sponsor_name, 'Printing', ?4 FROM resolution WHERE id = ?3",
-        params![o.sem, project, res, NOW],
+        "INSERT INTO expense (project_id, resolution_id, payee_name, purpose, created_at)
+         SELECT ?1, id, sponsor_name, 'Printing', ?3 FROM resolution WHERE id = ?2",
+        params![project, res, NOW],
     )
     .unwrap();
     let expense = tx.last_insert_rowid();
@@ -388,7 +443,6 @@ fn restricted_fund_needs_an_authorizing_resolution() {
     );
     e.resolution_id = Some(res);
     e.expense_id = Some(expense);
-    e.project_id = Some(project);
 
     let err = ledger::post_entry(&tx, &e, NOW).unwrap_err();
     assert!(
