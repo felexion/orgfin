@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # OrgFin v1 cut line
 
-The schema in `crates/orgfin-db/migrations/` already covers everything through v1.0, and both migrations are tested. What follows decides which screens and documents ship in which release. Nothing here changes a settled decision; it only orders the work.
+The schema in `crates/orgfin-db/migrations/` already covers everything through v1.0, and every migration is tested. What follows decides which screens and documents ship in which release. Nothing here changes a settled decision; it only orders the work.
 
 ## v0.1.0-alpha: target around January 1, 2027
 
@@ -25,20 +25,27 @@ Out of the alpha, on purpose: receipts and liquidation, cash returns, everything
 
 Known gap: an expense can be released but not yet liquidated in the app, so receipts and the liquidation report stay on paper until v0.3.
 
-## v0.2: Enrollment Mode
+## v0.2.0-alpha: enrollment days, files and the new look
+
+- **Enrollment sessions**: Day 1 to 4 for 1st to 4th years, Day 5 for late and irregular students. Start, pause, resume, end with expected against counted cash, then start the next one. An ended session stays ended.
+- **Members and fees**: member registry with a short RA 10173 notice, the semester's fees split into funds, fixed once a member pays.
+- **Payments**: full or partial (at least 40% first), booklet receipt numbers with skipped and repeated numbers flagged, corrections by reversal, spoiled receipts.
+- **Member list export** for the Secretary General, as Excel or a PDF to sign, for one session or the semester. No amounts.
+- **Attached files** on resolutions and expenses (PDF, PNG, JPEG), included in backups. This brings forward the photo part of v0.3's expense receipts.
+- **Sign-in** at every launch and a splash window. The database is not encrypted yet.
+- **New look**: light and dark themes, sidebar, search, and each organization's logo and accent color.
+
+## v0.2: the rest of Enrollment Mode
 
 Needed before the next enrollment opens. This is the busiest day of the treasurer's semester, so it ships on its own once it has been tried on a full mock session.
 
-- Member registry with the RA 10173 privacy notice.
-- Semester fee schedule (items, fund parts, activities), locked once used.
-- Enrollment Mode: keyboard-first session, booklet receipt numbers with duplicate and gap flags, full or promissory, pro rata split, session close with expected against counted cash, automatic backup.
 - Promissory notes: 40% minimum, cap from expected headcount, one-month default due date, PN PDF, Promissory Mode with on-time and late routing.
 - Summary of Collection PDF at session close.
 - Deposit reminder after the enrollment period.
 
 ## v0.3: Liquidation and reports
 
-- Expense receipts with photos, quantity times unit cost check, date range check.
+- Expense receipts as records, quantity times unit cost check, date range check.
 - Liquidation report, Cash Return Receipt, Reimbursement Expense Receipt, Acknowledgement Receipt, closeout of the allocation.
 - Reimbursement-first and supplemental expenses.
 - Petty cash: funding by resolution, Petty Cash Vouchers.
