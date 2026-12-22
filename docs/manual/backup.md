@@ -1,0 +1,54 @@
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
+# Backup and restore
+
+The books are only on your computer. If it breaks or is lost, a backup is the only way to get them back.
+
+![The Backup page](/screens/backup.png)
+
+## Set the backup passphrase
+
+1. Open **Backup** and click **Set the backup passphrase**.
+2. Use the one OrgFin makes, or type your own with at least 12 characters.
+3. Save the recovery sheet as a PDF and print it.
+4. Seal the printed sheet in an envelope and give it to the Adviser.
+5. Delete the PDF.
+
+::: danger
+Nobody can open a backup without its passphrase, including the people who make OrgFin.
+:::
+
+## Save a backup
+
+Click **Save a backup** and choose where to put it. One file has everything: the books, the attached files and the letterhead images.
+
+Save one every week, and after any day with many entries. Keep it on a USB drive or in a drive the organization controls, not only on the same computer.
+
+## Automatic backups
+
+OrgFin makes a backup when an enrollment session ends, before every restore, and before a new version changes the books. It keeps the last 10. Click **Open the folder** to see them.
+
+They are on the same computer, so they do not replace the ones you save elsewhere.
+
+## Restore from a backup
+
+1. Click **Restore from a backup**. On a new computer, choose it after you create your sign-in.
+2. Choose the file and type its passphrase.
+3. OrgFin checks the file first, and backs up the current books before replacing them.
+
+::: warning
+Everything recorded after that backup was made will not be in the restored books.
+:::
+
+## Change the passphrase
+
+Click **Change the passphrase**, then give the Adviser a new recovery sheet. Backups made earlier still open only with the old passphrase, so keep the old sheet until you no longer need them.
+
+## Hand over to the next Treasurer
+
+1. Save a backup.
+2. Give the file to the next Treasurer in person.
+3. They install OrgFin, create their own sign-in and restore the backup.
+4. Give them the passphrase separately from the file.
+5. They set a new passphrase and update the officers in [Settings](/manual/settings#officers).
+
+This version cannot start a new school year in the same books yet.

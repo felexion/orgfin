@@ -1,0 +1,55 @@
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
+# Start here
+
+This manual is for the Treasurer and the Associate Treasurer. It follows the work in the order it happens in a semester.
+
+All names, numbers and amounts in the pictures are invented.
+
+## The order of work
+
+1. [Set up the books](/manual/setup): the organization, the school year, the officers, the funds and the opening balances.
+2. [Set the backup passphrase](/manual/backup) and give the recovery sheet to the Adviser.
+3. [Take enrollment payments](/manual/enrollment) and print the member list.
+4. [Record other income](/manual/income) and deposit the cash in the bank.
+5. [Record resolutions, projects and budgets](/manual/budgets).
+6. [Spend money](/manual/expenses): prepare the expense, issue the Disbursement Voucher (DV), and release the cash.
+
+## The Overview page
+
+![The Overview page with balances, reminders, recent activity and open expenses](/screens/overview.png)
+
+The Overview shows what needs attention: reminders, balances, recent activity and expenses that are not finished.
+
+OrgFin reminds you when:
+
+- there are no opening balances yet
+- there is no backup yet
+- enrollment has ended and money is still in Cash on Hand
+- receipts for a released expense are due
+
+## Finding things
+
+Press **Ctrl+K** or click **Search** in the sidebar. Type a name, a number or a title. Use the arrow keys to choose a result and press **Enter** to open it.
+
+![Search results for the word tech](/screens/search.png)
+
+## Leaving the computer
+
+Click **Lock** at the top of any page. OrgFin asks for the sign-in again.
+
+::: warning
+The sign-in keeps other people out of the app window. It does not encrypt the books on the computer. Use a Windows account with a password too.
+:::
+
+## Words used in OrgFin
+
+| Word | Meaning |
+| --- | --- |
+| Fund | What the money is for, such as the General Fund |
+| Place | Where the money physically is: Cash on Hand, Petty Cash or a bank account |
+| Cash on Hand | Cash the Treasurer is holding |
+| Restricted fund | A fund that can be spent only when a resolution authorizes it |
+| Resolution | The decision that authorizes a budget or an expense |
+| DV | Disbursement Voucher, the numbered paper that is signed before money is released |
+| Contingency | An extra percentage added to an expense for small surprises |
+| Undo | A second entry that reverses the first. Both stay in the records |

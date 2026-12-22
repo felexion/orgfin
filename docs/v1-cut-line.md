@@ -63,7 +63,7 @@ Needed before the next enrollment opens. This is the busiest day of the treasure
 - Privacy tools: per-member data export, anonymization after the retention period.
 - Tauri updater (opt-in) with Philip's signing key; offline WebView2 installer.
 - macOS and Linux builds from CI, best effort.
-- VitePress docs site and the offline manual under Help.
+- The offline manual under Help. The VitePress docs site was brought forward and grows with each release.
 - Fund transfers by resolution with exact per-fund amounts.
 
 ## After v1.0
