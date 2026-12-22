@@ -654,6 +654,21 @@ fn backup_and_restore_round_trip() {
     let (_, path, _) = documents::document_pdf(c, &fresh, dv.document_id).unwrap();
     assert!(path.is_some(), "the issued PDF came along");
 
+    // Books too damaged to open: a restore replaces them, stale log included,
+    // and keeps the damaged files.
+    drop(conn.take());
+    fs::write(fresh.database(), b"damaged").unwrap();
+    fs::write(fresh.dir.join("orgfin.sqlite-wal"), b"stale log").unwrap();
+    assert!(fresh.open().is_err());
+    let r = backup::restore(&mut conn, &fresh, &file, PASS, None).unwrap();
+    assert_eq!(fs::read(r.safety_backup.unwrap()).unwrap(), b"damaged");
+    assert_eq!(
+        expenses::get_expense(conn.as_mut().unwrap(), x)
+            .unwrap()
+            .stage,
+        "dv_issued"
+    );
+
     // A truncated file is refused and changes nothing.
     fs::write(&file, &raw[..raw.len() - 100]).unwrap();
     refused(

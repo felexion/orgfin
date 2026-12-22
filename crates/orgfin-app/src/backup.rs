@@ -220,11 +220,28 @@ fn snapshot(conn: &Connection, store: &Store) -> Res<Vec<u8>> {
     Ok(bytes)
 }
 
-fn remove_database(path: &Path) -> Res<()> {
-    for suffix in ["", "-wal", "-shm", "-journal"] {
+/// A database and the files SQLite may keep beside it. They move together: a
+/// leftover log would be replayed into whatever database took its place.
+fn database_files(path: &Path) -> [PathBuf; 4] {
+    ["", "-wal", "-shm", "-journal"].map(|suffix| {
         let mut p = path.as_os_str().to_owned();
         p.push(suffix);
-        match fs::remove_file(PathBuf::from(p)) {
+        p.into()
+    })
+}
+
+fn move_database(from: &Path, to: &Path) -> Res<()> {
+    for (a, b) in database_files(from).iter().zip(database_files(to)) {
+        if a.exists() {
+            fs::rename(a, b)?;
+        }
+    }
+    Ok(())
+}
+
+fn remove_database(path: &Path) -> Res<()> {
+    for file in database_files(path) {
+        match fs::remove_file(file) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
             _ => {}
         }
@@ -388,6 +405,22 @@ pub fn restore(
         }
     }
 
+    // Books that could not be opened can't be backed up, so the files are kept.
+    if conn.is_none() && store.database().exists() {
+        fs::create_dir_all(store.backups())?;
+        let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+        let kept = store.backups().join(format!("damaged-{stamp}.sqlite"));
+        for (from, to) in database_files(&store.database())
+            .iter()
+            .zip(database_files(&kept))
+        {
+            if from.exists() {
+                fs::copy(from, to)?;
+            }
+        }
+        safety_backup = Some(kept);
+    }
+
     if let Some(live) = conn.take() {
         if let Err((live, e)) = live.close() {
             *conn = Some(live);
@@ -438,7 +471,7 @@ fn swap(store: &Store, staging: &Store) -> Res<Connection> {
     remove_database(&previous)?;
     let had_previous = live.exists();
     if had_previous {
-        fs::rename(&live, &previous)?;
+        move_database(&live, &previous)?;
     }
     let opened = fs::rename(staging.database(), &live)
         .map_err(AppError::from)
@@ -451,7 +484,7 @@ fn swap(store: &Store, staging: &Store) -> Res<Connection> {
         Err(e) => {
             if had_previous {
                 remove_database(&live)?;
-                fs::rename(&previous, &live)?;
+                move_database(&previous, &live)?;
             }
             Err(e)
         }
