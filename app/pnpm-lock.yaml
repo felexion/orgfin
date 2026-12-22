@@ -8,9 +8,15 @@ importers:
 
   .:
     dependencies:
-      '@fontsource/arimo':
+      '@fontsource/geist':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/geist-mono':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/geist-serif':
+        specifier: ^5.2.2
+        version: 5.2.2
       '@mantine/core':
         specifier: ^9.9.1
         version: 9.9.1(@mantine/hooks@9.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -160,8 +166,14 @@ packages:
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
 
-  '@fontsource/arimo@5.3.1':
-    resolution: {integrity: sha512-lmRWOGRXT8x7GdxZF0OGdxVNyRdwhXWn9ovwkW5qiFacvBSbNqOdvdyaZU7T4OtTNEBctjoowK49ZNoyqWsOMA==}
+  '@fontsource/geist-mono@5.3.1':
+    resolution: {integrity: sha512-Zln23k+Zpo++dJfjTYZ0rJ9fBmWoNBP2b2F60kkeViwTzx1J0EmpEvSMpP4IBrpxJvNTnp3AVCCjgZA4hffS5g==}
+
+  '@fontsource/geist-serif@5.2.2':
+    resolution: {integrity: sha512-6aIajsuamG9cqs7kGnjzpsZO0LSiN2MaVyDcVq2BMFDrQoulDTcTfvOk616wxTnPS3zwNpFmBKw6FK831u9iAw==}
+
+  '@fontsource/geist@5.3.1':
+    resolution: {integrity: sha512-6qMzazwZ7/0dEGlaMOdLrTa79YpWIEs/OLQ7OOD2K2dSnAguZj08gcVa6/6rviX7Gp+OLMaUYRpA8xnW37A0+w==}
 
   '@jridgewell/resolve-uri@3.1.3':
     resolution: {integrity: sha512-lhTtjtoEArWBjismtfS761S9Hlyn+nIZqOZVYoZ1Xn82PMNMVnk+jj/NhC4fAXGTs7ydONcJiR5vyQBTMDu27g==}
@@ -1031,7 +1043,11 @@ snapshots:
 
   '@floating-ui/utils@0.2.13': {}
 
-  '@fontsource/arimo@5.3.1': {}
+  '@fontsource/geist-mono@5.3.1': {}
+
+  '@fontsource/geist-serif@5.2.2': {}
+
+  '@fontsource/geist@5.3.1': {}
 
   '@jridgewell/resolve-uri@3.1.3': {}
 

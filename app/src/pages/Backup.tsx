@@ -65,8 +65,8 @@ export function Backup({ hasPassphrase }: { hasPassphrase: boolean }) {
               <Stack gap="sm" align="flex-start">
                 <Title order={4}>Back up the books</Title>
                 <Text size="sm">
-                  One encrypted file holds everything: the books, the issued DVs and the letterhead.
-                  Only the backup passphrase opens it.
+                  One encrypted file holds everything: the books, the issued DVs, the attached files
+                  and the letterhead. Only the backup passphrase opens it.
                 </Text>
                 <Text size="sm" c={s.lastBackupAt ? undefined : "orange"}>
                   {s.lastBackupAt
@@ -118,8 +118,8 @@ export function Backup({ hasPassphrase }: { hasPassphrase: boolean }) {
               <Stack gap="xs" align="flex-start">
                 <Title order={4}>Automatic backups</Title>
                 <Text size="sm">
-                  Made before every restore and before a new version changes the books. The last 10
-                  are kept.
+                  Made when an enrollment session ends, before every restore and before a new
+                  version changes the books. The last 10 are kept on this computer.
                 </Text>
                 {s.automatic.length > 0 && (
                   <List size="sm">

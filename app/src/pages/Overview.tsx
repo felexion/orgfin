@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Alert, Badge, Button, Card, Group, Stack, Table, Text, Title } from "@mantine/core";
+import { Alert, Button, Stack, Table, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Go } from "../App";
-import { api } from "../api";
-import { sum } from "../money";
-import { Loaded, Money, PageTitle, today } from "../ui";
+import { api, type ExpenseRow, type JournalEntry, type Overview as OverviewData } from "../api";
+import { php, sum } from "../money";
+import { Empty, Loaded, Money, PageTitle, Panel, Stats, showDate, today } from "../ui";
+import { useSessions } from "./Enrollment";
 import { ExpenseTable } from "./Expenses";
-import { OpeningModal } from "./Journal";
+import { KINDS, OpeningModal } from "./Journal";
 
 export function Overview({ go, hasPassphrase }: { go: Go; hasPassphrase: boolean }) {
   const day = today();
   const query = useQuery({ queryKey: ["overview", day], queryFn: () => api.overview(day) });
+  const journal = useQuery({ queryKey: ["journal"], queryFn: api.journal });
+  const sessions = useSessions();
   const [opening, setOpening] = useState(false);
   return (
     <>
       <PageTitle title="Overview" />
       <Loaded query={query}>
         {(o) => (
-          <Stack gap="lg">
+          <Stack gap="md">
             {o.canOpenBalances && !o.hasOpeningBalances && (
               <Alert title="Start with what the organization already has">
                 <Stack align="flex-start" gap="xs">
@@ -54,74 +57,29 @@ export function Overview({ go, hasPassphrase }: { go: Go; hasPassphrase: boolean
                 ))}
               </Alert>
             )}
-            <Group grow align="stretch">
-              <Figure label="All cash" value={o.total} />
-              {o.locations.map((l) => (
-                <Figure key={l.id} label={l.name} value={l.balance} />
-              ))}
-            </Group>
-            <section>
-              <Title order={4} mb="xs">
-                Funds
-              </Title>
-              <Table striped>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>Fund</Table.Th>
-                    <Table.Th ta="right">Cash</Table.Th>
-                    <Table.Th ta="right">Budgeted, not yet spent</Table.Th>
-                    <Table.Th ta="right">Free to budget</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {o.funds.map((f) => (
-                    <Table.Tr key={f.id}>
-                      <Table.Td>
-                        {f.name}{" "}
-                        {f.restricted && (
-                          <Badge size="xs" color="grape" variant="light">
-                            Restricted
-                          </Badge>
-                        )}
-                      </Table.Td>
-                      <Table.Td ta="right">
-                        <Money value={f.cash} />
-                      </Table.Td>
-                      <Table.Td ta="right">
-                        <Money value={f.allocated} />
-                      </Table.Td>
-                      <Table.Td ta="right">
-                        <Money value={f.unallocated} />
-                      </Table.Td>
-                    </Table.Tr>
-                  ))}
-                </Table.Tbody>
-                <Table.Tfoot>
-                  <Table.Tr>
-                    <Table.Th>Total</Table.Th>
-                    <Table.Th ta="right">
-                      <Money value={sum(o.funds.map((f) => f.cash))} />
-                    </Table.Th>
-                    <Table.Th ta="right">
-                      <Money value={sum(o.funds.map((f) => f.allocated))} />
-                    </Table.Th>
-                    <Table.Th ta="right">
-                      <Money value={sum(o.funds.map((f) => f.unallocated))} />
-                    </Table.Th>
-                  </Table.Tr>
-                </Table.Tfoot>
-              </Table>
-            </section>
-            <section>
-              <Title order={4} mb="xs">
-                Open expenses
-              </Title>
+            <Stats
+              items={[
+                ["Total cash, all places", php(o.total)],
+                ["DVs waiting for release", waiting(o.openExpenses)],
+                ["Members enrolled", sessions.data ? sum(sessions.data.map((s) => s.members)) : ""],
+                ["Reminders", o.reminders.length],
+              ]}
+            />
+            <div className="grid2">
+              <Panel title="Recent activity" note="newest first">
+                <Activity entries={journal.data ?? []} />
+              </Panel>
+              <Panel title="Fund balances" note="cash basis">
+                <Balances funds={o.funds} />
+              </Panel>
+            </div>
+            <Panel title="Open expenses">
               <ExpenseTable
                 rows={o.openExpenses}
                 go={go}
                 empty="No expense is waiting on anything."
               />
-            </section>
+            </Panel>
           </Stack>
         )}
       </Loaded>
@@ -130,15 +88,59 @@ export function Overview({ go, hasPassphrase }: { go: Go; hasPassphrase: boolean
   );
 }
 
-function Figure({ label, value }: { label: string; value: number }) {
+const waiting = (rows: ExpenseRow[]) =>
+  rows.filter((x) => ["dv_issued", "dv_signed", "cash_withdrawn"].includes(x.stage)).length;
+
+function Balances({ funds }: { funds: OverviewData["funds"] }) {
+  const most = Math.max(1, ...funds.map((f) => f.cash));
+  return funds.map((f) => (
+    <div className="fund" key={f.id}>
+      <div className="row">
+        <span>{f.name}</span>
+        <Money value={f.cash} />
+      </div>
+      <div className="bar">
+        <span style={{ width: `${Math.max(0, (f.cash / most) * 100)}%` }} />
+      </div>
+    </div>
+  ));
+}
+
+/** What an entry put in or took out of the funds. A transfer moves no fund, so it shows what moved. */
+function net(e: JournalEntry): number {
+  const funds = e.lines.filter((l) => l.fund);
+  return funds.length
+    ? sum(funds.map((l) => l.amount))
+    : Math.max(0, ...e.lines.map((l) => l.amount));
+}
+
+function Activity({ entries }: { entries: JournalEntry[] }) {
   return (
-    <Card withBorder padding="md">
-      <Text size="sm" c="dimmed">
-        {label}
-      </Text>
-      <Text size="xl" fw={700}>
-        <Money value={value} />
-      </Text>
-    </Card>
+    <Table>
+      <Table.Thead>
+        <Table.Tr>
+          <Table.Th>Date</Table.Th>
+          <Table.Th>Entry</Table.Th>
+          <Table.Th ta="right">Amount</Table.Th>
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody>
+        {entries.length === 0 && <Empty columns={3}>Nothing is recorded yet.</Empty>}
+        {entries.slice(0, 8).map((e) => (
+          <Table.Tr key={e.id}>
+            <Table.Td style={{ whiteSpace: "nowrap" }}>{showDate(e.date)}</Table.Td>
+            <Table.Td>
+              {KINDS[e.kind] ?? e.kind}
+              <Text size="xs" c="dimmed">
+                {e.dvNumber ? `${e.dvNumber} ${e.project}` : (e.category ?? e.reason)}
+              </Text>
+            </Table.Td>
+            <Table.Td ta="right">
+              <Money value={net(e)} />
+            </Table.Td>
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </Table>
   );
 }

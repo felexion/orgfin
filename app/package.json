@@ -12,7 +12,9 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@fontsource/arimo": "^5.3.1",
+    "@fontsource/geist": "^5.3.1",
+    "@fontsource/geist-mono": "^5.3.1",
+    "@fontsource/geist-serif": "^5.2.2",
     "@mantine/core": "^9.9.1",
     "@mantine/hooks": "^9.9.1",
     "@mantine/notifications": "^9.9.1",

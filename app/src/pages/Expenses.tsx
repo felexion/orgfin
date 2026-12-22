@@ -4,16 +4,15 @@
 import {
   Alert,
   Anchor,
-  Badge,
   Button,
   Card,
   Grid,
   Group,
+  Space,
   Stack,
   Stepper,
   Table,
   Text,
-  Title,
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -22,28 +21,32 @@ import type { Go } from "../App";
 import { api, type Expense, type ExpenseRow, type Settings, type Stage } from "../api";
 import { php, quantity } from "../money";
 import {
+  Chip,
   done,
   Empty,
   Loaded,
   Money,
   PageTitle,
+  Panel,
   Problem,
   showDate,
+  type Tone,
   useAction,
   useSettings,
 } from "../ui";
 import { ExpenseForm } from "./ExpenseForm";
 import { CancelModal, IssueModal, ReleaseModal, SignModal, WithdrawModal } from "./ExpenseSteps";
+import { Files } from "./Files";
 import { useProjects } from "./Resolutions";
 
-const STAGES: Record<Stage, [string, string]> = {
-  proposed: ["Proposed", "gray"],
-  approved: ["Approved", "blue"],
-  dv_issued: ["For signature", "orange"],
-  dv_signed: ["Signed", "yellow"],
-  cash_withdrawn: ["Cash ready", "lime"],
-  released: ["Released", "teal"],
-  cancelled: ["Cancelled", "red"],
+const STAGES: Record<Stage, [string, Tone?]> = {
+  proposed: ["Proposed"],
+  approved: ["Approved"],
+  dv_issued: ["For signature", "warn"],
+  dv_signed: ["Signed", "warn"],
+  cash_withdrawn: ["Cash ready", "warn"],
+  released: ["Released", "good"],
+  cancelled: ["Cancelled", "bad"],
 };
 
 const ORDER: Stage[] = [
@@ -56,9 +59,7 @@ const ORDER: Stage[] = [
 ];
 
 const StageBadge = ({ stage }: { stage: Stage }) => (
-  <Badge color={STAGES[stage][1]} variant="light">
-    {STAGES[stage][0]}
-  </Badge>
+  <Chip tone={STAGES[stage][1]}>{STAGES[stage][0]}</Chip>
 );
 
 export function ExpenseTable({ rows, go, empty }: { rows: ExpenseRow[]; go: Go; empty: string }) {
@@ -123,7 +124,11 @@ export function Expenses({ go }: { go: Go }) {
         </Alert>
       )}
       <Loaded query={list}>
-        {(rows) => <ExpenseTable rows={rows} go={go} empty="No expenses yet." />}
+        {(rows) => (
+          <Panel title="Expenses" note="resolution, DV, release">
+            <ExpenseTable rows={rows} go={go} empty="No expenses yet." />
+          </Panel>
+        )}
       </Loaded>
       {adding && (
         <ExpenseForm
@@ -143,6 +148,7 @@ export function ExpensePage({ id, go }: { id: number; go: Go }) {
   const settings = useSettings();
   return (
     <>
+      <PageTitle title="Expenses" />
       <Anchor component="button" size="sm" onClick={() => go("expenses")}>
         All expenses
       </Anchor>
@@ -171,10 +177,14 @@ function ExpenseView({
     <Stack gap="lg" mt="xs">
       <Group justify="space-between" align="flex-start">
         <div>
-          <Title order={2}>{x.project}</Title>
+          <Text component="h2" fz={26} m={0} ff="var(--serif)" fw={400}>
+            {x.project}
+          </Text>
           <Group gap="xs" mt={4}>
             <StageBadge stage={x.stage} />
-            <Text size="sm">{x.dvNumber}</Text>
+            <Text size="sm" className="num">
+              {x.dvNumber}
+            </Text>
           </Group>
         </div>
         <Text fz={28} fw={700}>
@@ -238,86 +248,90 @@ function ExpenseView({
 
       <Grid>
         <Grid.Col span={7}>
-          <Title order={4}>Budget</Title>
-          <Table>
-            <Table.Tbody>
-              {x.lines.map((l, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: the list is read-only
-                <Table.Tr key={i}>
-                  <Table.Td>
-                    {l.particulars}
-                    {l.quantityMilli !== null && l.unitCost !== null && (
-                      <Text span size="sm" c="dimmed">
-                        {" "}
-                        ({quantity(l.quantityMilli)} at {php(l.unitCost)})
-                      </Text>
-                    )}
-                  </Table.Td>
-                  <Table.Td ta="right">
-                    <Money value={l.amount} />
-                  </Table.Td>
+          <Panel title="Budget">
+            <Table>
+              <Table.Tbody>
+                {x.lines.map((l, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the list is read-only
+                  <Table.Tr key={i}>
+                    <Table.Td>
+                      {l.particulars}
+                      {l.quantityMilli !== null && l.unitCost !== null && (
+                        <Text span size="sm" c="dimmed">
+                          {" "}
+                          ({quantity(l.quantityMilli)} at {php(l.unitCost)})
+                        </Text>
+                      )}
+                    </Table.Td>
+                    <Table.Td ta="right">
+                      <Money value={l.amount} />
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+              <Table.Tfoot>
+                <Table.Tr>
+                  <Table.Th>Total</Table.Th>
+                  <Table.Th ta="right">
+                    <Money value={x.total} />
+                  </Table.Th>
                 </Table.Tr>
-              ))}
-            </Table.Tbody>
-            <Table.Tfoot>
-              <Table.Tr>
-                <Table.Th>Total</Table.Th>
-                <Table.Th ta="right">
-                  <Money value={x.total} />
-                </Table.Th>
-              </Table.Tr>
-            </Table.Tfoot>
-          </Table>
-          <Title order={4} mt="md">
-            Charged to
-          </Title>
-          <Table>
-            <Table.Tbody>
-              {x.shares.length === 0 && <Empty columns={2}>No fund is chosen yet.</Empty>}
-              {x.shares.map((s) => (
-                <Table.Tr key={s.fundId}>
-                  <Table.Td>
-                    {s.fund}
-                    {!x.releasedOn && !cancelled && (
-                      <Text size="sm" c={s.balance < s.amount ? "red" : "dimmed"}>
-                        Holds {php(s.balance)} now
-                      </Text>
-                    )}
-                  </Table.Td>
-                  <Table.Td ta="right">
-                    <Money value={s.amount} />
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
+              </Table.Tfoot>
+            </Table>
+          </Panel>
+          <Space h="md" />
+          <Panel title="Charged to">
+            <Table>
+              <Table.Tbody>
+                {x.shares.length === 0 && <Empty columns={2}>No fund is chosen yet.</Empty>}
+                {x.shares.map((s) => (
+                  <Table.Tr key={s.fundId}>
+                    <Table.Td>
+                      {s.fund}
+                      {!x.releasedOn && !cancelled && (
+                        <Text size="sm" c={s.balance < s.amount ? "red" : "dimmed"}>
+                          Holds {php(s.balance)} now
+                        </Text>
+                      )}
+                    </Table.Td>
+                    <Table.Td ta="right">
+                      <Money value={s.amount} />
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </Panel>
         </Grid.Col>
         <Grid.Col span={5}>
-          <Title order={4} mb="xs">
-            Details
-          </Title>
-          <Stack gap="xs">
-            <Fact label="Payee">
-              {x.payeeName}
-              {x.payeePosition && `, ${x.payeePosition}`}
-            </Fact>
-            <Fact label="Purpose">{x.purpose}</Fact>
-            {x.resolution && (
-              <Fact label="Resolution">
-                No. {x.resolution}: {x.resolutionTitle}
+          <Panel title="Details" pad>
+            <Stack gap="xs">
+              <Fact label="Payee">
+                {x.payeeName}
+                {x.payeePosition && `, ${x.payeePosition}`}
               </Fact>
-            )}
-            {x.proposalNo && <Fact label="Proposal">{x.proposalNo}</Fact>}
-            {x.activityStartsOn && (
-              <Fact label="Activity">
-                {showDate(x.activityStartsOn)}
-                {x.activityEndsOn &&
-                  x.activityEndsOn !== x.activityStartsOn &&
-                  ` to ${showDate(x.activityEndsOn)}`}
-              </Fact>
-            )}
-            {x.withdrawalSlipNo && <Fact label="Withdrawal slip">{x.withdrawalSlipNo}</Fact>}
-          </Stack>
+              <Fact label="Purpose">{x.purpose}</Fact>
+              {x.resolution && (
+                <Fact label="Resolution">
+                  No. {x.resolution}: {x.resolutionTitle}
+                </Fact>
+              )}
+              {x.proposalNo && <Fact label="Proposal">{x.proposalNo}</Fact>}
+              {x.activityStartsOn && (
+                <Fact label="Activity">
+                  {showDate(x.activityStartsOn)}
+                  {x.activityEndsOn &&
+                    x.activityEndsOn !== x.activityStartsOn &&
+                    ` to ${showDate(x.activityEndsOn)}`}
+                </Fact>
+              )}
+              {x.withdrawalSlipNo && <Fact label="Withdrawal slip">{x.withdrawalSlipNo}</Fact>}
+            </Stack>
+          </Panel>
+          <Space h="md" />
+          <Panel title="Receipts and documents" pad>
+            <Files target={{ expense: x.id }} />
+          </Panel>
         </Grid.Col>
       </Grid>
 
@@ -446,8 +460,8 @@ function NextStep({ expense: x, open }: { expense: Expense; open: (s: Step) => v
     default:
       return (
         <Text size="sm">
-          The cash was released on {showDate(x.releasedOn)}. Keep the receipts and the liquidation
-          report on paper; this version doesn't record them yet.
+          The cash was released on {showDate(x.releasedOn)}. Attach the receipts below when they
+          come in, and keep the originals. The liquidation report is still made on paper.
         </Text>
       );
   }

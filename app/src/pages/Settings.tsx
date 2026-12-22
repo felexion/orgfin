@@ -1,8 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Badge, Button, Group, Select, Stack, Table, Tabs, Text, Title } from "@mantine/core";
+import {
+  Button,
+  ColorInput,
+  Group,
+  PasswordInput,
+  SegmentedControl,
+  Select,
+  Stack,
+  Table,
+  Tabs,
+  Text,
+  Title,
+  useComputedColorScheme,
+} from "@mantine/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import {
+  type Appearance,
   api,
   type FundInput,
   type ImageSlot,
@@ -10,11 +24,15 @@ import {
   type Settings as SettingsData,
   type SettingsInput,
 } from "../api";
+import { ACCENTS, shades } from "../theme";
 import {
+  Chip,
   done,
   FormModal,
   Loaded,
+  OrgLogo,
   PageTitle,
+  Panel,
   Problem,
   TextField,
   useAction,
@@ -27,20 +45,21 @@ import {
   OrganizationFields,
   PageFields,
 } from "./fields";
+import { NewPassword, same } from "./Login";
 
 const PLACES = { bank: "Bank account", cash_on_hand: "Cash on Hand", petty_cash: "Petty Cash" };
 
-export function Settings() {
+export function Settings({ username }: { username: string }) {
   const settings = useSettings();
   return (
     <>
       <PageTitle title="Settings" />
-      <Loaded query={settings}>{(s) => <SettingsForm settings={s} />}</Loaded>
+      <Loaded query={settings}>{(s) => <SettingsForm settings={s} username={username} />}</Loaded>
     </>
   );
 }
 
-function SettingsForm({ settings: s }: { settings: SettingsData }) {
+function SettingsForm({ settings: s, username }: { settings: SettingsData; username: string }) {
   const [v, setV] = useState<SettingsInput>({
     organization: s.organization,
     officers: s.officers.map(({ role, fullName, printedTitle }) => ({
@@ -52,7 +71,7 @@ function SettingsForm({ settings: s }: { settings: SettingsData }) {
     dvPattern: s.dvPattern,
     dvReset: s.dvReset,
   });
-  const [adding, setAdding] = useState<"fund" | "place" | "category" | null>(null);
+  const [adding, setAdding] = useState<"fund" | "place" | "category" | "login" | null>(null);
   const { busy, error, run } = useAction();
   const set = (part: Partial<SettingsInput>) => setV((o) => ({ ...o, ...part }));
   const saveButton = (
@@ -78,9 +97,11 @@ function SettingsForm({ settings: s }: { settings: SettingsData }) {
         <Tabs defaultValue="organization" keepMounted={false}>
           <Tabs.List mb="md">
             <Tabs.Tab value="organization">Organization</Tabs.Tab>
+            <Tabs.Tab value="appearance">Appearance</Tabs.Tab>
             <Tabs.Tab value="officers">Officers</Tabs.Tab>
             <Tabs.Tab value="documents">Documents</Tabs.Tab>
             <Tabs.Tab value="funds">Funds and places</Tabs.Tab>
+            <Tabs.Tab value="login">Sign-in</Tabs.Tab>
           </Tabs.List>
           <Tabs.Panel value="organization" maw={700}>
             <OrganizationFields
@@ -88,6 +109,26 @@ function SettingsForm({ settings: s }: { settings: SettingsData }) {
               onChange={(organization) => set({ organization })}
             />
             {saveButton}
+          </Tabs.Panel>
+          <Tabs.Panel value="appearance" maw={700}>
+            <Looks settings={s} />
+          </Tabs.Panel>
+          <Tabs.Panel value="login" maw={700}>
+            <Panel title="Username and password" pad>
+              <Stack align="flex-start">
+                <Text size="sm">
+                  OrgFin asks for them every time it opens. Signed in as <b>{username}</b>.
+                </Text>
+                <Text size="sm" c="dimmed">
+                  This locks the screen. The books file itself is not encrypted yet, so keep a
+                  password on your Windows account too. If you forget this password, the backup
+                  passphrase sets a new one.
+                </Text>
+                <Button variant="default" onClick={() => setAdding("login")}>
+                  Change them
+                </Button>
+              </Stack>
+            </Panel>
           </Tabs.Panel>
           <Tabs.Panel value="officers" maw={800}>
             <OfficerFields value={v.officers} onChange={(officers) => set({ officers })} />
@@ -130,12 +171,7 @@ function SettingsForm({ settings: s }: { settings: SettingsData }) {
                 {s.funds.map((f) => (
                   <Table.Tr key={f.id}>
                     <Table.Td>
-                      {f.name}{" "}
-                      {f.restricted && (
-                        <Badge size="xs" color="grape" variant="light">
-                          Restricted
-                        </Badge>
-                      )}
+                      {f.name} {f.restricted && <Chip>Restricted</Chip>}
                     </Table.Td>
                     <Table.Td c="dimmed">{f.code}</Table.Td>
                   </Table.Tr>
@@ -172,10 +208,138 @@ function SettingsForm({ settings: s }: { settings: SettingsData }) {
           </Tabs.Panel>
         </Tabs>
       </form>
+      {adding === "login" && <LoginModal username={username} onClose={() => setAdding(null)} />}
       {adding === "fund" && <FundModal onClose={() => setAdding(null)} />}
       {adding === "place" && <PlaceModal onClose={() => setAdding(null)} />}
       {adding === "category" && <CategoryModal onClose={() => setAdding(null)} />}
     </>
+  );
+}
+
+/** Applied at once: what it changes is on screen. */
+function Looks({ settings: s }: { settings: SettingsData }) {
+  const { busy, error, run } = useAction();
+  const dark = useComputedColorScheme("light") === "dark";
+  const [custom, setCustom] = useState(s.appearance.accent);
+  const change = (part: Partial<Appearance>) =>
+    run(() => api.setAppearance({ ...s.appearance, ...part }));
+  return (
+    <Stack>
+      <Panel title="Logo" pad>
+        <Group>
+          <OrgLogo name={s.organization.name} size={64} />
+          <Stack gap={6}>
+            <Group gap="xs">
+              <Button
+                variant="default"
+                size="xs"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    const path = await pickImage();
+                    if (path) await api.setImage("logo", path);
+                  })
+                }
+              >
+                Upload image
+              </Button>
+              {s.images.logo && (
+                <Button
+                  variant="subtle"
+                  color="gray"
+                  size="xs"
+                  disabled={busy}
+                  onClick={() => run(() => api.setImage("logo", null))}
+                >
+                  Remove
+                </Button>
+              )}
+            </Group>
+            <Text size="xs" c="dimmed">
+              PNG, JPEG or WebP, up to 5 MB. Shown in the sidebar and on printed documents.
+            </Text>
+          </Stack>
+        </Group>
+      </Panel>
+      <Panel title="Accent color" pad>
+        <Stack>
+          <Text size="sm" c="dimmed">
+            For buttons, highlights and the sidebar. It is adjusted so text on it stays readable.
+          </Text>
+          <Group>
+            {ACCENTS.map(([hex]) => (
+              <button
+                key={hex}
+                type="button"
+                className="swatch"
+                aria-label={`Accent ${hex}`}
+                aria-pressed={hex === s.appearance.accent}
+                style={{ background: shades(hex, dark).accent }}
+                disabled={busy}
+                onClick={() => {
+                  setCustom(hex);
+                  change({ accent: hex });
+                }}
+              />
+            ))}
+            <ColorInput
+              aria-label="Your own color"
+              w={150}
+              format="hex"
+              value={custom}
+              onChange={setCustom}
+              onChangeEnd={(accent) =>
+                /^#[0-9a-f]{6}$/i.test(accent) &&
+                accent.toLowerCase() !== s.appearance.accent &&
+                change({ accent })
+              }
+            />
+          </Group>
+        </Stack>
+      </Panel>
+      <Panel title="Theme" pad>
+        <SegmentedControl
+          aria-label="Theme"
+          data={[
+            { value: "light", label: "Light" },
+            { value: "dark", label: "Dark" },
+            { value: "system", label: "Same as Windows" },
+          ]}
+          value={s.appearance.theme}
+          onChange={(theme) => change({ theme: theme as Appearance["theme"] })}
+        />
+      </Panel>
+      <Problem text={error} />
+    </Stack>
+  );
+}
+
+function LoginModal({ username, onClose }: { username: string; onClose: () => void }) {
+  const [current, setCurrent] = useState("");
+  const [name, setName] = useState(username);
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  return (
+    <FormModal
+      title="Change the username and password"
+      submit="Change them"
+      onClose={onClose}
+      onSubmit={async () => {
+        same(password, again);
+        await api.changeLogin(current, name, password);
+        done("Username and password changed.");
+      }}
+    >
+      <PasswordInput
+        label="Current password"
+        required
+        data-autofocus
+        value={current}
+        onChange={(e) => setCurrent(e.currentTarget.value)}
+      />
+      <TextField label="Username" required value={name} onChange={setName} />
+      <NewPassword password={password} again={again} onPassword={setPassword} onAgain={setAgain} />
+    </FormModal>
   );
 }
 
@@ -215,7 +379,7 @@ const SLOTS: [ImageSlot, string, string][] = [
 export const pickImage = () =>
   open({
     title: "Choose an image",
-    filters: [{ name: "PNG or JPEG image", extensions: ["png", "jpg", "jpeg"] }],
+    filters: [{ name: "Picture", extensions: ["png", "jpg", "jpeg", "webp"] }],
   });
 
 function Images({ settings: s }: { settings: SettingsData }) {
