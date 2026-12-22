@@ -16,6 +16,7 @@ pub const PACK_VERSION: &str = "0.1.0";
 
 const LETTERHEAD: &str = include_str!("../templates/jits-default/letterhead.typ");
 const DV: &str = include_str!("../templates/jits-default/dv.typ");
+const MEMBERS: &str = include_str!("../templates/jits-default/members.typ");
 const RECOVERY: &str = include_str!("../templates/jits-default/recovery.typ");
 
 const FONTS: [&[u8]; 4] = [
@@ -38,6 +39,7 @@ pub fn render(conn: &Connection, store: &Store, template: &str, data: &Value) ->
                 .map_err(|e| internal(format!("The {slot} image can't be read: {e}")))?;
             let ext = match imagesize::image_type(&bytes) {
                 Ok(imagesize::ImageType::Png) => "png",
+                Ok(imagesize::ImageType::Webp) => "webp",
                 _ => "jpg",
             };
             let name = format!("{slot}.{ext}");
@@ -58,6 +60,7 @@ pub fn render_plain(template: &str, data: &Value) -> Res<Vec<u8>> {
 fn compile(template: &str, data: &Value, mut files: Vec<(String, Vec<u8>)>) -> Res<Vec<u8>> {
     let main = match template {
         "dv" => DV,
+        "members" => MEMBERS,
         "recovery" => RECOVERY,
         other => return Err(internal(format!("no template named {other}"))),
     };

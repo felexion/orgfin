@@ -46,7 +46,7 @@ pub struct Manifest {
     pub app_version: String,
     pub schema_version: usize,
     pub organization: String,
-    /// `manual`, `before-restore` or `before-migration`.
+    /// `manual`, `session-end`, `before-restore` or `before-migration`.
     pub kind: String,
     pub created_at: String,
     /// Path inside the backup to SHA-256.
@@ -334,7 +334,7 @@ fn unpack(plain: Vec<u8>) -> Res<(Manifest, NamedFiles)> {
     Ok((manifest, files))
 }
 
-/// `attachments/<64 hex digits>.<pdf|png|jpg>`
+/// `attachments/<64 hex digits>.<pdf|png|jpg|webp>`
 fn is_attachment_name(name: &str) -> bool {
     let Some((stem, ext)) = name
         .strip_prefix("attachments/")
@@ -346,7 +346,7 @@ fn is_attachment_name(name: &str) -> bool {
         && stem
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        && ["pdf", "png", "jpg"].contains(&ext)
+        && ["pdf", "png", "jpg", "webp"].contains(&ext)
 }
 
 #[derive(Debug, Clone, Serialize)]

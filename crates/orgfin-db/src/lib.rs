@@ -27,6 +27,8 @@ use rusqlite_migration::{Migrations, M};
 pub const MIGRATION_SCRIPTS: &[&str] = &[
     include_str!("../migrations/0001_core.sql"),
     include_str!("../migrations/0002_collections.sql"),
+    include_str!("../migrations/0003_enrollment_mode.sql"),
+    include_str!("../migrations/0004_neutral_accent.sql"),
 ];
 
 /// Schema version this build understands (SQLite `user_version`).

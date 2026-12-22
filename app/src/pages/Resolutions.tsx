@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {
   Alert,
-  Badge,
   Button,
   Group,
+  Modal,
   MultiSelect,
   SegmentedControl,
   Select,
@@ -27,6 +27,7 @@ import {
 } from "../api";
 import { php, sum } from "../money";
 import {
+  Chip,
   DateField,
   done,
   Empty,
@@ -41,12 +42,14 @@ import {
   today,
   useSettings,
 } from "../ui";
+import { Files } from "./Files";
 
 type Dialog =
   | { is: "resolution"; edit: Resolution | null }
   | { is: "project" }
   | { is: "allocate" }
-  | { is: "undo"; row: AllocationRow };
+  | { is: "undo"; row: AllocationRow }
+  | { is: "files"; resolution: Resolution };
 
 const KINDS: Record<string, string> = {
   allocate: "Budget set",
@@ -68,7 +71,7 @@ export function Resolutions() {
   const fundName = (id: number) => settings.data?.funds.find((f) => f.id === id)?.name;
   return (
     <>
-      <PageTitle title="Resolutions and budgets">
+      <PageTitle title="Resolutions">
         <Button variant="default" onClick={() => setDialog({ is: "resolution", edit: null })}>
           Add a resolution
         </Button>
@@ -118,15 +121,20 @@ export function Resolutions() {
                           </Text>
                         )}
                         {r.authorizedFunds.map((id) => (
-                          <Badge key={id} size="xs" color="grape" variant="light" mr={4}>
-                            Authorizes {fundName(id)}
-                          </Badge>
+                          <Chip key={id}>Authorizes {fundName(id)}</Chip>
                         ))}
                       </Table.Td>
                       <Table.Td style={{ whiteSpace: "nowrap" }}>{showDate(r.adoptedOn)}</Table.Td>
-                      <Table.Td ta="right">
+                      <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                        <Button
+                          size="compact-xs"
+                          variant="subtle"
+                          onClick={() => setDialog({ is: "files", resolution: r })}
+                        >
+                          Files
+                        </Button>
                         {r.inUse ? (
-                          <Text size="xs" c="dimmed">
+                          <Text size="xs" c="dimmed" span>
                             In use, locked
                           </Text>
                         ) : (
@@ -209,6 +217,16 @@ export function Resolutions() {
           onClose={close}
         />
       )}
+      {dialog?.is === "files" && (
+        <Modal
+          opened
+          onClose={close}
+          size="lg"
+          title={<Text fw={600}>Files of Resolution No. {dialog.resolution.number}</Text>}
+        >
+          <Files target={{ resolution: dialog.resolution.id }} />
+        </Modal>
+      )}
       {dialog?.is === "undo" && <UndoModal row={dialog.row} onClose={close} />}
     </>
   );
@@ -219,12 +237,7 @@ function BudgetRow({ row: a, onUndo }: { row: AllocationRow; onUndo: () => void 
     <Table.Tr style={{ verticalAlign: "top" }}>
       <Table.Td style={{ whiteSpace: "nowrap" }}>{showDate(a.date)}</Table.Td>
       <Table.Td>
-        {KINDS[a.kind] ?? a.kind}{" "}
-        {a.reversed && (
-          <Badge size="xs" color="gray">
-            Undone
-          </Badge>
-        )}
+        {KINDS[a.kind] ?? a.kind} {a.reversed && <Chip>Undone</Chip>}
         {a.resolution && <Text size="sm">Resolution No. {a.resolution}</Text>}
         {a.memo && (
           <Text size="sm" c="dimmed">

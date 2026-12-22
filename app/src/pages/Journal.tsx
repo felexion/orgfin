@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Income, deposits and withdrawals, and every entry ever posted.
 
-import { Alert, Badge, Button, Group, Select, Stack, Table, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Group, Select, Stack, Table, Text, TextInput } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Go } from "../App";
 import { api, type JournalEntry, type Settings } from "../api";
 import { php, sum } from "../money";
 import {
+  Chip,
   DateField,
   done,
   Empty,
@@ -26,7 +27,7 @@ import {
   useSettings,
 } from "../ui";
 
-const KINDS: Record<string, string> = {
+export const KINDS: Record<string, string> = {
   opening_balance: "Opening balance",
   income: "Income",
   location_transfer: "Deposit or withdrawal",
@@ -63,7 +64,7 @@ export function Journal({ go }: { go: Go }) {
   };
   return (
     <>
-      <PageTitle title="Income and journal">
+      <PageTitle title="Income">
         {overview.data?.canOpenBalances && (
           <Button variant="default" onClick={() => setDialog("opening")}>
             Opening balances
@@ -134,11 +135,7 @@ function Entry({ entry: e, go, onUndo }: { entry: JournalEntry; go: Go; onUndo: 
           <Text size="xs" c="dimmed">
             No. {e.id}
           </Text>
-          {e.reversedBy && (
-            <Badge size="xs" color="gray">
-              Undone by No. {e.reversedBy}
-            </Badge>
-          )}
+          {e.reversedBy && <Chip>Undone by No. {e.reversedBy}</Chip>}
         </Group>
         {e.reverses && <Text size="sm">Undoes No. {e.reverses}</Text>}
         {e.category && <Text size="sm">{e.category}</Text>}

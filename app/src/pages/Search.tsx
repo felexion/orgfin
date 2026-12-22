@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Ctrl+K: jump to a page or a record.
+
+import { Modal, Text, TextInput } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { type Go, PAGES } from "../App";
+import { api } from "../api";
+import { showDate } from "../ui";
+import { useMembers, useSessions } from "./Enrollment";
+import { useResolutions } from "./Resolutions";
+
+interface Hit {
+  key: string;
+  label: string;
+  kind: string;
+  open: () => void;
+}
+
+const SHOWN = 12;
+
+export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
+  const expenses = useQuery({ queryKey: ["expenses"], queryFn: api.expenses });
+  const resolutions = useResolutions();
+  const members = useMembers();
+  const sessions = useSessions();
+  const [text, setText] = useState("");
+  const [at, setAt] = useState(0);
+
+  const all: Hit[] = [
+    ...PAGES.map(([page, label]) => ({
+      key: page,
+      label,
+      kind: "Page",
+      open: () => go(page),
+    })),
+    ...(expenses.data ?? []).map((x) => ({
+      key: `x${x.id}`,
+      label: [x.dvNumber, x.project, x.payee].filter(Boolean).join(", "),
+      kind: "Expense",
+      open: () => go("expenses", x.id),
+    })),
+    ...(resolutions.data ?? []).map((r) => ({
+      key: `r${r.id}`,
+      label: `No. ${r.number}: ${r.title}`,
+      kind: "Resolution",
+      open: () => go("resolutions"),
+    })),
+    ...(sessions.data ?? []).map((s) => ({
+      key: `s${s.id}`,
+      label: `${s.label}, ${showDate(s.date)}`,
+      kind: "Session",
+      open: () => go("enrollment", s.id),
+    })),
+    ...(members.data ?? []).map((m) => ({
+      key: `m${m.id}`,
+      label: [m.name, m.studentId].filter(Boolean).join(", "),
+      kind: "Member",
+      open: () => go("enrollment", undefined, m.studentId ?? m.name),
+    })),
+  ];
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = all
+    .filter((h) => words.every((w) => `${h.label} ${h.kind}`.toLowerCase().includes(w)))
+    .slice(0, SHOWN);
+  const choose = (h: Hit | undefined) => {
+    if (!h) return;
+    onClose();
+    h.open();
+  };
+  return (
+    <Modal opened onClose={onClose} withCloseButton={false} size="lg" yOffset="12vh">
+      <TextInput
+        data-autofocus
+        aria-label="Search"
+        placeholder="Page, member, student ID, DV number, resolution"
+        value={text}
+        onChange={(e) => {
+          setText(e.currentTarget.value);
+          setAt(0);
+        }}
+        onKeyDown={(e) => {
+          const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+          if (step && hits.length) {
+            e.preventDefault();
+            setAt((at + step + hits.length) % hits.length);
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            choose(hits[at]);
+          }
+        }}
+      />
+      <div className="hits" role="listbox" aria-label="Results">
+        {hits.map((h, i) => (
+          <button
+            key={h.key}
+            type="button"
+            role="option"
+            className="hit"
+            aria-selected={i === at}
+            onMouseMove={() => setAt(i)}
+            onClick={() => choose(h)}
+          >
+            {h.label}
+            <small>{h.kind}</small>
+          </button>
+        ))}
+        {hits.length === 0 && (
+          <Text size="sm" c="dimmed" ta="center" p="md">
+            Nothing matches.
+          </Text>
+        )}
+      </div>
+    </Modal>
+  );
+}

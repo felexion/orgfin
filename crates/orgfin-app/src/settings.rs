@@ -470,6 +470,7 @@ pub struct Images {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
+    pub appearance: Appearance,
     pub organization: Organization,
     pub academic_year: AcademicYear,
     pub semester: SemesterInput,
@@ -599,6 +600,7 @@ pub fn settings(conn: &Connection) -> Res<Settings> {
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     Ok(Settings {
+        appearance: appearance(conn)?,
         organization,
         academic_year,
         semester,
@@ -755,6 +757,66 @@ pub fn add_category(conn: &mut Connection, name: &str) -> Res<i64> {
     )?;
     tx.commit()?;
     Ok(id)
+}
+
+/// How the app looks for this organization. Nothing printed uses it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Appearance {
+    /// `#262626`. The window derives readable shades from it.
+    pub accent: String,
+    /// `light`, `dark` or `system`.
+    pub theme: String,
+}
+
+pub fn appearance(conn: &Connection) -> Res<Appearance> {
+    Ok(conn.query_row("SELECT accent, theme FROM org", [], |r| {
+        Ok(Appearance {
+            accent: r.get(0)?,
+            theme: r.get(1)?,
+        })
+    })?)
+}
+
+pub fn set_appearance(conn: &mut Connection, a: &Appearance) -> Res<()> {
+    let accent = a.accent.to_lowercase();
+    let hex = accent.strip_prefix('#').unwrap_or_default();
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(rule("Write the color like #262626."));
+    }
+    if !["light", "dark", "system"].contains(&a.theme.as_str()) {
+        return Err(rule("Choose the light, dark or system theme."));
+    }
+    let tx = conn.transaction()?;
+    let before = serde_json::to_value(appearance(&tx)?)?;
+    tx.execute(
+        "UPDATE org SET accent = ?1, theme = ?2",
+        params![accent, a.theme],
+    )?;
+    audit(
+        &tx,
+        "set_appearance",
+        "org",
+        Some(1),
+        Some(before),
+        Some(json!({ "accent": accent, "theme": a.theme })),
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Type and bytes of the organization's logo, for the sidebar.
+pub fn logo(conn: &Connection, store: &Store) -> Res<Option<(String, Vec<u8>)>> {
+    let row: Option<(i64, String)> = conn
+        .query_row(
+            "SELECT a.id, a.mime FROM org o JOIN attachment a ON a.id = o.logo_attachment_id",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    match row {
+        Some((id, mime)) => Ok(Some((mime, store.read(conn, id)?.1))),
+        None => Ok(None),
+    }
 }
 
 /// Sets (`Some(path)`) or removes the logo, header, footer or background.

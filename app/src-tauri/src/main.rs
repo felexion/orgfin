@@ -7,14 +7,41 @@
 mod commands;
 mod vault;
 
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use orgfin_app::{backup, Store};
-use tauri::Manager;
+use tauri::{Manager, WebviewWindowBuilder};
 
 pub struct Shell {
     pub store: Store,
     pub books: Mutex<Books>,
+    /// Someone signed in. False again when the app is locked.
+    pub unlocked: AtomicBool,
+    /// The main window has something to show.
+    pub drawn: AtomicBool,
+}
+
+/// How long the logo stays, even when the books open faster.
+const SPLASH: Duration = Duration::from_millis(2500);
+/// When to show the main window no matter what.
+const GIVE_UP: Duration = Duration::from_secs(15);
+
+/// Swaps the splash for the main window.
+fn show_main(app: &tauri::AppHandle) {
+    let began = Instant::now();
+    std::thread::sleep(SPLASH);
+    while !app.state::<Shell>().drawn.load(Relaxed) && began.elapsed() < GIVE_UP {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+    if let Some(w) = app.get_webview_window("splash") {
+        let _ = w.close();
+    }
 }
 
 /// The open database, or why it could not be opened.
@@ -58,7 +85,14 @@ fn main() {
             app.manage(Shell {
                 store,
                 books: Mutex::new(books),
+                unlocked: AtomicBool::new(false),
+                drawn: AtomicBool::new(false),
             });
+            // Only now, since the page asks for the books as soon as it loads.
+            let main = &app.config().app.windows[0];
+            WebviewWindowBuilder::from_config(app.handle(), main)?.build()?;
+            let app = app.handle().clone();
+            std::thread::spawn(move || show_main(&app));
             Ok(())
         })
         .invoke_handler(commands::handler())

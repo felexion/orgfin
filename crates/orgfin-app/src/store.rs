@@ -63,6 +63,7 @@ impl Store {
             "application/pdf" => "pdf",
             "image/png" => "png",
             "image/jpeg" => "jpg",
+            "image/webp" => "webp",
             _ => return Err(internal(format!("unsupported attachment type {mime}"))),
         };
         let rel = format!("attachments/{hash}.{ext}");
@@ -149,7 +150,7 @@ pub fn check_health(conn: &Connection) -> Res<()> {
     Ok(())
 }
 
-/// Reads a letterhead image picked by the treasurer: PNG or JPEG, up to 5 MB.
+/// Reads a letterhead image picked by the treasurer: PNG, JPEG or WebP, up to 5 MB.
 pub fn read_image(path: &Path) -> Res<(String, &'static str, Vec<u8>)> {
     const MAX: u64 = 5 * 1024 * 1024;
     if fs::metadata(path)?.len() > MAX {
@@ -159,7 +160,8 @@ pub fn read_image(path: &Path) -> Res<(String, &'static str, Vec<u8>)> {
     let mime = match imagesize::image_type(&bytes) {
         Ok(imagesize::ImageType::Png) => "image/png",
         Ok(imagesize::ImageType::Jpeg) => "image/jpeg",
-        _ => return Err(rule("Choose a PNG or JPEG image.")),
+        Ok(imagesize::ImageType::Webp) => "image/webp",
+        _ => return Err(rule("Choose a PNG, JPEG or WebP image.")),
     };
     let name = path
         .file_name()

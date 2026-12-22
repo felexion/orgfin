@@ -851,3 +851,45 @@ pub fn issue_fee_note(tx: &Transaction, n: &FeeNote, now: &str) -> R<i64> {
     )?;
     Ok(tx.last_insert_rowid())
 }
+
+/// Changes which optional items an enrollment is charged. Allowed only while
+/// nothing is paid on it, counting reversed payments as unpaid.
+pub fn set_optional_items(tx: &Transaction, enrollment_id: i64, optional_items: &[i64]) -> R<()> {
+    let (semester, paid): (i64, i64) = tx
+        .query_row(
+            "SELECT semester_id, paid FROM enrollment_balance WHERE enrollment_id = ?1",
+            [enrollment_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .ok_or_else(|| rule(format!("enrollment {enrollment_id} does not exist")))?;
+    let noted: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM promissory_note WHERE enrollment_id = ?1 AND status <> 'void')",
+        [enrollment_id],
+        |r| r.get(0),
+    )?;
+    if paid != 0 || noted {
+        return Err(rule(
+            "the items of an enrollment are fixed once something is paid or promised on it",
+        ));
+    }
+    tx.execute(
+        "DELETE FROM enrollment_charge
+          WHERE enrollment_id = ?1 AND fee_item_id IN (SELECT id FROM fee_item WHERE optional = 1)",
+        [enrollment_id],
+    )?;
+    for item in optional_items {
+        let added = tx.execute(
+            "INSERT INTO enrollment_charge (enrollment_id, fee_item_id, amount)
+             SELECT ?1, i.id, SUM(p.amount) FROM fee_item i JOIN fee_part p ON p.fee_item_id = i.id
+              WHERE i.id = ?2 AND i.semester_id = ?3 AND i.optional = 1 GROUP BY i.id",
+            params![enrollment_id, item, semester],
+        )?;
+        if added == 0 {
+            return Err(rule(format!(
+                "fee item {item} is not an optional item of this semester"
+            )));
+        }
+    }
+    Ok(())
+}

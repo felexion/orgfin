@@ -6,8 +6,21 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type Text = string | null;
 
+export interface Appearance {
+  accent: string;
+  theme: "light" | "dark" | "system";
+}
+
 export interface Start {
   version: string;
+  login: "none" | "locked" | "open";
+  appearance: Appearance | null;
+  /** Only once signed in. */
+  open: Opened | null;
+}
+
+export interface Opened {
+  username: string;
   problem: Text;
   configured: boolean;
   hasPassphrase: boolean;
@@ -80,6 +93,7 @@ export interface Location extends LocationInput {
 export type ImageSlot = "logo" | "header" | "footer" | "background";
 
 export interface Settings {
+  appearance: Appearance;
   organization: Organization;
   academicYear: SetupInput["academicYear"];
   semester: SetupInput["semester"];
@@ -266,8 +280,147 @@ export interface BackupStatus {
   folder: string;
 }
 
+export interface FeeItem {
+  id: number | null;
+  name: string;
+  optional: boolean;
+  parts: Share[];
+}
+
+export interface FeeSchedule {
+  items: FeeItem[];
+  locked: boolean;
+  minimumBp: number;
+}
+
+export type YearLevel = "1" | "2" | "3" | "4" | "irregular";
+
+export interface MemberInput {
+  id: number | null;
+  studentId: string;
+  lastName: string;
+  firstName: string;
+  middleName: Text;
+  suffix: Text;
+  yearLevel: string;
+  track: Text;
+}
+
+export interface Member extends Omit<MemberInput, "studentId" | "yearLevel"> {
+  id: number;
+  studentId: Text;
+  yearLevel: Text;
+  name: string;
+  charged: number | null;
+  paid: number | null;
+  items: number[];
+}
+
+export interface SessionInput {
+  day: number;
+  date: string;
+  firstReceiptNo: string;
+  openingCash: number;
+  collectors: string[];
+}
+
+export interface Session {
+  id: number;
+  day: number;
+  label: string;
+  date: string;
+  state: "running" | "paused" | "ended";
+  firstReceiptNo: Text;
+  openingCash: number;
+  collected: number;
+  expectedCash: number;
+  countedCash: number | null;
+  members: number;
+  collectors: string[];
+}
+
+export interface ReceiptRow {
+  entryId: number | null;
+  receiptNo: string;
+  date: string;
+  payer: string;
+  amount: number;
+  status: "active" | "reversed" | "replacement" | "void";
+  duplicate: boolean;
+}
+
+export interface SessionDetail extends Session {
+  receipts: ReceiptRow[];
+  gaps: string[];
+  nextReceiptNo: Text;
+}
+
+export interface CollectInput {
+  sessionId: number;
+  memberId: number;
+  optionalItems: number[];
+  amount: number;
+  receiptNo: string;
+  date: string;
+  receivedBy: Text;
+}
+
+export type FileTarget = { resolution: number } | { expense: number };
+
+export interface RecordFile {
+  id: number;
+  name: string;
+  sizeBytes: number;
+  addedAt: string;
+}
+
 export const api = {
   start: () => invoke<Start>("start"),
+  windowReady: () => invoke<void>("window_ready"),
+  createLogin: (username: string, password: string) =>
+    invoke<void>("create_login", { username, password }),
+  signIn: (username: string, password: string) => invoke<void>("sign_in", { username, password }),
+  lock: () => invoke<void>("lock_app"),
+  resetLogin: (passphrase: string, username: string, password: string) =>
+    invoke<void>("reset_login", { passphrase, username, password }),
+  changeLogin: (current: string, username: string, password: string) =>
+    invoke<void>("change_login", { current, username, password }),
+  setAppearance: (input: Appearance) => invoke<void>("set_appearance", { input }),
+  logo: () => invoke<Text>("get_logo"),
+
+  feeSchedule: () => invoke<FeeSchedule>("fee_schedule"),
+  saveFeeSchedule: (items: FeeItem[]) => invoke<void>("save_fee_schedule", { items }),
+  members: () => invoke<Member[]>("list_members"),
+  saveMember: (input: MemberInput) => invoke<number>("save_member", { input }),
+  sessions: () => invoke<Session[]>("list_sessions"),
+  session: (id: number) => invoke<SessionDetail>("get_session", { id }),
+  startSession: (input: SessionInput) => invoke<number>("start_session", { input }),
+  pauseSession: (id: number) => invoke<void>("pause_session", { id }),
+  resumeSession: (id: number) => invoke<void>("resume_session", { id }),
+  endSession: (id: number, countedCash: number) =>
+    invoke<{ session: Session; backupProblem: Text }>("end_session", { id, countedCash }),
+  collect: (input: CollectInput) =>
+    invoke<{ entryId: number; balance: number }>("collect", { input }),
+  correctReceipt: (input: {
+    entryId: number;
+    amount: number;
+    receiptNo: string;
+    date: string;
+    reason: string;
+    recordedBy: string;
+  }) => invoke<number>("correct_receipt", { input }),
+  undoReceipt: (id: number, date: string, reason: string, by: string) =>
+    invoke<number>("undo_receipt", { id, date, reason, by }),
+  voidReceipt: (session: number, receiptNo: string, date: string) =>
+    invoke<void>("void_receipt", { session, receiptNo, date }),
+  exportMembers: (session: number | null, format: "xlsx" | "pdf", path: string, today: string) =>
+    invoke<void>("export_members", { session, format, path, today }),
+
+  files: (target: FileTarget) => invoke<RecordFile[]>("list_files", { target }),
+  addFile: (target: FileTarget, path: string) => invoke<number>("add_file", { target, path }),
+  removeFile: (id: number) => invoke<void>("remove_file", { id }),
+  viewFile: (id: number) => invoke<void>("view_file", { id }),
+
   defaultFunds: () => invoke<FundInput[]>("default_funds"),
   setup: (input: SetupInput) => invoke<void>("setup", { input }),
   settings: () => invoke<Settings>("get_settings"),

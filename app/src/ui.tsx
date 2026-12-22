@@ -14,12 +14,12 @@ import {
   Text,
   TextInput,
   type TextInputProps,
-  Title,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { api, type Fund, type Share } from "./api";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import type { Go } from "./App";
+import { api, type Fund, type Settings, type Share } from "./api";
 import { parsePesos, php, plain, sum } from "./money";
 
 /** The local date, not UTC's. */
@@ -28,6 +28,9 @@ export function today(): string {
   const two = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
+
+/** The later of two dates. */
+export const later = (a: string, b: string): string => (a > b ? a : b);
 
 export function showDate(iso: string | null): string {
   if (!iso) return "";
@@ -96,14 +99,106 @@ export function Loaded<T>({
 }
 
 export const useSettings = () => useQuery({ queryKey: ["settings"], queryFn: api.settings });
+export const useLogo = () => useQuery({ queryKey: ["logo"], queryFn: api.logo });
 
-export function PageTitle({ title, children }: { title: string; children?: ReactNode }) {
+/** The organization's logo, or its initials on the accent color. */
+export function OrgLogo({ name, size }: { name: string; size?: number }) {
+  const logo = useLogo();
+  const box = size ? { width: size, height: size } : undefined;
+  if (logo.data)
+    return (
+      <span className="logo picture" style={box}>
+        <img src={logo.data} alt="" />
+      </span>
+    );
   return (
-    <Group justify="space-between" mb="md">
-      <Title order={2}>{title}</Title>
-      <Group gap="xs">{children}</Group>
-    </Group>
+    <span className="logo" style={box} aria-hidden>
+      {name
+        .split(/\s+/)
+        .filter((w) => /^[\p{L}\d]/u.test(w))
+        .slice(0, 2)
+        .map((w) => w[0]?.toUpperCase())
+        .join("") || "?"}
+    </span>
   );
+}
+
+const TERMS: Record<string, string> = { "1": "1st Sem", "2": "2nd Sem" };
+
+/** "1st Sem 2026-27" */
+export function semesterName(s: Settings): string {
+  const years = s.academicYear.label.replace(/^(\d{4})-\d{2}(\d{2})$/, "$1-$2");
+  return `${TERMS[s.semester.term] ?? "Summer"} ${years}`;
+}
+
+/** What the top bar of every page needs from the frame around it. */
+export const Frame = createContext<{ go: Go; lock: () => void }>({
+  go: () => undefined,
+  lock: () => undefined,
+});
+
+/** The top bar: where you are, the page's own actions, then Backup and Lock. */
+export function PageTitle({ title, children }: { title: string; children?: ReactNode }) {
+  const { go, lock } = useContext(Frame);
+  const settings = useSettings();
+  return (
+    <header className="top">
+      <h1>
+        {title} {settings.data && <span>/ {semesterName(settings.data)}</span>}
+      </h1>
+      <Group gap="xs">
+        <Button variant="default" onClick={lock}>
+          Lock
+        </Button>
+        <Button variant="default" onClick={() => go("backup")}>
+          Backup
+        </Button>
+        {children}
+      </Group>
+    </header>
+  );
+}
+
+/** A bordered panel with a heading. */
+export function Panel({
+  title,
+  note,
+  pad,
+  children,
+}: {
+  title: string;
+  note?: ReactNode;
+  pad?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section className="card">
+      <header>
+        <h2>{title}</h2>
+        {typeof note === "string" ? <small>{note}</small> : note}
+      </header>
+      <div className={pad ? "pad" : undefined}>{children}</div>
+    </section>
+  );
+}
+
+export function Stats({ items }: { items: [label: string, value: ReactNode][] }) {
+  return (
+    <div className="stats">
+      {items.map(([label, value]) => (
+        <div className="stat" key={label}>
+          <div className="n">{value}</div>
+          <div className="l">{label}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export type Tone = "good" | "warn" | "bad";
+
+export function Chip({ tone, children }: { tone?: Tone | undefined; children: ReactNode }) {
+  return <span className={tone ? `chip ${tone}` : "chip"}>{children}</span>;
 }
 
 /**
@@ -209,7 +304,6 @@ export function ParsedField({
   const input = useRef<HTMLInputElement>(null);
   const bad = text.trim() !== "" && parse(text) === null;
   // A value set from outside, such as "put the rest here".
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the value itself changes
   useEffect(() => {
     if (parse(text) !== value && !(bad && value === null)) setText(show(value));
   }, [value]);
@@ -220,7 +314,7 @@ export function ParsedField({
       ref={input}
       inputMode="decimal"
       error={bad}
-      styles={{ input: { textAlign: "right", fontVariantNumeric: "tabular-nums" } }}
+      styles={{ input: { textAlign: "right", fontFamily: "var(--mono)" } }}
       value={text}
       onChange={(e) => {
         setText(e.currentTarget.value);
@@ -247,13 +341,7 @@ export function MoneyField(props: Field<number | null>) {
 
 export function Money({ value, fw }: { value: number; fw?: number }) {
   return (
-    <Text
-      span
-      inherit
-      fw={fw}
-      c={value < 0 ? "red" : undefined}
-      style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}
-    >
+    <Text span inherit fw={fw} c={value < 0 ? "var(--bad)" : undefined} className="num">
       {php(value)}
     </Text>
   );
@@ -361,7 +449,7 @@ export function ShareEditor({
         >
           Add a fund
         </Button>
-        <Text size="sm" c={left === 0 ? "teal" : "orange"}>
+        <Text size="sm" c={left === 0 ? "var(--good)" : "var(--warn)"}>
           {left === 0
             ? "The shares match the total."
             : left > 0
