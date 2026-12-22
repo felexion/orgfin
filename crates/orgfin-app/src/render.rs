@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! PDF rendering through Typst, with the bundled template pack and fonts.
+//! Output never depends on what is installed on the laptop, and nothing is
+//! fetched from the network.
+
+use rusqlite::Connection;
+use serde_json::{json, Value};
+use typst_as_lib::TypstEngine;
+use typst_layout::PagedDocument;
+
+use crate::common::{internal, Res};
+use crate::store::Store;
+
+pub const PACK: &str = "jits-default";
+pub const PACK_VERSION: &str = "0.1.0";
+
+const LETTERHEAD: &str = include_str!("../templates/jits-default/letterhead.typ");
+const DV: &str = include_str!("../templates/jits-default/dv.typ");
+const RECOVERY: &str = include_str!("../templates/jits-default/recovery.typ");
+
+const FONTS: [&[u8]; 4] = [
+    include_bytes!("../fonts/Arimo_400Regular.ttf"),
+    include_bytes!("../fonts/Arimo_400Regular_Italic.ttf"),
+    include_bytes!("../fonts/Arimo_700Bold.ttf"),
+    include_bytes!("../fonts/Arimo_700Bold_Italic.ttf"),
+];
+
+/// Renders a document whose data holds a `letterhead`. Image ids become files
+/// the template can read.
+pub fn render(conn: &Connection, store: &Store, template: &str, data: &Value) -> Res<Vec<u8>> {
+    let mut data = data.clone();
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    if let Some(images) = data["letterhead"]["images"].as_object_mut() {
+        for (slot, value) in images.iter_mut() {
+            let Some(id) = value.as_i64() else { continue };
+            let (_, bytes) = store.read(conn, id)?;
+            let size = imagesize::blob_size(&bytes)
+                .map_err(|e| internal(format!("The {slot} image can't be read: {e}")))?;
+            let ext = match imagesize::image_type(&bytes) {
+                Ok(imagesize::ImageType::Png) => "png",
+                _ => "jpg",
+            };
+            let name = format!("{slot}.{ext}");
+            // Height over width, so the page can reserve room for it.
+            *value =
+                json!({ "file": name, "ratio": size.height as f64 / size.width.max(1) as f64 });
+            files.push((name, bytes));
+        }
+    }
+    compile(template, &data, files)
+}
+
+/// Renders a document that needs no stored files.
+pub fn render_plain(template: &str, data: &Value) -> Res<Vec<u8>> {
+    compile(template, data, Vec::new())
+}
+
+fn compile(template: &str, data: &Value, mut files: Vec<(String, Vec<u8>)>) -> Res<Vec<u8>> {
+    let main = match template {
+        "dv" => DV,
+        "recovery" => RECOVERY,
+        other => return Err(internal(format!("no template named {other}"))),
+    };
+    files.push(("data.json".to_owned(), serde_json::to_vec(data)?));
+    let engine = TypstEngine::builder()
+        .main_file(main)
+        .fonts(FONTS)
+        .with_static_source_file_resolver([("letterhead.typ", LETTERHEAD)])
+        .with_static_file_resolver(
+            files
+                .iter()
+                .map(|(name, bytes)| (name.as_str(), bytes.clone())),
+        )
+        .build();
+    let doc: PagedDocument = engine
+        .compile()
+        .output
+        .map_err(|e| internal(format!("The document could not be laid out: {e}")))?;
+    typst_pdf::pdf(&doc, &typst_pdf::PdfOptions::default())
+        .map_err(|e| internal(format!("The PDF could not be written: {e:?}")))
+}
