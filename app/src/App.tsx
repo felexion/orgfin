@@ -1,0 +1,293 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import {
+  Alert,
+  Button,
+  Container,
+  Group,
+  Stack,
+  Text,
+  Title,
+  useComputedColorScheme,
+  useMantineColorScheme,
+} from "@mantine/core";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type Appearance, api, type Opened } from "./api";
+import { php } from "./money";
+import { Backup, RestoreModal } from "./pages/Backup";
+import { Enrollment } from "./pages/Enrollment";
+import { ExpensePage, Expenses } from "./pages/Expenses";
+import { Funds } from "./pages/Funds";
+import { Journal } from "./pages/Journal";
+import { Login } from "./pages/Login";
+import { Overview } from "./pages/Overview";
+import { Resolutions } from "./pages/Resolutions";
+import { Search } from "./pages/Search";
+import { Settings } from "./pages/Settings";
+import { Setup } from "./pages/Setup";
+import { TitleBar } from "./TitleBar";
+import { shades } from "./theme";
+import { Frame, Loaded, OrgLogo, semesterName, today, useSettings } from "./ui";
+
+export type Page =
+  | "overview"
+  | "funds"
+  | "enrollment"
+  | "resolutions"
+  | "expenses"
+  | "journal"
+  | "backup"
+  | "settings";
+/** Where to go, which record to open there, and what to look for. */
+export type Go = (page: Page, id?: number, find?: string) => void;
+
+export const PAGES: [Page, string, icon: string][] = [
+  ["overview", "Overview", "M3 11l9-8 9 8M5 10v10h14V10"],
+  ["funds", "Funds", "M3 6h18v13H3zM3 10h18M7 15h3"],
+  ["enrollment", "Enrollment", "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21v-3l3-3h8l3 3v3M18 8v6M15 11h6"],
+  ["resolutions", "Resolutions", "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"],
+  ["expenses", "Expenses", "M3 12h4l3-8 4 16 3-8h4"],
+  ["journal", "Income", "M12 3v14M6 11l6 6 6-6M4 21h16"],
+  ["backup", "Backup", "M12 3l8 4v6c0 4-3.5 7-8 8-4.5-1-8-4-8-8V7z"],
+  [
+    "settings",
+    "Settings",
+    "M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",
+  ],
+];
+
+export function App() {
+  const start = useQuery({ queryKey: ["start"], queryFn: api.start });
+  const settled = !start.isPending;
+  // The splash stays until there is something to look at.
+  useEffect(() => {
+    if (settled) api.windowReady();
+  }, [settled]);
+  return (
+    <>
+      <Look appearance={start.data?.appearance ?? null} />
+      <TitleBar />
+      <div className="body">
+        <Loaded query={start}>
+          {({ login, open, version }) => {
+            if (!open) return <Login exists={login !== "none"} />;
+            if (open.problem) return <Broken start={open} />;
+            return open.configured ? <Main start={open} version={version} /> : <FirstRun />;
+          }}
+        </Loaded>
+      </div>
+    </>
+  );
+}
+
+/** Puts the organization's theme and accent color on the page. */
+function Look({ appearance }: { appearance: Appearance | null }) {
+  const { setColorScheme } = useMantineColorScheme();
+  const scheme = useComputedColorScheme("light", { getInitialValueInEffect: false });
+  const theme = appearance?.theme;
+  const color = appearance?.accent;
+  useEffect(() => {
+    if (theme) setColorScheme(theme === "system" ? "auto" : theme);
+  }, [theme, setColorScheme]);
+  useEffect(() => {
+    if (!color) return;
+    const { accent, ink } = shades(color, scheme === "dark");
+    document.documentElement.style.setProperty("--accent", accent);
+    document.documentElement.style.setProperty("--accent-ink", ink);
+  }, [color, scheme]);
+  return null;
+}
+
+/** The books could not be opened. Nothing is touched until a restore. */
+function Broken({ start }: { start: Opened }) {
+  const [restoring, setRestoring] = useState(false);
+  return (
+    <Container size="sm" py="xl">
+      <Stack>
+        <Title order={2}>OrgFin could not open the books</Title>
+        <Alert color="red">{start.problem}</Alert>
+        <Text>
+          Nothing was changed. Close OrgFin and try again. If this message comes back, restore your
+          latest backup. The files that would not open are kept in the backups folder inside the one
+          below.
+        </Text>
+        <Text ff="monospace" size="sm">
+          {start.folder}
+        </Text>
+        <Group>
+          <Button onClick={() => setRestoring(true)}>Restore from a backup</Button>
+        </Group>
+      </Stack>
+      {restoring && <RestoreModal onClose={() => setRestoring(false)} />}
+    </Container>
+  );
+}
+
+function FirstRun() {
+  const [step, setStep] = useState<"choose" | "new" | "restore">("choose");
+  if (step === "new") return <Setup onBack={() => setStep("choose")} />;
+  return (
+    <Container size="sm" py="xl">
+      <Stack>
+        <Title order={1} ff="var(--serif)" fw={400}>
+          Welcome to OrgFin
+        </Title>
+        <Text>
+          The treasurer's books for a student organization: strict funds, budgets by resolution and
+          disbursement vouchers. Everything stays on this computer.
+        </Text>
+        <Alert color="yellow" title="This is an early test version">
+          Keep your paper records beside it. Liquidation stays on paper for now.
+        </Alert>
+        <Group>
+          <Button onClick={() => setStep("new")}>Set up a new organization</Button>
+          <Button variant="default" onClick={() => setStep("restore")}>
+            Restore from a backup
+          </Button>
+        </Group>
+      </Stack>
+      {step === "restore" && <RestoreModal onClose={() => setStep("choose")} />}
+    </Container>
+  );
+}
+
+function Main({ start, version }: { start: Opened; version: string }) {
+  const [{ page, id, find, visit }, setPlace] = useState<{
+    page: Page;
+    id: number | undefined;
+    find: string | undefined;
+    visit: number;
+  }>({ page: "overview", id: undefined, find: undefined, visit: 0 });
+  const [searching, setSearching] = useState(false);
+  const client = useQueryClient();
+  const frame = useMemo(
+    () => ({
+      go: ((to, record, text) =>
+        setPlace((o) => ({ page: to, id: record, find: text, visit: o.visit + 1 }))) as Go,
+      lock: async () => {
+        await api.lock();
+        // Nothing of the books stays in the window's memory.
+        client.removeQueries({ predicate: (q) => q.queryKey[0] !== "start" });
+        await client.invalidateQueries({ queryKey: ["start"] });
+      },
+    }),
+    [client],
+  );
+  const { go } = frame;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        // Not over a half-filled form.
+        if (!document.querySelector("[role=dialog]")) setSearching(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const pages: Record<Page, () => ReactNode> = {
+    overview: () => <Overview go={go} hasPassphrase={start.hasPassphrase} />,
+    funds: () => <Funds />,
+    enrollment: () => <Enrollment session={id} find={find} go={go} />,
+    resolutions: () => <Resolutions />,
+    expenses: () => (id === undefined ? <Expenses go={go} /> : <ExpensePage id={id} go={go} />),
+    journal: () => <Journal go={go} />,
+    backup: () => <Backup hasPassphrase={start.hasPassphrase} />,
+    settings: () => <Settings username={start.username} />,
+  };
+  return (
+    <Frame.Provider value={frame}>
+      <div className="app">
+        <Side
+          page={page}
+          go={go}
+          username={start.username}
+          version={version}
+          onSearch={() => setSearching(true)}
+        />
+        {/* A new visit starts at the top of the page, with fresh state. */}
+        <main className="main" key={visit}>
+          {pages[page]()}
+        </main>
+      </div>
+      {searching && <Search go={go} onClose={() => setSearching(false)} />}
+    </Frame.Provider>
+  );
+}
+
+function Side({
+  page,
+  go,
+  username,
+  version,
+  onSearch,
+}: {
+  page: Page;
+  go: Go;
+  username: string;
+  version: string;
+  onSearch: () => void;
+}) {
+  const settings = useSettings().data;
+  const day = today();
+  const overview = useQuery({ queryKey: ["overview", day], queryFn: () => api.overview(day) }).data;
+  const held = (kind: string) =>
+    (overview?.locations ?? []).filter((l) => l.kind === kind).reduce((n, l) => n + l.balance, 0);
+  const cash = held("cash_on_hand");
+  const share = overview?.total ? Math.min(100, Math.max(0, (cash / overview.total) * 100)) : 0;
+  return (
+    <aside className="side">
+      {settings && (
+        <button type="button" className="org" onClick={() => go("settings")}>
+          <OrgLogo name={settings.organization.name} />
+          <span>
+            <b>{settings.organization.name}</b>
+            <small>{semesterName(settings)}</small>
+          </span>
+        </button>
+      )}
+      <button type="button" className="search" onClick={onSearch}>
+        Search <kbd>Ctrl+K</kbd>
+      </button>
+      <nav aria-label="Pages">
+        {PAGES.map(([key, label, icon]) => (
+          <button
+            type="button"
+            key={key}
+            aria-current={page === key ? "page" : undefined}
+            onClick={() => go(key)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={icon} />
+            </svg>
+            {label}
+          </button>
+        ))}
+      </nav>
+      {overview && (
+        <div className="meter">
+          <div className="row">
+            <span>Cash on hand</span>
+            <span className="num">{php(cash)}</span>
+          </div>
+          <div className="bar">
+            <span style={{ width: `${share}%` }} />
+          </div>
+          <div className="row" style={{ marginTop: 8, color: "var(--muted)" }}>
+            <span>Bank</span>
+            <span className="num">{php(held("bank"))}</span>
+          </div>
+        </div>
+      )}
+      <div className="user">
+        <span className="logo plain" aria-hidden>
+          {username.slice(0, 2).toUpperCase()}
+        </span>
+        <span>
+          <b>{username}</b>
+          <small>Version {version}</small>
+        </span>
+      </div>
+    </aside>
+  );
+}

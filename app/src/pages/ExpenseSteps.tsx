@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The dialog behind each step of an expense.
+
+import { Button, Checkbox, Group, Select, Text } from "@mantine/core";
+import { useState } from "react";
+import type { Go } from "../App";
+import { api, type Expense, type InCharge, type Settings } from "../api";
+import { php } from "../money";
+import { DateField, done, FormModal, Problem, TextField, today, useAction } from "../ui";
+import { treasurer } from "./Journal";
+
+interface Props {
+  expense: Expense;
+  onClose: () => void;
+}
+
+const SIGNERS = [
+  ["treasurer", "For the Treasurer"],
+  ["president", "For the President"],
+  ["adviser", "For the Adviser"],
+] as const;
+
+export function IssueModal({ expense: x, settings, onClose }: Props & { settings: Settings }) {
+  const [date, setDate] = useState(today());
+  const [deputies, setDeputies] = useState(false);
+  const [names, setNames] = useState<InCharge>({ treasurer: "", president: "", adviser: "" });
+  const preview = useAction();
+  const inCharge = deputies ? names : { treasurer: null, president: null, adviser: null };
+  const name = (role: string) => settings.officers.find((o) => o.role === role)?.fullName;
+  return (
+    <FormModal
+      title="Issue the DV"
+      submit="Issue the DV"
+      size="lg"
+      onClose={onClose}
+      extra={
+        <Button
+          variant="light"
+          loading={preview.busy}
+          onClick={() => preview.run(() => api.previewDv(x.id, date, inCharge))}
+        >
+          Preview a draft
+        </Button>
+      }
+      onSubmit={async () => {
+        const dv = await api.issueDv(x.id, date, inCharge);
+        done(`${dv.number} issued.`);
+      }}
+    >
+      <Text size="sm">
+        The DV gets the next number and its {php(x.total)} is locked. After this, a mistake is fixed
+        by cancelling the DV and issuing a new one.
+      </Text>
+      <DateField label="DV date" required w={200} value={date} onChange={setDate} />
+      <Text size="sm">
+        To be signed by {name("treasurer")}, {name("president")} and {name("adviser")}.
+      </Text>
+      <Checkbox
+        label="Someone signs in place of an officer"
+        checked={deputies}
+        onChange={(e) => setDeputies(e.currentTarget.checked)}
+      />
+      {deputies && (
+        <Group grow>
+          {SIGNERS.map(([role, label]) => (
+            <TextField
+              key={role}
+              label={label}
+              placeholder="Officer in charge"
+              value={names[role] ?? ""}
+              onChange={(v) => setNames((o) => ({ ...o, [role]: v }))}
+            />
+          ))}
+        </Group>
+      )}
+      <Problem text={preview.error} />
+    </FormModal>
+  );
+}
+
+export function SignModal({ expense: x, onClose }: Props) {
+  const [date, setDate] = useState(today());
+  return (
+    <FormModal
+      title="Record the signatures"
+      submit="It is fully signed"
+      onClose={onClose}
+      onSubmit={() => api.markSigned(x.id, date)}
+    >
+      <Text size="sm">
+        Record this once the Treasurer, President and Adviser have all signed the printed DV.
+      </Text>
+      <DateField label="Date of the last signature" required value={date} onChange={setDate} />
+    </FormModal>
+  );
+}
+
+export function WithdrawModal({ expense: x, settings, onClose }: Props & { settings: Settings }) {
+  const banks = settings.locations.filter((l) => l.kind === "bank");
+  const [bank, setBank] = useState<string | null>(banks[0] ? String(banks[0].id) : null);
+  const [date, setDate] = useState(today());
+  const [slip, setSlip] = useState("");
+  return (
+    <FormModal
+      title={`Withdraw ${php(x.total)}`}
+      submit="Record the withdrawal"
+      onClose={onClose}
+      onSubmit={() => api.withdraw(x.id, Number(bank), date, slip)}
+    >
+      <Text size="sm">The amount moves from the bank to Cash on Hand until it is released.</Text>
+      <Select
+        label="Bank account"
+        required
+        allowDeselect={false}
+        data={banks.map((b) => ({ value: String(b.id), label: b.name }))}
+        value={bank}
+        onChange={setBank}
+      />
+      <TextField
+        label="Withdrawal slip number"
+        required
+        data-autofocus
+        value={slip}
+        onChange={setSlip}
+      />
+      <DateField label="Date withdrawn" required value={date} onChange={setDate} />
+    </FormModal>
+  );
+}
+
+export function ReleaseModal({ expense: x, onClose }: Props) {
+  const [date, setDate] = useState(today());
+  return (
+    <FormModal
+      title={`Release ${php(x.total)} to ${x.payeeName}`}
+      submit="The cash was handed over"
+      onClose={onClose}
+      onSubmit={async () => {
+        await api.release(x.id, date);
+        done(`${php(x.total)} released.`);
+      }}
+    >
+      <Text size="sm">
+        This takes the amount out of Cash on Hand and out of each fund charged. Record it only once
+        the payee has the cash and has signed the DV.
+      </Text>
+      <DateField label="Date released" required value={date} onChange={setDate} />
+    </FormModal>
+  );
+}
+
+export function CancelModal({
+  expense: x,
+  settings,
+  go,
+  onClose,
+}: Props & { settings: Settings; go: Go }) {
+  const [date, setDate] = useState(today());
+  const [reason, setReason] = useState("");
+  const [by, setBy] = useState(treasurer(settings));
+  const [redo, setRedo] = useState(x.dvNumber !== null);
+  return (
+    <FormModal
+      title={x.dvNumber ? `Cancel ${x.dvNumber}` : "Cancel this expense"}
+      submit={x.dvNumber ? "Cancel the DV" : "Cancel the expense"}
+      danger
+      onClose={onClose}
+      onSubmit={async () => {
+        const next = await api.cancelExpense(x.id, date, reason, by, redo);
+        done("Cancelled.");
+        if (next) go("expenses", next);
+      }}
+    >
+      <Text size="sm">
+        {x.releasedOn
+          ? "The release is undone: the amount goes back to its funds and to Cash on Hand. Do this only if the cash itself is back."
+          : x.withdrawnOn
+            ? "The cash already withdrawn stays in Cash on Hand. Deposit it, or use it for the corrected DV."
+            : "No cash has moved yet."}
+        {x.dvNumber && " The DV number stays used and is marked void."}
+      </Text>
+      <TextField label="Reason" required data-autofocus value={reason} onChange={setReason} />
+      <DateField label="Date" required value={date} onChange={setDate} />
+      <TextField label="Recorded by" required value={by} onChange={setBy} />
+      <Checkbox
+        label="Make a copy I can correct"
+        checked={redo}
+        onChange={(e) => setRedo(e.currentTarget.checked)}
+      />
+    </FormModal>
+  );
+}

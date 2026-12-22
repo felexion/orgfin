@@ -1,0 +1,701 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What the window may ask for. Each command hands over to one service; no
+//! rule and no accounting lives here.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{MutexGuard, PoisonError};
+use std::time::Duration;
+
+use base64::prelude::{Engine, BASE64_STANDARD};
+
+use orgfin_app::cash::{self, IncomeInput, JournalEntry, OpeningInput, TransferInput};
+use orgfin_app::common::{internal, rule};
+use orgfin_app::documents::{self, InCharge, Issued};
+use orgfin_app::enrollment::{
+    self, CollectInput, Collected, CorrectionInput, FeeItem, FeeSchedule, Member, MemberInput,
+    Session, SessionDetail, SessionInput,
+};
+use orgfin_app::expenses::{self, Expense, ExpenseInput, ExpenseRow};
+use orgfin_app::files::{self, RecordFile, Target};
+use orgfin_app::membership::{self, FileKind};
+use orgfin_app::overview::{self, Overview};
+use orgfin_app::resolutions::{
+    self, AllocationInput, AllocationRow, Project, ProjectInput, Resolution, ResolutionInput,
+};
+use orgfin_app::settings::{
+    self, Appearance, FundInput, LocationInput, Settings, SettingsInput, SetupInput,
+};
+use orgfin_app::store::write_new;
+use orgfin_app::{backup, lock, Res, Store};
+use rusqlite::Connection;
+use serde::Serialize;
+use tauri::ipc::Invoke;
+use tauri::{AppHandle, State, Wry};
+use tauri_plugin_opener::OpenerExt;
+
+use crate::{vault, Books, Shell};
+
+type S<'a> = State<'a, Shell>;
+
+fn books<'a>(s: &'a S) -> MutexGuard<'a, Books> {
+    // A panic mid-command rolled its transaction back, so the connection is
+    // still good.
+    s.books.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The books, for someone signed in. Every command that reads or changes
+/// anything goes through here.
+fn unlocked<'a>(s: &'a S) -> Res<MutexGuard<'a, Books>> {
+    if s.unlocked.load(Relaxed) {
+        Ok(books(s))
+    } else {
+        Err(rule("Sign in first."))
+    }
+}
+
+fn with<T>(s: &S, f: impl FnOnce(&mut Connection) -> Res<T>) -> Res<T> {
+    let mut b = unlocked(s)?;
+    match b.conn.as_mut() {
+        Some(c) => f(c),
+        None => Err(internal(
+            b.problem.as_deref().unwrap_or("The books are not open."),
+        )),
+    }
+}
+
+/// Folder for copies handed to the PDF viewer. Emptied at every start and
+/// when the app is locked.
+pub fn viewed(store: &Store) -> PathBuf {
+    store.dir.join("viewed")
+}
+
+/// Opens a copy in the default PDF viewer, never the stored original.
+fn view(app: &AppHandle, store: &Store, name: &str, ext: &str, bytes: &[u8]) -> Res<()> {
+    let dir = viewed(store);
+    fs::create_dir_all(&dir)?;
+    // The viewer may still hold an earlier copy open.
+    let mut path = dir.join(format!("{name}.{ext}"));
+    let mut n = 1;
+    while write_new(&path, bytes).is_err() {
+        n += 1;
+        if n > 50 {
+            return Err(internal("The file could not be written for viewing."));
+        }
+        path = dir.join(format!("{name} ({n}).{ext}"));
+    }
+    open_file(app, &path)
+}
+
+fn open_file(app: &AppHandle, path: &Path) -> Res<()> {
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|e| {
+            internal(format!(
+                "No program could open {}: {e}. Install one that can.",
+                path.display()
+            ))
+        })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Start {
+    version: &'static str,
+    /// `none`: nobody has set a username and password yet.
+    login: &'static str,
+    /// How the window looks, also before signing in.
+    appearance: Option<Appearance>,
+    /// Only for someone signed in.
+    open: Option<Open>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Open {
+    username: String,
+    problem: Option<String>,
+    configured: bool,
+    has_passphrase: bool,
+    folder: PathBuf,
+}
+
+#[tauri::command(async)]
+fn start(s: S) -> Res<Start> {
+    let b = books(&s);
+    let configured = match &b.conn {
+        Some(c) => settings::is_configured(c)?,
+        None => false,
+    };
+    let appearance = match &b.conn {
+        Some(c) if configured => Some(settings::appearance(c)?),
+        _ => None,
+    };
+    // A sign-in file that can't be read keeps the app locked.
+    let login = match lock::is_set(&s.store) {
+        Ok(false) => "none",
+        _ if s.unlocked.load(Relaxed) => "open",
+        _ => "locked",
+    };
+    let open = match login {
+        "open" => Some(Open {
+            username: lock::username(&s.store)?.unwrap_or_default(),
+            problem: b.problem.clone(),
+            configured,
+            has_passphrase: vault::load(&s.store)?.is_some(),
+            folder: s.store.dir.clone(),
+        }),
+        _ => None,
+    };
+    Ok(Start {
+        version: env!("CARGO_PKG_VERSION"),
+        login,
+        appearance,
+        open,
+    })
+}
+
+/// The window has drawn its first screen, so the splash may go.
+#[tauri::command(async)]
+fn window_ready(s: S) {
+    s.drawn.store(true, Relaxed);
+}
+
+// Sign-in
+
+#[tauri::command(async)]
+fn create_login(s: S, username: String, password: String) -> Res<()> {
+    if lock::is_set(&s.store)? {
+        return Err(rule("A username and password are already set."));
+    }
+    lock::set(&s.store, &username, &password)?;
+    s.unlocked.store(true, Relaxed);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn sign_in(s: S, username: String, password: String) -> Res<()> {
+    slow_failure(lock::verify(&s.store, &username, &password))?;
+    s.unlocked.store(true, Relaxed);
+    Ok(())
+}
+
+/// Guessing gets one try a second.
+fn slow_failure<T>(r: Res<T>) -> Res<T> {
+    if r.is_err() {
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    r
+}
+
+#[tauri::command(async)]
+fn lock_app(s: S) {
+    s.unlocked.store(false, Relaxed);
+    let _ = fs::remove_dir_all(viewed(&s.store));
+}
+
+/// For a forgotten password. The backup passphrase opens every backup, so
+/// whoever has it can already read the books.
+#[tauri::command(async)]
+fn reset_login(s: S, passphrase: String, username: String, password: String) -> Res<()> {
+    let saved = vault::load(&s.store)?.ok_or_else(|| {
+        rule("No backup passphrase is set on this computer, so it can't be used to sign in.")
+    })?;
+    if passphrase.trim() != saved {
+        return slow_failure(Err(rule("That is not this computer's backup passphrase.")));
+    }
+    lock::set(&s.store, &username, &password)?;
+    s.unlocked.store(true, Relaxed);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn change_login(s: S, current: String, username: String, password: String) -> Res<()> {
+    drop(unlocked(&s)?);
+    let now = lock::username(&s.store)?.unwrap_or_default();
+    slow_failure(lock::verify(&s.store, &now, &current))
+        .map_err(|_| rule("The current password is wrong."))?;
+    lock::set(&s.store, &username, &password)
+}
+
+// Setup and settings
+
+#[tauri::command(async)]
+fn default_funds() -> Vec<FundInput> {
+    settings::default_funds()
+}
+
+#[tauri::command(async)]
+fn setup(s: S, input: SetupInput) -> Res<()> {
+    with(&s, |c| settings::setup(c, &input))
+}
+
+#[tauri::command(async)]
+fn get_settings(s: S) -> Res<Settings> {
+    with(&s, |c| settings::settings(c))
+}
+
+#[tauri::command(async)]
+fn save_settings(s: S, input: SettingsInput) -> Res<()> {
+    with(&s, |c| settings::save_settings(c, &input))
+}
+
+#[tauri::command(async)]
+fn add_location(s: S, input: LocationInput) -> Res<i64> {
+    with(&s, |c| settings::add_location(c, &input))
+}
+
+#[tauri::command(async)]
+fn add_fund(s: S, input: FundInput) -> Res<i64> {
+    with(&s, |c| settings::add_fund(c, &input))
+}
+
+#[tauri::command(async)]
+fn add_category(s: S, name: String) -> Res<i64> {
+    with(&s, |c| settings::add_category(c, &name))
+}
+
+#[tauri::command(async)]
+fn set_image(s: S, slot: String, path: Option<PathBuf>) -> Res<()> {
+    with(&s, |c| {
+        settings::set_image(c, &s.store, &slot, path.as_deref())
+    })
+}
+
+#[tauri::command(async)]
+fn set_appearance(s: S, input: Appearance) -> Res<()> {
+    with(&s, |c| settings::set_appearance(c, &input))
+}
+
+/// The organization's logo as a data URL.
+#[tauri::command(async)]
+fn get_logo(s: S) -> Res<Option<String>> {
+    let logo = with(&s, |c| settings::logo(c, &s.store))?;
+    Ok(logo.map(|(mime, bytes)| format!("data:{mime};base64,{}", BASE64_STANDARD.encode(bytes))))
+}
+
+// Enrollment
+
+#[tauri::command(async)]
+fn fee_schedule(s: S) -> Res<FeeSchedule> {
+    with(&s, |c| enrollment::fee_schedule(c))
+}
+
+#[tauri::command(async)]
+fn save_fee_schedule(s: S, items: Vec<FeeItem>) -> Res<()> {
+    with(&s, |c| enrollment::save_fee_schedule(c, &items))
+}
+
+#[tauri::command(async)]
+fn list_members(s: S) -> Res<Vec<Member>> {
+    with(&s, |c| enrollment::list_members(c))
+}
+
+#[tauri::command(async)]
+fn save_member(s: S, input: MemberInput) -> Res<i64> {
+    with(&s, |c| enrollment::save_member(c, &input))
+}
+
+#[tauri::command(async)]
+fn list_sessions(s: S) -> Res<Vec<Session>> {
+    with(&s, |c| enrollment::list_sessions(c))
+}
+
+#[tauri::command(async)]
+fn get_session(s: S, id: i64) -> Res<SessionDetail> {
+    with(&s, |c| enrollment::get_session(c, id))
+}
+
+#[tauri::command(async)]
+fn start_session(s: S, input: SessionInput) -> Res<i64> {
+    with(&s, |c| enrollment::start_session(c, &input))
+}
+
+#[tauri::command(async)]
+fn pause_session(s: S, id: i64) -> Res<()> {
+    with(&s, |c| enrollment::pause_session(c, id))
+}
+
+#[tauri::command(async)]
+fn resume_session(s: S, id: i64) -> Res<()> {
+    with(&s, |c| enrollment::resume_session(c, id))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Ended {
+    session: Session,
+    /// Why no backup was made, when none was.
+    backup_problem: Option<String>,
+}
+
+/// A day's collections are worth a backup of their own. The session stays
+/// ended when that backup fails.
+#[tauri::command(async)]
+fn end_session(s: S, id: i64, counted_cash: i64) -> Res<Ended> {
+    let session = with(&s, |c| enrollment::end_session(c, id, counted_cash))?;
+    let backup = saved_passphrase(&s).and_then(|p| {
+        with(&s, |c| {
+            backup::create_automatic(c, &s.store, &p, "session-end")
+        })
+    });
+    Ok(Ended {
+        session,
+        backup_problem: backup.err().map(|e| e.message),
+    })
+}
+
+#[tauri::command(async)]
+fn collect(s: S, input: CollectInput) -> Res<Collected> {
+    with(&s, |c| enrollment::collect(c, &input))
+}
+
+#[tauri::command(async)]
+fn correct_receipt(s: S, input: CorrectionInput) -> Res<i64> {
+    with(&s, |c| enrollment::correct(c, &input))
+}
+
+#[tauri::command(async)]
+fn undo_receipt(s: S, id: i64, date: String, reason: String, by: String) -> Res<i64> {
+    with(&s, |c| enrollment::undo(c, id, &date, &reason, &by))
+}
+
+#[tauri::command(async)]
+fn void_receipt(s: S, session: i64, receipt_no: String, date: String) -> Res<()> {
+    with(&s, |c| {
+        enrollment::void_receipt(c, session, &receipt_no, &date)
+    })
+}
+
+#[tauri::command(async)]
+fn export_members(
+    s: S,
+    session: Option<i64>,
+    format: FileKind,
+    path: PathBuf,
+    today: String,
+) -> Res<()> {
+    let bytes = with(&s, |c| {
+        membership::export(c, &s.store, session, format, &today)
+    })?;
+    write_new(&path, &bytes)
+}
+
+// Files on records
+
+#[tauri::command(async)]
+fn list_files(s: S, target: Target) -> Res<Vec<RecordFile>> {
+    with(&s, |c| files::list(c, target))
+}
+
+#[tauri::command(async)]
+fn add_file(s: S, target: Target, path: PathBuf) -> Res<i64> {
+    with(&s, |c| files::add(c, &s.store, target, &path))
+}
+
+#[tauri::command(async)]
+fn remove_file(s: S, id: i64) -> Res<()> {
+    with(&s, |c| files::remove(c, id))
+}
+
+#[tauri::command(async)]
+fn view_file(app: AppHandle, s: S, id: i64) -> Res<()> {
+    let (name, ext, bytes) = with(&s, |c| files::read(c, &s.store, id))?;
+    view(&app, &s.store, &name, ext, &bytes)
+}
+
+// Cash
+
+#[tauri::command(async)]
+fn get_overview(s: S, today: String) -> Res<Overview> {
+    with(&s, |c| overview::overview(c, &today))
+}
+
+#[tauri::command(async)]
+fn opening_balances(s: S, input: OpeningInput) -> Res<i64> {
+    with(&s, |c| cash::opening_balances(c, &input))
+}
+
+#[tauri::command(async)]
+fn record_income(s: S, input: IncomeInput) -> Res<i64> {
+    with(&s, |c| cash::record_income(c, &input))
+}
+
+#[tauri::command(async)]
+fn transfer(s: S, input: TransferInput) -> Res<i64> {
+    with(&s, |c| cash::transfer(c, &input))
+}
+
+#[tauri::command(async)]
+fn reverse_entry(s: S, id: i64, date: String, reason: String, by: String) -> Res<i64> {
+    with(&s, |c| cash::reverse(c, id, &date, &reason, &by))
+}
+
+#[tauri::command(async)]
+fn list_journal(s: S) -> Res<Vec<JournalEntry>> {
+    with(&s, |c| cash::journal(c))
+}
+
+// Resolutions, projects, allocations
+
+#[tauri::command(async)]
+fn list_resolutions(s: S) -> Res<Vec<Resolution>> {
+    with(&s, |c| resolutions::list_resolutions(c))
+}
+
+#[tauri::command(async)]
+fn save_resolution(s: S, input: ResolutionInput) -> Res<i64> {
+    with(&s, |c| resolutions::save_resolution(c, &input))
+}
+
+#[tauri::command(async)]
+fn list_projects(s: S) -> Res<Vec<Project>> {
+    with(&s, |c| resolutions::list_projects(c))
+}
+
+#[tauri::command(async)]
+fn create_project(s: S, input: ProjectInput) -> Res<i64> {
+    with(&s, |c| resolutions::create_project(c, &input))
+}
+
+#[tauri::command(async)]
+fn list_allocations(s: S) -> Res<Vec<AllocationRow>> {
+    with(&s, |c| resolutions::list_allocations(c))
+}
+
+/// Returns the warnings. With `commit` false it only checks.
+#[tauri::command(async)]
+fn allocate(s: S, input: AllocationInput, commit: bool) -> Res<Vec<String>> {
+    with(&s, |c| resolutions::allocate(c, &input, commit))
+}
+
+#[tauri::command(async)]
+fn reverse_allocation(s: S, id: i64, date: String, reason: String) -> Res<i64> {
+    with(&s, |c| {
+        resolutions::reverse_allocation(c, id, &date, &reason)
+    })
+}
+
+// Expenses and vouchers
+
+#[tauri::command(async)]
+fn list_expenses(s: S) -> Res<Vec<ExpenseRow>> {
+    with(&s, |c| expenses::list_expenses(c))
+}
+
+#[tauri::command(async)]
+fn get_expense(s: S, id: i64) -> Res<Expense> {
+    with(&s, |c| expenses::get_expense(c, id))
+}
+
+#[tauri::command(async)]
+fn save_expense(s: S, input: ExpenseInput) -> Res<i64> {
+    with(&s, |c| expenses::save_expense(c, &input))
+}
+
+#[tauri::command(async)]
+fn preview_dv(app: AppHandle, s: S, id: i64, date: String, in_charge: InCharge) -> Res<()> {
+    let pdf = with(&s, |c| {
+        documents::preview_dv(c, &s.store, id, &date, &in_charge)
+    })?;
+    view(&app, &s.store, "DRAFT voucher", "pdf", &pdf)
+}
+
+#[tauri::command(async)]
+fn issue_dv(s: S, id: i64, date: String, in_charge: InCharge) -> Res<Issued> {
+    with(&s, |c| {
+        documents::issue_dv(c, &s.store, id, &date, &in_charge)
+    })
+}
+
+#[tauri::command(async)]
+fn view_document(app: AppHandle, s: S, id: i64) -> Res<()> {
+    let (number, _, pdf) = with(&s, |c| documents::document_pdf(c, &s.store, id))?;
+    view(&app, &s.store, &number, "pdf", &pdf)
+}
+
+#[tauri::command(async)]
+fn export_document(s: S, id: i64, path: PathBuf) -> Res<()> {
+    with(&s, |c| documents::export_document(c, &s.store, id, &path))
+}
+
+#[tauri::command(async)]
+fn mark_signed(s: S, id: i64, date: String) -> Res<()> {
+    with(&s, |c| expenses::mark_signed(c, id, &date))
+}
+
+#[tauri::command(async)]
+fn withdraw(s: S, id: i64, bank_id: i64, date: String, slip_no: String) -> Res<i64> {
+    with(&s, |c| expenses::withdraw(c, id, bank_id, &date, &slip_no))
+}
+
+#[tauri::command(async)]
+fn release(s: S, id: i64, date: String) -> Res<i64> {
+    with(&s, |c| expenses::release(c, id, &date))
+}
+
+#[tauri::command(async)]
+fn cancel_expense(
+    s: S,
+    id: i64,
+    date: String,
+    reason: String,
+    by: String,
+    redo: bool,
+) -> Res<Option<i64>> {
+    with(&s, |c| expenses::cancel(c, id, &date, &reason, &by, redo))
+}
+
+// Backups
+
+#[tauri::command(async)]
+fn backup_status(s: S) -> Res<backup::BackupStatus> {
+    with(&s, |c| backup::status(c, &s.store))
+}
+
+#[tauri::command(async)]
+fn suggest_passphrase() -> Res<String> {
+    backup::generate_passphrase()
+}
+
+/// Writes the recovery sheet first and saves the passphrase after, so there
+/// is never a passphrase in use that nobody has on paper.
+#[tauri::command(async)]
+fn set_passphrase(
+    app: AppHandle,
+    s: S,
+    passphrase: String,
+    sheet: PathBuf,
+    today: String,
+) -> Res<()> {
+    backup::check_passphrase(&passphrase)?;
+    let pdf = with(&s, |c| backup::recovery_sheet(c, &passphrase, &today))?;
+    write_new(&sheet, &pdf)?;
+    vault::save(&s.store, &passphrase)?;
+    // The passphrase is set either way; the sheet is where the treasurer put it.
+    let _ = open_file(&app, &sheet);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn recovery_sheet(app: AppHandle, s: S, sheet: PathBuf, today: String) -> Res<()> {
+    let pass = saved_passphrase(&s)?;
+    let pdf = with(&s, |c| backup::recovery_sheet(c, &pass, &today))?;
+    write_new(&sheet, &pdf)?;
+    open_file(&app, &sheet)
+}
+
+fn saved_passphrase(s: &S) -> Res<String> {
+    vault::load(&s.store)?.ok_or_else(|| rule("Set the backup passphrase first."))
+}
+
+#[tauri::command(async)]
+fn backup_name(s: S) -> Res<String> {
+    with(&s, |c| backup::file_name(c, "manual"))
+}
+
+#[tauri::command(async)]
+fn create_backup(s: S, path: PathBuf) -> Res<backup::BackupFile> {
+    let pass = saved_passphrase(&s)?;
+    with(&s, |c| backup::create(c, &s.store, &pass, "manual", &path))
+}
+
+#[tauri::command(async)]
+fn restore_backup(s: S, path: PathBuf, passphrase: String) -> Res<backup::Restored> {
+    let current = vault::load(&s.store)?;
+    let mut b = unlocked(&s)?;
+    let done = backup::restore(
+        &mut b.conn,
+        &s.store,
+        &path,
+        &passphrase,
+        current.as_deref(),
+    )?;
+    b.problem = None;
+    if current.is_none() {
+        vault::save(&s.store, passphrase.trim())?;
+    }
+    Ok(done)
+}
+
+#[tauri::command(async)]
+fn open_backup_folder(app: AppHandle, s: S) -> Res<()> {
+    drop(unlocked(&s)?);
+    app.opener()
+        .open_path(s.store.backups().to_string_lossy(), None::<&str>)
+        .map_err(internal)
+}
+
+pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![
+        start,
+        window_ready,
+        create_login,
+        sign_in,
+        lock_app,
+        reset_login,
+        change_login,
+        default_funds,
+        setup,
+        get_settings,
+        save_settings,
+        add_location,
+        add_fund,
+        add_category,
+        set_image,
+        set_appearance,
+        get_logo,
+        fee_schedule,
+        save_fee_schedule,
+        list_members,
+        save_member,
+        list_sessions,
+        get_session,
+        start_session,
+        pause_session,
+        resume_session,
+        end_session,
+        collect,
+        correct_receipt,
+        undo_receipt,
+        void_receipt,
+        export_members,
+        list_files,
+        add_file,
+        remove_file,
+        view_file,
+        get_overview,
+        opening_balances,
+        record_income,
+        transfer,
+        reverse_entry,
+        list_journal,
+        list_resolutions,
+        save_resolution,
+        list_projects,
+        create_project,
+        list_allocations,
+        allocate,
+        reverse_allocation,
+        list_expenses,
+        get_expense,
+        save_expense,
+        preview_dv,
+        issue_dv,
+        view_document,
+        export_document,
+        mark_signed,
+        withdraw,
+        release,
+        cancel_expense,
+        backup_status,
+        suggest_passphrase,
+        set_passphrase,
+        recovery_sheet,
+        backup_name,
+        create_backup,
+        restore_backup,
+        open_backup_folder,
+    ]
+}

@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[workspace]
+resolver = "2"
+members = ["crates/orgfin-db", "crates/orgfin-app", "app/src-tauri"]
+# `cargo test` covers the books without building the desktop shell.
+default-members = ["crates/orgfin-db", "crates/orgfin-app"]
+
+[workspace.package]
+version = "0.2.0-alpha"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/felexion/orgfin"
+rust-version = "1.95"
+
+# Typst and scrypt are unusably slow unoptimized.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1
