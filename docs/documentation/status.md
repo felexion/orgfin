@@ -1,0 +1,45 @@
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
+# What is built, what is next
+
+OrgFin is at `v0.2.0-alpha`, an early test version. Keep your paper records beside it.
+
+## Working now
+
+- Setup of one organization, its officers, funds, places and paper
+- Opening balances, income, deposits and withdrawals
+- Resolutions, projects and budgets
+- Expenses from proposal to released cash, with a printed DV
+- Enrollment sessions, members, fees, full and partial payments, and receipt corrections
+- Member list for the Secretary General, as Excel or PDF
+- Files attached to resolutions and expenses
+- Sign-in, encrypted backups and restore
+- Light and dark themes, with the organization's logo and accent color
+
+## Not built yet
+
+Do these on paper for now.
+
+| Upcoming | Planned for |
+| --- | --- |
+| Promissory notes, and the Summary of Collection as a PDF | v0.2 |
+| Recording receipts, liquidation reports and cash returns | v0.3 |
+| Reimbursements and Petty Cash Vouchers | v0.3 |
+| Statement of Cash Flows and other reports | v0.3 |
+| Closing a semester and turning over to the next officers | v1.0 |
+| Import from a spreadsheet, clearances, a calendar of deadlines | v1.0 |
+| Automatic updates, macOS and Linux builds | v1.0 |
+
+Fines for missed sign-ins and sign-outs are upcoming as well. The Fines Fund exists, but no screen records events or fines. Encrypting the books on the computer is planned without a version.
+
+Versions and their order can change. The [release plan](/v1-cut-line) has the full list and the reasons.
+
+## Limits worth knowing
+
+- **One semester.** The semester chosen during setup is the only one. A new semester can't be opened until closing a semester is built.
+- **One organization** for each set of books, and one username.
+- **One computer at a time.** The books don't sync. Two laptops at the enrollment table would make two separate sets of books.
+- **No receipts from the app.** Receipts are still written in the booklet. OrgFin records their numbers.
+
+## Report a problem
+
+Open an [issue on GitHub](https://github.com/felexion/orgfin/issues). Issues are public, so leave out names, student IDs, amounts from your real books and backup files. Use [practice books](/installation/build#practice-books) to show what happened.

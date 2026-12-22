@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { defineConfig } from "vitepress";
+
+const repo = "https://github.com/felexion/orgfin";
+
+export default defineConfig({
+  // The project's address on GitHub Pages: felexion.github.io/orgfin
+  base: "/orgfin/",
+  lang: "en",
+  title: "OrgFin",
+  description:
+    "Installation, documentation and user manual of OrgFin, the offline books for a student organization's treasurer.",
+  cleanUrls: true,
+  lastUpdated: true,
+  head: [["link", { rel: "icon", type: "image/png", href: "/orgfin/icon.png" }]],
+  themeConfig: {
+    // The logotype is drawn by the stylesheet, in the text color.
+    siteTitle: "OrgFin",
+    nav: [
+      { text: "Installation", link: "/installation/", activeMatch: "^/installation/" },
+      {
+        text: "Documentation",
+        link: "/documentation/",
+        activeMatch: "^/(documentation/|schema|v1-cut-line)",
+      },
+      { text: "User Manual", link: "/manual/", activeMatch: "^/manual/" },
+    ],
+    sidebar: [
+      {
+        text: "Installation",
+        items: [
+          { text: "Install on Windows", link: "/installation/" },
+          { text: "Update or uninstall", link: "/installation/update" },
+          { text: "Build from source", link: "/installation/build" },
+        ],
+      },
+      {
+        text: "Documentation",
+        items: [
+          { text: "How OrgFin keeps the books", link: "/documentation/" },
+          { text: "Data, privacy and backups", link: "/documentation/data" },
+          { text: "What is built, what is next", link: "/documentation/status" },
+          { text: "Release plan in detail", link: "/v1-cut-line" },
+          { text: "Database schema", link: "/schema" },
+        ],
+      },
+      {
+        text: "User Manual",
+        items: [
+          { text: "Start here", link: "/manual/" },
+          { text: "Set up the books", link: "/manual/setup" },
+          { text: "Income and deposits", link: "/manual/income" },
+          { text: "Resolutions and budgets", link: "/manual/budgets" },
+          { text: "Expenses and the DV", link: "/manual/expenses" },
+          { text: "Enrollment", link: "/manual/enrollment" },
+          { text: "Backup and restore", link: "/manual/backup" },
+          { text: "Settings", link: "/manual/settings" },
+          { text: "Fix a problem", link: "/manual/problems" },
+        ],
+      },
+    ],
+    outline: { level: [2, 3] },
+    search: { provider: "local" },
+    socialLinks: [{ icon: "github", link: repo }],
+    editLink: { pattern: `${repo}/edit/develop/docs/:path`, text: "Suggest a change to this page" },
+    footer: {
+      message:
+        'Text and pictures: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. OrgFin itself: <a href="https://github.com/felexion/orgfin/blob/main/LICENSE">GPL-3.0-or-later</a>.',
+      copyright: "© 2026 OrgFin contributors. Written with AI assistance.",
+    },
+  },
+});

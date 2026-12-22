@@ -1,0 +1,18 @@
+{
+  "name": "orgfin-docs",
+  "private": true,
+  "license": "CC-BY-SA-4.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "@fontsource/geist": "^5.3.1",
+    "@fontsource/geist-mono": "^5.3.1",
+    "@fontsource/geist-serif": "^5.2.2",
+    "vitepress": "^1.6.4",
+    "vue": "^3.5.48"
+  }
+}

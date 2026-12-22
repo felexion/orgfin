@@ -28,6 +28,8 @@ OrgFin is a free, open-source, offline desktop app for a student organization's 
 - **Encrypted backups:** saves the books to one file that only the backup passphrase opens.
 - **Your organization's look:** its own logo and accent color, on light or dark.
 
+The installation guide, the documentation and the user manual are at <https://felexion.github.io/orgfin/>.
+
 Liquidation reports, receipts and financial statements come in later releases. [`docs/v1-cut-line.md`](docs/v1-cut-line.md) lists what ships when.
 
 ## Installing the alpha
@@ -68,6 +70,7 @@ crates/orgfin-db/    SQLite schema (ordered migrations), the money API, the ledg
                      guard and document numbering
 crates/orgfin-app/   Everything the app does, without a window: setup, resolutions,
                      expenses, enrollment, files, templates, sign-in and backups
+docs/                Documentation site (VitePress): installation, documentation, user manual
 docs/schema.md       How the data model works and the pressure tests behind it
 docs/v1-cut-line.md  What ships in which release
 assets/              README banner
@@ -91,6 +94,17 @@ pnpm test
 pnpm tauri dev     # run the app
 pnpm tauri build   # installer in target/release/bundle/nsis
 ```
+
+The documentation site is separate from the app:
+
+```sh
+cd docs
+pnpm install
+pnpm dev           # preview with live reload
+pnpm build         # also fails on dead links
+```
+
+It is published to GitHub Pages by `.github/workflows/docs.yml` when changes to `docs/` reach `main`.
 
 Set `ORGFIN_DATA_DIR` to an empty folder to try things on practice books. They get their own backup passphrase and never touch the real ones.
 

@@ -1,0 +1,101 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The app's look: neutral light and dark, square corners, Geist.
+   The colors are those of app/src/style.css. */
+
+:root {
+  --vp-font-family-base: "Geist", "Segoe UI", sans-serif;
+  --vp-font-family-mono: "Geist Mono", Consolas, monospace;
+  --serif: "Geist Serif", Georgia, serif;
+
+  --vp-c-bg: #ffffff;
+  --vp-c-bg-alt: #f6f6f6;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-bg-soft: #f6f6f6;
+  --vp-c-divider: #dadada;
+  --vp-c-gutter: #dadada;
+  --vp-c-border: #dadada;
+  --vp-c-text-1: #171717;
+  --vp-c-text-2: #555555;
+  --vp-c-text-3: #636363;
+  --vp-c-brand-1: #171717;
+  --vp-c-brand-2: #404040;
+  --vp-c-brand-3: #262626;
+  --vp-c-brand-soft: #eeeeee;
+  --vp-button-brand-text: #ffffff;
+  --vp-button-brand-hover-text: #ffffff;
+  --vp-button-brand-active-text: #ffffff;
+}
+.dark {
+  --vp-c-bg: #101010;
+  --vp-c-bg-alt: #181818;
+  --vp-c-bg-elv: #181818;
+  --vp-c-bg-soft: #181818;
+  --vp-c-divider: #333333;
+  --vp-c-gutter: #333333;
+  --vp-c-border: #333333;
+  --vp-c-text-1: #f0f0f0;
+  --vp-c-text-2: #b8b8b8;
+  --vp-c-text-3: #a0a0a0;
+  --vp-c-brand-1: #f0f0f0;
+  --vp-c-brand-2: #cfcfcf;
+  --vp-c-brand-3: #ededed;
+  --vp-c-brand-soft: #222222;
+  --vp-button-brand-text: #0c0c0c;
+  --vp-button-brand-hover-text: #0c0c0c;
+  --vp-button-brand-active-text: #0c0c0c;
+}
+
+*,
+*::before,
+*::after {
+  border-radius: 0 !important;
+}
+
+/* OrgFin's logotype, in the text color so it suits both themes */
+.VPNavBarTitle .title span,
+.VPHero .name {
+  display: block;
+  aspect-ratio: 1090 / 396;
+  overflow: hidden;
+  background: var(--vp-c-text-1);
+  -webkit-text-fill-color: transparent;
+  mask: url("/logotype.png") left center / contain no-repeat;
+}
+.VPNavBarTitle .title span {
+  height: 30px;
+}
+.VPHero .name {
+  height: 96px;
+  margin: 0 auto 16px;
+}
+@media (min-width: 960px) {
+  .VPHero .name {
+    height: 128px;
+    margin: 0 0 24px;
+  }
+}
+
+.vp-doc h1,
+.VPHero .text {
+  font-family: var(--serif);
+  font-weight: 400;
+}
+.vp-doc a {
+  text-underline-offset: 3px;
+}
+.vp-doc img {
+  border: 1px solid var(--vp-c-divider);
+}
+/* Tables fill the column and wrap, like the app's own. */
+@media (min-width: 640px) {
+  .vp-doc table {
+    display: table;
+    width: 100%;
+  }
+}
+.vp-doc td {
+  overflow-wrap: break-word;
+}
+.VPFeature {
+  border-color: var(--vp-c-divider) !important;
+}

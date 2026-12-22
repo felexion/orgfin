@@ -1,0 +1,36 @@
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
+# Income and deposits
+
+Use the **Income** page for money that does not come from enrollment, such as shirt collections, fines and income-generating projects. Enrollment payments belong on the [Enrollment](/manual/enrollment) page.
+
+![The Income page](/screens/income.png)
+
+## Record income
+
+1. Click **Record income**.
+2. Choose the category.
+3. Choose where it was received: a bank account or Cash on Hand. Income cannot go straight into Petty Cash.
+4. Enter the amount, the date and the reference, such as the receipt or slip number. The reference is required.
+5. Divide the amount among the funds. **Put the rest here** fills in what is left. The shares must equal the amount.
+6. Save.
+
+![The form for recording income](/screens/income-record.png)
+
+::: info Fines
+OrgFin can record fines you have collected under **Fines Collection**. It does not work out fines from attendance yet.
+:::
+
+## Deposit or withdraw
+
+1. Click **Deposit or withdraw**.
+2. Choose where the money comes from and where it goes.
+3. Enter the amount, the date and the bank slip number.
+4. Save.
+
+This moves money between places. It does not change how much each fund has in total.
+
+To take out cash for an approved expense, record the withdrawal on the [expense](/manual/expenses#record-the-withdrawal) instead.
+
+## Undo an entry
+
+Click **Undo** beside the entry. Enter the reason, the date and who recorded it. OrgFin adds an entry that reverses the first one, and both stay in the list. Then record the correct entry.
