@@ -1,0 +1,808 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The money API the app calls.
+//!
+//! Each function takes an intent ("this member paid 400.00 toward this
+//! enrollment", "release this expense") and builds the journal entry itself:
+//! which funds, which locations, how much each. None of them accepts journal
+//! lines from the caller, so a frontend bug cannot route T-shirt money into
+//! the Student Activities Fund or apply the wrong fee ratio. The lines come
+//! from [`crate::derive`] and [`crate::ledger::post_entry`] derives them a
+//! second time before writing.
+//!
+//! Every function works inside the caller's transaction and writes nothing
+//! that survives an error once the caller drops it.
+
+use rusqlite::{params, OptionalExtension, Transaction};
+
+use crate::derive::{self, Derived};
+use crate::ledger::{post_entry, EntryKind, LedgerError, NewEntry, NewLine, NewPayment};
+use crate::rules;
+
+type R<T> = Result<T, LedgerError>;
+
+fn rule(msg: impl Into<String>) -> LedgerError {
+    LedgerError::Rule(msg.into())
+}
+
+fn push(entry: &mut NewEntry, lines: Vec<Derived>, payment: Option<usize>) {
+    entry.lines.extend(lines.into_iter().map(|d| NewLine {
+        fund_id: d.fund_id,
+        location_id: d.location_id,
+        amount: d.amount,
+        payment,
+        fee_part_id: d.fee_part_id,
+    }));
+}
+
+fn expense_semester(tx: &Transaction, expense_id: i64) -> R<i64> {
+    tx.query_row(
+        "SELECT semester_id FROM expense_status WHERE expense_id = ?1",
+        [expense_id],
+        |r| r.get(0),
+    )
+    .optional()?
+    .ok_or_else(|| rule(format!("expense {expense_id} does not exist")))
+}
+
+/// One opening balance: what a fund holds in a location on the day OrgFin
+/// starts keeping the books.
+#[derive(Debug, Clone, Copy)]
+pub struct Opening {
+    pub fund_id: i64,
+    pub location_id: i64,
+    pub amount: i64,
+}
+
+/// Records the balances carried in from paper books. Allowed only before any
+/// other entry in the semester.
+pub fn opening_balance(
+    tx: &Transaction,
+    semester_id: i64,
+    date: &str,
+    balances: &[Opening],
+    now: &str,
+) -> R<i64> {
+    let mut e = NewEntry::new(semester_id, EntryKind::OpeningBalance, date);
+    for b in balances {
+        if b.amount <= 0 {
+            return Err(rule("an opening balance must be more than zero"));
+        }
+        e.lines.push(NewLine {
+            fund_id: Some(b.fund_id),
+            location_id: Some(b.location_id),
+            amount: b.amount,
+            ..Default::default()
+        });
+    }
+    post_entry(tx, &e, now)
+}
+
+/// What one booklet receipt pays for.
+#[derive(Debug, Clone, Copy)]
+pub enum Pay {
+    /// Part or all of what is owed on an enrollment; split pro rata.
+    Enrollment { enrollment_id: i64, amount: i64 },
+    /// A promissory note, paid in full.
+    Note(i64),
+    /// A fine, paid in full.
+    Fine(i64),
+}
+
+/// A collection written on a pre-printed booklet receipt. The cash lands in
+/// Cash on Hand.
+#[derive(Debug, Clone)]
+pub struct Collection<'a> {
+    pub semester_id: i64,
+    pub date: &'a str,
+    pub receipt_no: &'a str,
+    pub payer_member_id: Option<i64>,
+    pub payer_name: &'a str,
+    pub received_by: Option<&'a str>,
+    pub session_id: Option<i64>,
+    /// Statement of Cash Flows row; optional for collections.
+    pub category_id: Option<i64>,
+    pub items: Vec<Pay>,
+}
+
+/// Records a collection and its booklet receipt. Returns the entry id.
+pub fn record_collection(tx: &Transaction, c: &Collection, now: &str) -> R<i64> {
+    collect(tx, c, None, now)
+}
+
+/// `replaces`: (reversed entry, its receipt record) when correcting.
+fn collect(tx: &Transaction, c: &Collection, replaces: Option<(i64, i64)>, now: &str) -> R<i64> {
+    if c.items.is_empty() {
+        return Err(rule("a receipt pays for at least one thing"));
+    }
+    let mut e = NewEntry::new(c.semester_id, EntryKind::Income, c.date);
+    e.reference = Some(c.receipt_no.to_owned());
+    e.income_category_id = c.category_id;
+    e.replaces_entry_id = replaces.map(|r| r.0);
+    for (i, item) in c.items.iter().enumerate() {
+        let (payment, lines) = match *item {
+            Pay::Enrollment {
+                enrollment_id,
+                amount,
+            } => (
+                NewPayment {
+                    amount,
+                    enrollment_id: Some(enrollment_id),
+                    ..Default::default()
+                },
+                derive::enrollment_lines(tx, enrollment_id, amount, c.semester_id)?,
+            ),
+            Pay::Note(note) => {
+                let (amount, lines) = derive::note_lines(tx, note, c.date, c.semester_id)?;
+                (
+                    NewPayment {
+                        amount,
+                        promissory_note_id: Some(note),
+                        ..Default::default()
+                    },
+                    lines,
+                )
+            }
+            Pay::Fine(fine) => {
+                let (amount, lines) = derive::fine_lines(tx, fine, c.semester_id)?;
+                (
+                    NewPayment {
+                        amount,
+                        fine_id: Some(fine),
+                        ..Default::default()
+                    },
+                    lines,
+                )
+            }
+        };
+        e.payments.push(payment);
+        push(&mut e, lines, Some(i));
+    }
+    let entry = post_entry(tx, &e, now)?;
+    tx.execute(
+        "INSERT INTO collection_receipt (semester_id, receipt_no, receipt_date, payer_member_id, payer_name,
+                                         received_by, session_id, entry_id, created_at, replaces_receipt_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![
+            c.semester_id,
+            c.receipt_no,
+            c.date,
+            c.payer_member_id,
+            c.payer_name,
+            c.received_by,
+            c.session_id,
+            entry,
+            now,
+            replaces.map(|r| r.1)
+        ],
+    )?;
+    Ok(entry)
+}
+
+/// Income that is not tied to a member's debt (IGP, rentals, monetization),
+/// split across funds by the category's rule.
+#[allow(clippy::too_many_arguments)]
+pub fn record_other_income(
+    tx: &Transaction,
+    semester_id: i64,
+    category_id: i64,
+    location_id: i64,
+    amount: i64,
+    date: &str,
+    reference: Option<&str>,
+    now: &str,
+) -> R<i64> {
+    let mut e = NewEntry::new(semester_id, EntryKind::Income, date);
+    e.income_category_id = Some(category_id);
+    e.reference = reference.map(str::to_owned);
+    let lines = derive::category_lines(tx, category_id, amount, location_id, semester_id)?;
+    push(&mut e, lines, None);
+    post_entry(tx, &e, now)
+}
+
+/// Moves cash between locations (deposit, withdrawal for petty cash, ...).
+/// Fund balances do not change.
+#[allow(clippy::too_many_arguments)]
+pub fn transfer_cash(
+    tx: &Transaction,
+    semester_id: i64,
+    from_location: i64,
+    to_location: i64,
+    amount: i64,
+    date: &str,
+    reference: Option<&str>,
+    now: &str,
+) -> R<i64> {
+    if amount <= 0 {
+        return Err(rule("a transfer must be more than zero"));
+    }
+    if from_location == to_location {
+        return Err(rule("a transfer needs two different locations"));
+    }
+    let mut e = NewEntry::new(semester_id, EntryKind::LocationTransfer, date);
+    e.reference = reference.map(str::to_owned);
+    push(
+        &mut e,
+        vec![
+            Derived {
+                fund_id: None,
+                location_id: Some(from_location),
+                fee_part_id: None,
+                amount: -amount,
+            },
+            Derived {
+                fund_id: None,
+                location_id: Some(to_location),
+                fee_part_id: None,
+                amount,
+            },
+        ],
+        None,
+    );
+    post_entry(tx, &e, now)
+}
+
+/// Withdraws a signed DV's total from the bank into Cash on Hand and records
+/// the withdrawal slip on the expense.
+pub fn withdraw_for_expense(
+    tx: &Transaction,
+    expense_id: i64,
+    bank_id: i64,
+    date: &str,
+    slip_no: Option<&str>,
+    now: &str,
+) -> R<i64> {
+    let mut e = NewEntry::new(
+        expense_semester(tx, expense_id)?,
+        EntryKind::LocationTransfer,
+        date,
+    );
+    e.expense_id = Some(expense_id);
+    e.reference = slip_no.map(str::to_owned);
+    push(
+        &mut e,
+        derive::withdrawal_lines(tx, expense_id, bank_id)?,
+        None,
+    );
+    let entry = post_entry(tx, &e, now)?;
+    tx.execute(
+        "UPDATE expense SET withdrawal_slip_no = ?1, withdrawn_on = ?2 WHERE id = ?3",
+        params![slip_no, date, expense_id],
+    )?;
+    Ok(entry)
+}
+
+/// Hands the cash to the proponent: each fund is charged exactly the share
+/// the resolution states, from Cash on Hand.
+pub fn release_expense(tx: &Transaction, expense_id: i64, date: &str, now: &str) -> R<i64> {
+    let (resolution, lines) = derive::release_lines(tx, expense_id)?;
+    let mut e = NewEntry::new(
+        expense_semester(tx, expense_id)?,
+        EntryKind::Disbursement,
+        date,
+    );
+    e.expense_id = Some(expense_id);
+    e.resolution_id = Some(resolution);
+    push(&mut e, lines, None);
+    let entry = post_entry(tx, &e, now)?;
+    tx.execute(
+        "UPDATE expense SET released_on = ?1 WHERE id = ?2",
+        params![date, expense_id],
+    )?;
+    Ok(entry)
+}
+
+/// Marks the receipts complete and takes back the unspent cash, split back to
+/// each fund in proportion to its share. Returns the cash return entry, or
+/// `None` when everything was spent. Spending more than was released needs a
+/// new resolution and is refused here.
+pub fn complete_receipts(
+    tx: &Transaction,
+    expense_id: i64,
+    date: &str,
+    now: &str,
+) -> R<Option<i64>> {
+    let (released, receipts): (i64, i64) = tx.query_row(
+        "SELECT (SELECT -COALESCE(SUM(l.amount), 0) FROM journal_line l JOIN journal_entry e ON e.id = l.entry_id
+                  WHERE e.expense_id = ?1 AND l.fund_id IS NOT NULL),
+                (SELECT COALESCE(SUM(amount), 0) FROM expense_receipt WHERE expense_id = ?1)",
+        [expense_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let entry = if receipts == released {
+        None
+    } else {
+        let mut e = NewEntry::new(
+            expense_semester(tx, expense_id)?,
+            EntryKind::CashReturn,
+            date,
+        );
+        e.expense_id = Some(expense_id);
+        e.resolution_id = tx.query_row(
+            "SELECT resolution_id FROM expense WHERE id = ?1",
+            [expense_id],
+            |r| r.get(0),
+        )?;
+        push(&mut e, derive::cash_return_lines(tx, expense_id)?, None);
+        Some(post_entry(tx, &e, now)?)
+    };
+    tx.execute(
+        "UPDATE expense SET receipts_complete_on = ?1 WHERE id = ?2",
+        params![date, expense_id],
+    )?;
+    Ok(entry)
+}
+
+/// Cancels an expense whose cash went out by mistake (wrong payee, wrong
+/// amount on the DV): reverses its release and any cash return, voids its DV
+/// (the number stays used) and marks the expense cancelled. The withdrawn
+/// cash stays in Cash on Hand until deposited or released again. Refused once
+/// receipts are recorded: money actually spent is liquidated, not cancelled.
+/// Returns the reversal entries. Redo the DV with [`replace_expense`].
+pub fn cancel_expense(
+    tx: &Transaction,
+    expense_id: i64,
+    date: &str,
+    reason: &str,
+    recorded_by: &str,
+    now: &str,
+) -> R<Vec<i64>> {
+    tx.execute_batch("SAVEPOINT cancel_expense")?;
+    let result = cancel_expense_inner(tx, expense_id, date, reason, recorded_by, now);
+    match result {
+        Ok(v) => {
+            tx.execute_batch("RELEASE cancel_expense")?;
+            Ok(v)
+        }
+        Err(e) => {
+            tx.execute_batch("ROLLBACK TO cancel_expense; RELEASE cancel_expense")?;
+            Err(e)
+        }
+    }
+}
+
+fn cancel_expense_inner(
+    tx: &Transaction,
+    expense_id: i64,
+    date: &str,
+    reason: &str,
+    recorded_by: &str,
+    now: &str,
+) -> R<Vec<i64>> {
+    let (cancelled, dv, receipts): (bool, Option<i64>, i64) = tx
+        .query_row(
+            "SELECT cancelled_on IS NOT NULL, dv_document_id,
+                    (SELECT COUNT(*) FROM expense_receipt WHERE expense_id = x.id)
+               FROM expense x WHERE id = ?1",
+            [expense_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?
+        .ok_or_else(|| rule(format!("expense {expense_id} does not exist")))?;
+    if cancelled {
+        return Err(rule("the expense is already cancelled"));
+    }
+    if receipts > 0 {
+        return Err(rule(
+            "receipts are recorded for this expense; liquidate it instead of cancelling",
+        ));
+    }
+    let entries: Vec<i64> = {
+        let mut stmt = tx.prepare(
+            "SELECT e.id FROM journal_entry e
+              WHERE e.expense_id = ?1 AND e.kind IN ('disbursement', 'cash_return')
+                AND NOT EXISTS (SELECT 1 FROM journal_entry r WHERE r.reverses_entry_id = e.id)
+              ORDER BY e.id DESC",
+        )?;
+        let rows = stmt.query_map([expense_id], |r| r.get(0))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    let mut reversals = Vec::with_capacity(entries.len());
+    for entry in entries {
+        reversals.push(reverse_entry(tx, entry, date, reason, recorded_by, now)?);
+    }
+    if let Some(dv) = dv {
+        tx.execute(
+            "UPDATE document SET status = 'void', voided_on = ?1, void_reason = ?2
+              WHERE id = ?3 AND status = 'issued'",
+            params![date, reason, dv],
+        )?;
+    }
+    tx.execute(
+        "UPDATE expense SET cancelled_on = ?1 WHERE id = ?2",
+        params![date, expense_id],
+    )?;
+    Ok(reversals)
+}
+
+/// Redoes a cancelled expense: a new expense under the same resolution and
+/// project, with the same DV lines and fund shares, linked to the one it
+/// replaces. It starts unissued; correct its lines before the new DV is
+/// issued, and the release rules apply as for any expense.
+pub fn replace_expense(tx: &Transaction, cancelled_expense: i64, now: &str) -> R<i64> {
+    tx.execute(
+        "INSERT INTO expense (project_id, kind, parent_expense_id, resolution_id, payee_name, payee_position,
+                              purpose, activity_starts_on, activity_ends_on, replaces_expense_id, created_at)
+         SELECT project_id, kind, parent_expense_id, resolution_id, payee_name, payee_position,
+                purpose, activity_starts_on, activity_ends_on, id, ?2
+           FROM expense WHERE id = ?1",
+        params![cancelled_expense, now],
+    )?;
+    if tx.changes() == 0 {
+        return Err(rule(format!("expense {cancelled_expense} does not exist")));
+    }
+    let new = tx.last_insert_rowid();
+    tx.execute(
+        "INSERT INTO expense_line (expense_id, line_no, particulars, quantity_milli, unit_cost, amount, is_contingency)
+         SELECT ?1, line_no, particulars, quantity_milli, unit_cost, amount, is_contingency
+           FROM expense_line WHERE expense_id = ?2",
+        params![new, cancelled_expense],
+    )?;
+    tx.execute(
+        "INSERT INTO expense_fund_share (expense_id, fund_id, amount)
+         SELECT ?1, fund_id, amount FROM expense_fund_share WHERE expense_id = ?2",
+        params![new, cancelled_expense],
+    )?;
+    Ok(new)
+}
+
+/// Moves money between funds as a resolution states it (Res. 47 style: exact
+/// amount per fund). `moves` lists (fund, signed amount) and must net to zero.
+pub fn fund_transfer(
+    tx: &Transaction,
+    semester_id: i64,
+    resolution_id: i64,
+    date: &str,
+    moves: &[(i64, i64)],
+    now: &str,
+) -> R<i64> {
+    let mut e = NewEntry::new(semester_id, EntryKind::FundTransfer, date);
+    e.resolution_id = Some(resolution_id);
+    for &(fund, amount) in moves {
+        e.lines.push(NewLine {
+            fund_id: Some(fund),
+            amount,
+            ..Default::default()
+        });
+    }
+    post_entry(tx, &e, now)
+}
+
+/// Bank interest (positive) or charges (negative), booked to one fund.
+#[allow(clippy::too_many_arguments)]
+pub fn bank_adjustment(
+    tx: &Transaction,
+    semester_id: i64,
+    bank_id: i64,
+    fund_id: i64,
+    amount: i64,
+    date: &str,
+    reference: Option<&str>,
+    now: &str,
+) -> R<i64> {
+    let mut e = NewEntry::new(semester_id, EntryKind::BankAdjustment, date);
+    e.reference = reference.map(str::to_owned);
+    e.lines.push(NewLine {
+        fund_id: Some(fund_id),
+        location_id: Some(bank_id),
+        amount,
+        ..Default::default()
+    });
+    post_entry(tx, &e, now)
+}
+
+fn roll_forward(
+    tx: &Transaction,
+    kind: EntryKind,
+    semester_id: i64,
+    next_semester_id: i64,
+    date: &str,
+    now: &str,
+) -> R<Option<i64>> {
+    let role = if kind == EntryKind::SemesterClose {
+        "previous_semester"
+    } else {
+        "previous_administration"
+    };
+    let target = derive::role_fund(tx, next_semester_id, role)?;
+    let balances: Vec<(i64, i64)> = {
+        let mut stmt = tx.prepare(
+            "SELECT fund_id, balance FROM fund_balance
+              WHERE semester_id = ?1 AND balance <> 0 ORDER BY fund_id",
+        )?;
+        let rows = stmt.query_map([semester_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    let entry = if balances.is_empty() {
+        None
+    } else {
+        let mut e = NewEntry::new(semester_id, kind, date);
+        let mut total = 0;
+        for (fund, balance) in balances {
+            total += balance;
+            e.lines.push(NewLine {
+                fund_id: Some(fund),
+                amount: -balance,
+                ..Default::default()
+            });
+        }
+        e.lines.push(NewLine {
+            fund_id: Some(target),
+            amount: total,
+            ..Default::default()
+        });
+        Some(post_entry(tx, &e, now)?)
+    };
+    tx.execute(
+        "UPDATE semester SET status = 'closed', closed_at = ?1 WHERE id = ?2",
+        params![now, semester_id],
+    )?;
+    tx.execute(
+        "UPDATE semester SET status = 'open' WHERE id = ?1",
+        [next_semester_id],
+    )?;
+    Ok(entry)
+}
+
+/// Closes a semester: every fund's balance moves into the next semester's
+/// "Funds from the Previous Semester", this semester locks and the next one
+/// opens. The next semester and its funds must already exist.
+pub fn close_semester(
+    tx: &Transaction,
+    semester_id: i64,
+    next_semester_id: i64,
+    date: &str,
+    now: &str,
+) -> R<Option<i64>> {
+    roll_forward(
+        tx,
+        EntryKind::SemesterClose,
+        semester_id,
+        next_semester_id,
+        date,
+        now,
+    )
+}
+
+/// Officer turnover: like a semester close, but everything rolls into the
+/// next administration's restricted Previous Administration fund.
+pub fn turnover(
+    tx: &Transaction,
+    semester_id: i64,
+    next_semester_id: i64,
+    date: &str,
+    now: &str,
+) -> R<Option<i64>> {
+    roll_forward(
+        tx,
+        EntryKind::Turnover,
+        semester_id,
+        next_semester_id,
+        date,
+        now,
+    )
+}
+
+/// Storno: undoes an entry with its exact mirror, payments included. The
+/// original stays in the journal, linked to the reversal. Posted in the
+/// semester that is open now; if the original's semester is closed, its fund
+/// lines come back out of this semester's carried-forward fund. A reversal
+/// cannot itself be reversed: to undo one, post the entry again.
+pub fn reverse_entry(
+    tx: &Transaction,
+    entry_id: i64,
+    date: &str,
+    reason: &str,
+    recorded_by: &str,
+    now: &str,
+) -> R<i64> {
+    let semester: i64 = tx
+        .query_row("SELECT id FROM semester WHERE status = 'open'", [], |r| {
+            r.get(0)
+        })
+        .optional()?
+        .ok_or_else(|| rule("no semester is open"))?;
+    let mut e = NewEntry::new(semester, EntryKind::Reversal, date);
+    e.reverses_entry_id = Some(entry_id);
+    // The reversal belongs to the same expense and resolution as the
+    // original, so per-expense sums (net released) include it.
+    let (expense, resolution): (Option<i64>, Option<i64>) = tx
+        .query_row(
+            "SELECT expense_id, resolution_id FROM journal_entry WHERE id = ?1",
+            [entry_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .ok_or_else(|| rule(format!("entry {entry_id} does not exist")))?;
+    e.expense_id = expense;
+    e.resolution_id = resolution;
+    e.reason = Some(reason.to_owned());
+    e.recorded_by = Some(recorded_by.to_owned());
+    post_entry(tx, &e, now)
+}
+
+/// Corrects a collection keyed wrong (PHP 100 for 1,000, the wrong member,
+/// the wrong note): reverses the original and records the collection as it
+/// should have been, in one step. Both succeed or neither does. The new entry
+/// and receipt record point at the ones they replace. Returns (reversal,
+/// replacement).
+pub fn correct_collection(
+    tx: &Transaction,
+    original_entry: i64,
+    corrected: &Collection,
+    reason: &str,
+    recorded_by: &str,
+    now: &str,
+) -> R<(i64, i64)> {
+    let receipt: i64 = tx
+        .query_row(
+            "SELECT id FROM collection_receipt WHERE entry_id = ?1",
+            [original_entry],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| {
+            rule(format!(
+                "entry {original_entry} is not a booklet collection"
+            ))
+        })?;
+    tx.execute_batch("SAVEPOINT correct_collection")?;
+    let result = reverse_entry(tx, original_entry, corrected.date, reason, recorded_by, now)
+        .and_then(|reversal| {
+            let replacement = collect(tx, corrected, Some((original_entry, receipt)), now)?;
+            Ok((reversal, replacement))
+        });
+    match result {
+        Ok(ids) => {
+            tx.execute_batch("RELEASE correct_collection")?;
+            Ok(ids)
+        }
+        Err(e) => {
+            tx.execute_batch("ROLLBACK TO correct_collection; RELEASE correct_collection")?;
+            Err(e)
+        }
+    }
+}
+
+/// A member's enrollment for the semester, charged the mandatory fee items
+/// plus the optional ones listed. The charge per item is the item's total.
+#[allow(clippy::too_many_arguments)]
+pub fn enroll_member(
+    tx: &Transaction,
+    semester_id: i64,
+    member_id: i64,
+    optional_items: &[i64],
+    session_id: Option<i64>,
+    year_level: Option<&str>,
+    track: Option<&str>,
+    enrolled_on: &str,
+) -> R<i64> {
+    tx.execute(
+        "INSERT INTO enrollment (semester_id, member_id, year_level, track, enrolled_on, session_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            semester_id,
+            member_id,
+            year_level,
+            track,
+            enrolled_on,
+            session_id
+        ],
+    )?;
+    let enrollment = tx.last_insert_rowid();
+    let items: Vec<(i64, bool)> = {
+        let mut stmt = tx.prepare(
+            "SELECT id, optional FROM fee_item WHERE semester_id = ?1 ORDER BY sort_order, id",
+        )?;
+        let rows = stmt.query_map([semester_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    for &id in optional_items {
+        if !items.iter().any(|&(item, optional)| item == id && optional) {
+            return Err(rule(format!(
+                "fee item {id} is not an optional item of this semester"
+            )));
+        }
+    }
+    for (item, optional) in items {
+        if optional && !optional_items.contains(&item) {
+            continue;
+        }
+        tx.execute(
+            "INSERT INTO enrollment_charge (enrollment_id, fee_item_id, amount)
+             SELECT ?1, ?2, SUM(amount) FROM fee_part WHERE fee_item_id = ?2",
+            params![enrollment, item],
+        )?;
+    }
+    Ok(enrollment)
+}
+
+/// A fee promissory note under the semester's policy (JITS Res. 25-11).
+#[derive(Debug, Clone)]
+pub struct FeeNote<'a> {
+    pub enrollment_id: i64,
+    pub issued_on: &'a str,
+    /// Defaults to `issued_on` plus the policy term.
+    pub due_on: Option<&'a str>,
+    pub reason: &'a str,
+    pub explanation: Option<&'a str>,
+    pub documents_verified: bool,
+    pub approved_by: &'a str,
+}
+
+/// Issues a fee note for what the member still owes. Refused when the member
+/// has not paid the policy minimum or the semester's cap is reached.
+pub fn issue_fee_note(tx: &Transaction, n: &FeeNote, now: &str) -> R<i64> {
+    type Row = (i64, i64, i64, i64, Option<i64>, i64, i64, i64);
+    let (semester, member, charged, paid, expected, cap_bp, min_bp, months): Row = tx
+        .query_row(
+            "SELECT b.semester_id, b.member_id, b.charged, b.paid, s.expected_members,
+                    s.pn_cap_bp, s.pn_min_payment_bp, s.pn_term_months
+               FROM enrollment_balance b JOIN semester s ON s.id = b.semester_id
+              WHERE b.enrollment_id = ?1",
+            [n.enrollment_id],
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                ))
+            },
+        )
+        .optional()?
+        .ok_or_else(|| rule(format!("enrollment {} does not exist", n.enrollment_id)))?;
+    let owed = charged - paid;
+    if owed <= 0 {
+        return Err(rule("nothing is owed on this enrollment"));
+    }
+    let minimum = rules::min_share(charged, min_bp);
+    if paid < minimum {
+        return Err(rule(format!(
+            "the member must pay at least {minimum} before a promissory note (paid {paid})"
+        )));
+    }
+    let expected = expected.ok_or_else(|| rule("set the semester's expected headcount first"))?;
+    let cap = expected * cap_bp / 10_000;
+    let issued: i64 = tx.query_row(
+        "SELECT COUNT(*) FROM promissory_note
+          WHERE semester_id = ?1 AND kind = 'fee' AND imported = 0 AND status <> 'void'",
+        [semester],
+        |r| r.get(0),
+    )?;
+    if issued >= cap {
+        return Err(rule(format!(
+            "the promissory note cap for this semester ({cap}) is reached"
+        )));
+    }
+    let due_on: String = match n.due_on {
+        Some(d) => d.to_owned(),
+        None => tx.query_row(
+            "SELECT date(?1, '+' || ?2 || ' months')",
+            params![n.issued_on, months],
+            |r| r.get(0),
+        )?,
+    };
+    tx.execute(
+        "INSERT INTO promissory_note (member_id, semester_id, kind, enrollment_id, amount, issued_on, due_on,
+                                      reason, explanation, documents_verified, approved_by, created_at)
+         VALUES (?1, ?2, 'fee', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        params![
+            member,
+            semester,
+            n.enrollment_id,
+            owed,
+            n.issued_on,
+            due_on,
+            n.reason,
+            n.explanation,
+            n.documents_verified,
+            n.approved_by,
+            now
+        ],
+    )?;
+    Ok(tx.last_insert_rowid())
+}

@@ -10,14 +10,27 @@
 //!   turnover may also touch the next semester's funds);
 //! * money leaving a restricted fund needs a resolution that authorizes it;
 //! * each payment equals the sum of its lines, and payments sum to the cash in;
-//! * afterwards, no touched fund and no touched location is below zero.
+//! * afterwards, no touched fund and no touched location is below zero;
+//! * routing: for every kind with source records (payments, releases, cash
+//!   returns, withdrawals, category income, closes) the lines are
+//!   re-derived from those records (see [`crate::derive`]) and must match
+//!   exactly. A balanced entry posted to the wrong funds is refused.
 //!
-//! On error nothing is written as long as the caller drops the transaction.
+//! A reversal (storno) carries no lines: it names the entry, a reason and who
+//! recorded it, and the database writes the exact mirror (see migration
+//! triggers `journal_entry_reversal_*`).
+//!
+//! `post_entry` is crate-private. The app posts through the intents in
+//! [`crate::postings`], which never take journal lines from the caller.
+//!
+//! A refused entry is rolled back to a savepoint; nothing of it remains.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use rusqlite::{params, OptionalExtension, Transaction};
+
+use crate::derive::{self, Derived};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
@@ -66,7 +79,7 @@ impl EntryKind {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct NewLine {
+pub(crate) struct NewLine {
     pub fund_id: Option<i64>,
     pub location_id: Option<i64>,
     pub amount: i64,
@@ -76,7 +89,7 @@ pub struct NewLine {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct NewPayment {
+pub(crate) struct NewPayment {
     pub amount: i64,
     pub enrollment_id: Option<i64>,
     pub promissory_note_id: Option<i64>,
@@ -84,7 +97,7 @@ pub struct NewPayment {
 }
 
 #[derive(Debug, Clone)]
-pub struct NewEntry {
+pub(crate) struct NewEntry {
     pub semester_id: i64,
     pub kind: EntryKind,
     pub entry_date: String,
@@ -94,13 +107,18 @@ pub struct NewEntry {
     pub expense_id: Option<i64>,
     pub document_id: Option<i64>,
     pub reverses_entry_id: Option<i64>,
+    /// Required on a reversal: why, and who recorded it.
+    pub reason: Option<String>,
+    pub recorded_by: Option<String>,
+    /// A correction: the reversed entry this one is posted in place of.
+    pub replaces_entry_id: Option<i64>,
     pub income_category_id: Option<i64>,
     pub payments: Vec<NewPayment>,
     pub lines: Vec<NewLine>,
 }
 
 impl NewEntry {
-    pub fn new(semester_id: i64, kind: EntryKind, entry_date: &str) -> Self {
+    pub(crate) fn new(semester_id: i64, kind: EntryKind, entry_date: &str) -> Self {
         NewEntry {
             semester_id,
             kind,
@@ -111,13 +129,22 @@ impl NewEntry {
             expense_id: None,
             document_id: None,
             reverses_entry_id: None,
+            reason: None,
+            recorded_by: None,
+            replaces_entry_id: None,
             income_category_id: None,
             payments: Vec::new(),
             lines: Vec::new(),
         }
     }
 
-    pub fn line(mut self, fund_id: Option<i64>, location_id: Option<i64>, amount: i64) -> Self {
+    #[cfg(test)]
+    pub(crate) fn line(
+        mut self,
+        fund_id: Option<i64>,
+        location_id: Option<i64>,
+        amount: i64,
+    ) -> Self {
         self.lines.push(NewLine {
             fund_id,
             location_id,
@@ -173,6 +200,14 @@ pub enum LedgerError {
         location: String,
         balance: i64,
     },
+    /// A domain rule refused the event (overpayment, unsigned DV, ...).
+    Rule(String),
+    /// The entry balances but its lines are not what the source records
+    /// require.
+    Misrouted {
+        expected: String,
+        got: String,
+    },
     Sqlite(String),
 }
 
@@ -207,6 +242,11 @@ impl fmt::Display for LedgerError {
             LocationShort { location, balance, .. } => {
                 write!(f, "{location} would fall below zero (balance after: {balance} centavos)")
             }
+            Rule(msg) => write!(f, "{msg}"),
+            Misrouted { expected, got } => write!(
+                f,
+                "entry is misrouted: expected lines {expected}, got {got}"
+            ),
             Sqlite(msg) => write!(f, "database error: {msg}"),
         }
     }
@@ -220,9 +260,33 @@ impl From<rusqlite::Error> for LedgerError {
     }
 }
 
-/// Validates and writes one entry. Returns the new entry id.
-pub fn post_entry(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64, LedgerError> {
-    check_shape(entry)?;
+/// Validates and writes one entry. Returns the new entry id. Runs inside a
+/// savepoint, so a refused entry leaves nothing behind even if the caller
+/// goes on using the transaction.
+pub(crate) fn post_entry(
+    tx: &Transaction,
+    entry: &NewEntry,
+    now: &str,
+) -> Result<i64, LedgerError> {
+    tx.execute_batch("SAVEPOINT post_entry")?;
+    match post_entry_inner(tx, entry, now) {
+        Ok(id) => {
+            tx.execute_batch("RELEASE post_entry")?;
+            Ok(id)
+        }
+        Err(e) => {
+            tx.execute_batch("ROLLBACK TO post_entry; RELEASE post_entry")?;
+            Err(e)
+        }
+    }
+}
+
+fn post_entry_inner(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64, LedgerError> {
+    if entry.kind == EntryKind::Reversal {
+        check_reversal(tx, entry)?;
+    } else {
+        check_shape(entry)?;
+    }
 
     let status: Option<String> = tx
         .query_row(
@@ -278,10 +342,13 @@ pub fn post_entry(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64, 
         }
     }
 
+    check_routing(tx, entry)?;
+
     tx.execute(
         "INSERT INTO journal_entry (semester_id, kind, entry_date, memo, reference, resolution_id,
-             expense_id, document_id, reverses_entry_id, income_category_id, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+             expense_id, document_id, reverses_entry_id, income_category_id, created_at,
+             reason, recorded_by, replaces_entry_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         params![
             entry.semester_id,
             entry.kind.as_str(),
@@ -294,6 +361,9 @@ pub fn post_entry(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64, 
             entry.reverses_entry_id,
             entry.income_category_id,
             now,
+            entry.reason,
+            entry.recorded_by,
+            entry.replaces_entry_id,
         ],
     )?;
     let entry_id = tx.last_insert_rowid();
@@ -332,6 +402,9 @@ pub fn post_entry(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64, 
         }
     }
 
+    // Balance checks read what was written: a reversal's lines are generated
+    // by the database.
+    let funds: BTreeSet<i64> = written(tx, entry_id, "fund_id")?;
     for &fund_id in &funds {
         let (balance, name): (i64, String) = tx.query_row(
             "SELECT balance, name FROM fund_balance WHERE fund_id = ?1",
@@ -346,7 +419,7 @@ pub fn post_entry(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64, 
             });
         }
     }
-    let locations: BTreeSet<i64> = entry.lines.iter().filter_map(|l| l.location_id).collect();
+    let locations: BTreeSet<i64> = written(tx, entry_id, "location_id")?;
     for &location_id in &locations {
         let (balance, name): (i64, String) = tx.query_row(
             "SELECT balance, name FROM location_balance WHERE location_id = ?1",
@@ -362,7 +435,57 @@ pub fn post_entry(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64, 
         }
     }
 
+    check_after(tx, entry)?;
+
     Ok(entry_id)
+}
+
+fn written(tx: &Transaction, entry_id: i64, column: &str) -> Result<BTreeSet<i64>, LedgerError> {
+    let mut stmt = tx.prepare(&format!(
+        "SELECT DISTINCT {column} FROM journal_line WHERE entry_id = ?1 AND {column} IS NOT NULL"
+    ))?;
+    let rows = stmt.query_map([entry_id], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// A storno: names an ordinary entry not yet reversed, gives a reason and
+/// who recorded it, and carries no lines or payments of its own. The
+/// database writes the exact mirror.
+fn check_reversal(tx: &Transaction, e: &NewEntry) -> Result<(), LedgerError> {
+    if !e.lines.is_empty() || !e.payments.is_empty() {
+        return Err(rule(
+            "a reversal's lines are generated by the database; pass none",
+        ));
+    }
+    let blank = |v: &Option<String>| v.as_deref().is_none_or(|s| s.trim().is_empty());
+    if blank(&e.reason) || blank(&e.recorded_by) {
+        return Err(rule("a reversal needs a reason and who recorded it"));
+    }
+    let orig = e
+        .reverses_entry_id
+        .ok_or_else(|| rule("a reversal names the entry it reverses"))?;
+    let kind: String = tx
+        .query_row(
+            "SELECT kind FROM journal_entry WHERE id = ?1",
+            [orig],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| rule(format!("entry {orig} does not exist")))?;
+    if kind == "reversal" {
+        return Err(rule(
+            "a reversal cannot itself be reversed; post the entry again",
+        ));
+    }
+    let reversed: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM journal_entry WHERE reverses_entry_id = ?1)",
+        [orig],
+        |r| r.get(0),
+    )?;
+    if reversed {
+        return Err(rule(format!("entry {orig} is already reversed")));
+    }
+    Ok(())
 }
 
 fn check_shape(entry: &NewEntry) -> Result<(), LedgerError> {
@@ -415,6 +538,261 @@ fn check_shape(entry: &NewEntry) -> Result<(), LedgerError> {
                 payments_total,
                 location_total,
             });
+        }
+    }
+    Ok(())
+}
+
+fn as_derived(l: &NewLine) -> Derived {
+    Derived {
+        fund_id: l.fund_id,
+        location_id: l.location_id,
+        fee_part_id: l.fee_part_id,
+        amount: l.amount,
+    }
+}
+
+fn describe(lines: &[Derived]) -> String {
+    let parts: Vec<String> = lines
+        .iter()
+        .map(|d| {
+            let mut s = format!("{}", d.amount);
+            if let Some(f) = d.fund_id {
+                s.push_str(&format!(" fund {f}"));
+            }
+            if let Some(l) = d.location_id {
+                s.push_str(&format!(" location {l}"));
+            }
+            if let Some(p) = d.fee_part_id {
+                s.push_str(&format!(" part {p}"));
+            }
+            s
+        })
+        .collect();
+    format!("[{}]", parts.join("; "))
+}
+
+fn same(mut expected: Vec<Derived>, mut got: Vec<Derived>) -> Result<(), LedgerError> {
+    expected.sort();
+    got.sort();
+    if expected == got {
+        Ok(())
+    } else {
+        Err(LedgerError::Misrouted {
+            expected: describe(&expected),
+            got: describe(&got),
+        })
+    }
+}
+
+fn rule(msg: impl Into<String>) -> LedgerError {
+    LedgerError::Rule(msg.into())
+}
+
+/// Re-derives what the entry must contain from its source records and
+/// refuses it if the lines differ. Runs before anything is written.
+fn check_routing(tx: &Transaction, e: &NewEntry) -> Result<(), LedgerError> {
+    use EntryKind::*;
+    let all: Vec<Derived> = e.lines.iter().map(as_derived).collect();
+    if e.replaces_entry_id.is_some() && e.kind != Income {
+        return Err(rule("only collections are corrected by replacement"));
+    }
+    if !e.payments.is_empty() && !matches!(e.kind, Income) {
+        return Err(rule("only income entries carry payments"));
+    }
+    match e.kind {
+        Income if e.payments.is_empty() => {
+            let category = e
+                .income_category_id
+                .ok_or_else(|| rule("income needs a category"))?;
+            let locations: BTreeSet<Option<i64>> = e.lines.iter().map(|l| l.location_id).collect();
+            let location = match locations.into_iter().collect::<Vec<_>>().as_slice() {
+                [Some(l)] => *l,
+                _ => return Err(rule("income lands in exactly one location")),
+            };
+            let total: i64 = e.lines.iter().map(|l| l.amount).sum();
+            same(
+                derive::category_lines(tx, category, total, location, e.semester_id)?,
+                all,
+            )
+        }
+        Income => {
+            if e.lines.iter().any(|l| l.payment.is_none()) {
+                return Err(rule("every line of a collection belongs to a payment"));
+            }
+            let mut targets = BTreeSet::new();
+            for (i, p) in e.payments.iter().enumerate() {
+                if p.amount <= 0 {
+                    return Err(rule("a payment must be more than zero"));
+                }
+                if !targets.insert((p.enrollment_id, p.promissory_note_id, p.fine_id)) {
+                    return Err(rule("one receipt pays each enrollment, note or fine once"));
+                }
+                let got: Vec<Derived> = e
+                    .lines
+                    .iter()
+                    .filter(|l| l.payment == Some(i))
+                    .map(as_derived)
+                    .collect();
+                let expected = if let Some(en) = p.enrollment_id {
+                    derive::enrollment_lines(tx, en, p.amount, e.semester_id)?
+                } else if let Some(note) = p.promissory_note_id {
+                    let (amount, lines) =
+                        derive::note_lines(tx, note, &e.entry_date, e.semester_id)?;
+                    if amount != p.amount {
+                        return Err(rule(format!(
+                            "a promissory note is paid in full, once: {amount}"
+                        )));
+                    }
+                    lines
+                } else if let Some(fine) = p.fine_id {
+                    let (amount, lines) = derive::fine_lines(tx, fine, e.semester_id)?;
+                    if amount != p.amount {
+                        return Err(rule(format!("a fine is paid in full: {amount}")));
+                    }
+                    lines
+                } else {
+                    return Err(rule("a payment must name what it pays"));
+                };
+                same(expected, got)?;
+            }
+            Ok(())
+        }
+        Disbursement => {
+            let x = e
+                .expense_id
+                .ok_or_else(|| rule("a release names its expense"))?;
+            let (resolution, expected) = derive::release_lines(tx, x)?;
+            if e.resolution_id != Some(resolution) {
+                return Err(rule("a release cites its expense's resolution"));
+            }
+            same(expected, all)
+        }
+        CashReturn => {
+            let x = e
+                .expense_id
+                .ok_or_else(|| rule("a cash return names its expense"))?;
+            same(derive::cash_return_lines(tx, x)?, all)
+        }
+        LocationTransfer => {
+            if e.lines.iter().any(|l| l.fund_id.is_some()) {
+                return Err(rule("moving cash between locations touches no fund"));
+            }
+            if let Some(x) = e.expense_id {
+                let bank = e
+                    .lines
+                    .iter()
+                    .find(|l| l.amount < 0)
+                    .and_then(|l| l.location_id)
+                    .ok_or_else(|| rule("a withdrawal takes cash out of a bank account"))?;
+                same(derive::withdrawal_lines(tx, x, bank)?, all)
+            } else {
+                match e.lines.as_slice() {
+                    [a, b] if a.amount == -b.amount && a.location_id != b.location_id => Ok(()),
+                    _ => Err(rule(
+                        "a transfer moves one amount from one location to another",
+                    )),
+                }
+            }
+        }
+        FundTransfer => {
+            if e.lines.iter().any(|l| l.location_id.is_some()) {
+                return Err(rule("a fund transfer touches no location"));
+            }
+            Ok(())
+        }
+        BankAdjustment => match e.lines.as_slice() {
+            [l] if l.fund_id.is_some()
+                && l.location_id
+                    .map(|loc| derive::location_kind(tx, loc))
+                    .transpose()?
+                    .as_deref()
+                    == Some("bank") =>
+            {
+                Ok(())
+            }
+            _ => Err(rule(
+                "a bank adjustment is one line on a bank account and a fund",
+            )),
+        },
+        PettyCashSpend => {
+            for l in &e.lines {
+                let kind = match l.location_id {
+                    Some(loc) => Some(derive::location_kind(tx, loc)?),
+                    None => None,
+                };
+                if l.fund_id.is_none() || l.amount >= 0 || kind.as_deref() != Some("petty_cash") {
+                    return Err(rule(
+                        "a petty cash spend takes money out of Petty Cash and a fund",
+                    ));
+                }
+            }
+            Ok(())
+        }
+        OpeningBalance => {
+            let started: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM journal_entry WHERE semester_id = ?1 AND kind <> 'opening_balance')",
+                [e.semester_id],
+                |r| r.get(0),
+            )?;
+            if started {
+                return Err(rule(
+                    "opening balances come before any other entry in the semester",
+                ));
+            }
+            Ok(())
+        }
+        SemesterClose | Turnover => {
+            let role = if e.kind == SemesterClose {
+                "previous_semester"
+            } else {
+                "previous_administration"
+            };
+            let mut targets = 0;
+            for l in &e.lines {
+                let fund = match (l.fund_id, l.location_id) {
+                    (Some(f), None) => f,
+                    _ => return Err(rule("closing entries move funds only, never cash")),
+                };
+                let (sem, fund_role, status): (i64, Option<String>, String) = tx.query_row(
+                    "SELECT f.semester_id, f.role, s.status FROM fund f JOIN semester s ON s.id = f.semester_id WHERE f.id = ?1",
+                    [fund],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )?;
+                if l.amount > 0 {
+                    if sem == e.semester_id
+                        || status == "closed"
+                        || fund_role.as_deref() != Some(role)
+                    {
+                        return Err(rule(format!(
+                            "leftovers go to the next semester's {role} fund"
+                        )));
+                    }
+                    targets += 1;
+                } else if sem != e.semester_id {
+                    return Err(rule("closing entries empty this semester's funds"));
+                }
+            }
+            if targets != 1 {
+                return Err(rule("closing entries have exactly one receiving fund"));
+            }
+            Ok(())
+        }
+        // Checked in check_reversal; the database writes the mirror.
+        Reversal => Ok(()),
+    }
+}
+
+/// Checks that need the entry written.
+fn check_after(tx: &Transaction, e: &NewEntry) -> Result<(), LedgerError> {
+    if matches!(e.kind, EntryKind::SemesterClose | EntryKind::Turnover) {
+        let left: i64 = tx.query_row(
+            "SELECT COUNT(*) FROM fund_balance WHERE semester_id = ?1 AND balance <> 0",
+            [e.semester_id],
+            |r| r.get(0),
+        )?;
+        if left != 0 {
+            return Err(rule("every fund of the closing semester must end at zero"));
         }
     }
     Ok(())

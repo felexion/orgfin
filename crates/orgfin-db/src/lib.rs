@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! OrgFin database layer.
 //!
-//! Holds the SQLite schema (as ordered migrations), connection setup, and the
-//! ledger guard that every money posting goes through. Business rules such as
-//! pro rata splits are computed in TypeScript; this crate refuses any posting
-//! that would break the books.
+//! Holds the SQLite schema (as ordered migrations), connection setup, the
+//! money rules (pro rata splits, fund routing) and the ledger guard. The app
+//! posts money through the intents in [`postings`]; it never sends journal
+//! lines. [`ledger::post_entry`] re-derives every entry's lines from its
+//! source records and refuses one that balances but is routed wrong.
 
+pub(crate) mod derive;
 pub mod ledger;
 pub mod numbering;
+pub mod postings;
+pub mod rules;
+
+#[cfg(test)]
+mod routing_tests;
 
 use std::fmt;
 use std::path::Path;

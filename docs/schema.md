@@ -14,7 +14,7 @@ The schema lives in `crates/orgfin-db/migrations/` as ordered SQL scripts. The `
 2. **Every peso has a fund and a location.** A journal line carries a fund, a location, or both. Income and disbursements carry both. Deposits and withdrawals carry only locations, so fund balances don't move. Fund transfers carry only funds, so location balances don't move.
 3. **Every entry balances**: the sum of its fund lines equals the sum of its location lines. So the total of all funds always equals the total of all locations, and `ledger::books_difference` must return zero.
 4. **Balances are sums, never stored.** `fund_balance`, `location_balance`, `project_fund_remaining` and `fund_allocation` are views.
-5. **History is append-only.** Triggers refuse UPDATE and DELETE on the journal, payments, allocations and the audit log. An issued document can only be voided (keeping its number) or get its PDF attached once. A closed semester refuses new entries.
+5. **History is append-only.** Triggers refuse UPDATE and DELETE on the journal, payments, allocations and the audit log. A mistake in the journal is undone by a reversal (storno) and, if needed, a replacement entry; see Corrections below. An issued document can only be voided (keeping its number) or get its PDF attached once. A closed semester refuses new entries.
 
 ## Normalization
 
@@ -57,18 +57,79 @@ The schema is in third normal form. Every non-key column depends on the key, the
 
 ## Who checks what
 
-SQLite constraints and triggers catch anything that one row can get wrong: bad dates, zero amounts, a line with neither fund nor location, a disbursement with no expense, a fund transfer with no resolution, edits to history, posting into a closed semester.
+Balancing is necessary and not sufficient. An entry that sends T-shirt money to the Student Activities Fund, or splits a payment at the wrong ratio, still balances. So the books are guarded in three layers.
 
-`ledger::post_entry` checks what needs the whole entry, inside the caller's transaction:
+**1. The app sends intents, never journal lines.** `orgfin_db::postings` is the only public way to move money: `record_collection` (enrollment payments, promissory notes, fines on one booklet receipt), `record_other_income`, `transfer_cash`, `withdraw_for_expense`, `release_expense`, `complete_receipts`, `fund_transfer`, `bank_adjustment`, `close_semester`, `turnover`, `reverse_entry`, `correct_collection`, plus `opening_balance`, `enroll_member` and `issue_fee_note`. Each one reads the source records and builds the lines itself. `ledger::post_entry` and the entry types are crate-private, so no Tauri command can hand the ledger a finished list of lines.
+
+The rules live in two modules:
+
+- `rules`: pro rata with half-up rounding where the last non-zero part takes the remainder, the contingency line, and the promissory minimum (rounded up).
+- `derive`: what each money event must post, from the records it refers to.
+
+| Event | Lines derived from |
+|---|---|
+| Enrollment payment | pro rata over what is still outstanding on each fee part of the member's whole charge (fee plus optional items). Paying the balance in full gives each part its exact remainder. |
+| Promissory note | late: all to the fund with role `overdue_promissory`. On time: a fee note pays its enrollment's outstanding parts; a fines note goes to role `fines`; an imported note splits by its fee / shirt / fines columns into roles `previous_semester`, `tshirt`, `fines`. Paid in full, once. |
+| Fine | what is still due (`fine_due` minus payments), to role `fines`; refused if an open fines note covers it. |
+| Other income | the category's `income_category_split` over this semester's funds; shares must total 100%. |
+| Bank withdrawal for a DV | the DV total, bank to Cash on Hand; DV must be signed; once. |
+| Release | each `expense_fund_share` exactly, from Cash on Hand; shares must equal the DV lines; DV signed; once; must cite the expense's resolution. |
+| Cash return | released minus receipts, pro rata over the fund shares. Spending more than was released needs a new resolution. |
+| Semester close / turnover | every non-zero fund of the semester to zero, the total into the next semester's `previous_semester` (close) or `previous_administration` (turnover) fund. |
+| Reversal | not derived by Rust: the database writes the mirror (see Corrections). |
+
+A fee part whose semester has closed is paid into the current semester's fund made from the same template; the line still names the fee part, so `enrollment_part_paid` stays exact.
+
+**2. `post_entry` derives the lines again and compares.** Before writing, it re-runs the same derivation for the entry's kind and refuses with `LedgerError::Misrouted` (expected lines vs got) if they differ in any fund, location, fee part or centavo. Kinds with no source record get shape rules instead: a cash transfer is one amount between two locations and touches no fund; a fund transfer touches no location and needs a resolution; a bank adjustment is one line on a bank and a fund; opening balances come before anything else in the semester. It also checks, as before:
 
 - the entry balances, and each payment equals the sum of its lines;
-- the semester is open and every fund belongs to it (semester close and turnover may also reach into the next semester's funds);
-- money leaving a restricted fund (Funds from the Previous Administration) needs a resolution listed in `resolution_authorized_fund` for that fund;
-- after the write, no touched fund and no touched location is below zero. This is the strict cash check. It runs at release even if the UI skipped `check_dv_cash` at DV time.
+- the semester is open and every fund belongs to it (close and turnover may also reach the next semester's funds);
+- money leaving a restricted fund needs a resolution listed in `resolution_authorized_fund` for that fund;
+- after the write, no touched fund and no touched location is below zero (the strict cash check, which runs at release even if the UI skipped `check_dv_cash`); after a close, every fund of the semester is zero.
 
-`ledger::check_dv_cash` runs the same fund check before a DV is issued. `ledger::allocation_shortfalls` reports where a DV exceeds what remains allocated to the project. That one only warns, as decided.
+A refused entry is rolled back to a savepoint inside `post_entry`, so nothing of it stays in the caller's transaction.
 
-Pro rata splits, fund routing and document data are computed in TypeScript and arrive as finished lines. Rust doesn't recompute them; it refuses anything that doesn't add up.
+`src/routing_tests.rs` plays a buggy caller: each test builds an entry that balances and passes every column constraint but is routed wrong (shirt money into SA, fee-only ratio on a fee-plus-shirt charge, a one-centavo shift between parts, a late note paid into fee parts, an on-time note dumped into Overdue, a fine into the Income Fund, a release split unlike the resolution, a release citing the wrong resolution, an oversized withdrawal, a cash return all to one fund, a close into an ordinary fund, a reversal that doesn't mirror). All are refused. With the re-derivation switched off, 10 of the 12 routing tests fail.
+
+**3. Triggers hold when Rust is bypassed.** Raw SQL against the database file still can't:
+
+- add lines to any entry but the one being posted (`journal_line_newest_entry_only`);
+- put a fund line in another semester's fund, except for close and turnover (`journal_line_fund_semester`);
+- take money out of a restricted fund without an authorizing resolution (`journal_line_restricted_fund`);
+- name a fee part with a fund that is neither the part's fund nor, after its semester closed, the same template's current fund (`journal_line_fee_part_fund`);
+- edit the fee schedule once a member is charged (`fee_item_locked`, `fee_part_locked_*`), charge anything but the item's total (`enrollment_charge_amount`), edit a charge, or drop one once payments exist;
+- add, edit or delete expense receipts once the liquidation report is issued (`expense_receipt_locked_*`);
+- plus everything from before: bad dates, zero amounts, a line with neither fund nor location, a disbursement with no expense, a fund transfer with no resolution, edits to history, posting into a closed semester.
+
+`ledger::check_dv_cash` runs the fund check before a DV is issued. `ledger::allocation_shortfalls` reports where a DV exceeds what remains allocated to the project. That one only warns, as decided.
+
+## Corrections (storno)
+
+Someone at the enrollment table will key PHP 1,000 as PHP 100, or pick the wrong member. Nothing is edited or deleted. The fix is a reversal plus, if needed, a replacement, and both stay visible and linked.
+
+**Reversal.** `postings::reverse_entry(entry, date, reason, recorded_by)`.
+- `journal_entry.reverses_entry_id` is UNIQUE, so an entry is reversed at most once. A reversal can't itself be reversed (trigger `journal_entry_reversal_target`). To undo a reversal, post the original transaction again.
+- `reason` and `recorded_by` are required on a reversal (CHECK); `created_at` records when.
+- The caller passes no lines. On insert, trigger `journal_entry_reversal_mirror` writes the mirror: one voiding payment per original payment (`payment.voids_payment_id`, UNIQUE, amount negated) and one line per original line, negated and pointing at the voiding payment. After that, `journal_line_reversal_generated` and `payment_reversal_generated` refuse anything added to the reversal, and `payment_void_matches` refuses a voiding payment that isn't the exact mirror on that reversal. The mirror is exact by construction, even through raw SQL.
+- Effects follow from the payments: a voided note payment reopens the note, a voided fine payment makes the fine due again, a voided enrollment payment puts the amount back on each fee part.
+- A reversal can't overdraw. If the money has already been spent or moved, the fund or location check refuses it.
+- **Closed semesters.** A reversal posts in the semester that is open now. Location lines are mirrored as they are. Fund lines from a closed semester come back out of this semester's carried-forward fund (view `carry_fund`): Funds from the Previous Semester, or Funds from the Previous Administration if a turnover happened in between. That is where the closed semester's money went. Fee parts stay on the lines, so the enrollment's per-part view nets out. The closed semester's books are not touched.
+
+**Correction.** `postings::correct_collection(original, corrected, reason, recorded_by)` reverses a booklet collection and records it as it should have been, in one savepoint. If the corrected collection is refused (an overpayment, say), the reversal is undone too. The new entry carries `replaces_entry_id`, and its receipt record carries `replaces_receipt_id`. Both keep the paper receipt's number. A replacement must be of the same kind as a reversed entry (trigger `journal_entry_replacement_target`). Other entry kinds are corrected by reversing them and posting the right intent again.
+
+**How views treat the pairs.**
+- Balance views (`fund_balance`, `location_balance`, `enrollment_balance`, `enrollment_part_paid`, `project_fund_spent`) sum every line and payment, so an original and its reversal net to zero. No filtering is needed or allowed there.
+- `journal_entry_audit` lists every entry with its status (`active`, `reversed`, `reversal`, `replacement`), its links both ways (`reverses_entry_id` / `reversed_by_entry_id`, `replaces_entry_id` / `replaced_by_entry_id`), the reason and who recorded it.
+- `hidden_pair` is true for an original and its reversal posted in the same semester. Transaction listings may leave such a pair out together, as a "hide corrected entries" toggle, and the totals don't change. A reversal posted in a later semester is never hidden. It shows in that semester as a prior-period correction, and the closed semester's report stays as it was printed.
+- `collection_receipt_audit` gives each booklet receipt record a status (`active`, `reversed`, `replacement`, `void`). The duplicate-number check skips a replacement, which shares its original's number on purpose.
+
+**A DV released by mistake: cancel and replace** (Philip, 2026-12-21).
+- `postings::cancel_expense(expense, date, reason, recorded_by)` reverses the release and any cash return, voids the DV document (its number stays used), and sets `cancelled_on`, all in one savepoint. It is refused once receipts are recorded: money actually spent is liquidated, not cancelled.
+- The milestone dates stay as they happened. Trigger `expense_cancel_guard` allows `cancelled_on` only when the expense's fund lines net to zero and its DV is void. A cancelled expense is final (`expense_cancelled_is_final`).
+- Withdrawn cash stays in Cash on Hand until it is released again or deposited.
+- `postings::replace_expense(cancelled)` creates a new expense under the same resolution and project. It copies the DV lines and fund shares, links back through `replaces_expense_id` (trigger `expense_replacement_target`), and starts unissued, so its lines can be corrected before the new DV.
+- `expense.resolution_id` is unique among non-cancelled expenses (`expense_one_live_per_resolution`), so one resolution still has one live DV and one LR.
+- A reversal carries its original's `expense_id` and `resolution_id` (trigger `journal_entry_reversal_links`), so per-expense sums include it.
 
 ## Allocations
 
@@ -108,7 +169,7 @@ The same file also shows the DV refused when the Student Activities Fund holds o
 | B | 1,000 (with shirt) | 400, the 40% minimum; split 10 / 30 / 86 / 80 / 54 / 140 | 600, due in one month | pays on time; each part gets its exact remainder: 15 / 45 / 129 / 120 / 81 / 210 |
 | C | 650 | 300; split 11.54 / 34.62 / 99.23 / 92.31 / 62.30 | 350 | pays late; all 350 goes to the Overdue Promissory Payment Fund |
 
-Checks that pass: cash on hand after the session equals the sum of collections (1,350.00); B's and C's promised money sits in no fund until paid; a second open fee note for C is refused; a payment whose lines don't sum to it is refused; after all payments every enrollment shows charged = paid and the books difference is zero.
+Every payment goes through `postings::record_collection`; the test compares the lines the crate wrote against an independent copy of the pro rata rule in `tests/common`. Checks that pass: cash on hand after the session equals the sum of collections (1,350.00); B's and C's promised money sits in no fund until paid; a note before the 40% minimum is refused; the note amount is the balance and its due date defaults to one month; a second open fee note for C is refused; overpaying an enrollment or paying a note twice is refused; after all payments every enrollment shows charged = paid and the books difference is zero. Other tests in the same file cover a receipt that pays a fee and a fine together, IGP income, reversing a collection, the promissory cap, and a balance paid after the semester closed.
 
 ## What the pressure tests changed
 
@@ -123,7 +184,7 @@ Checks that pass: cash on hand after the session equals the sum of collections (
 - **One open note per member per kind.** A member can hold one fee note and one fines note at the same time, since they are separate forms. Enforced by the unique index `promissory_one_open`. If the rule should be one open note of any kind, the index drops `kind`.
 - **Imported notes route by component.** Spreadsheet notes have no fee-part detail. A late payment goes to the Overdue fund as usual. An on-time payment splits by the sheet's own columns: the fee portion to Funds from the Previous Semester, the shirt portion to the T-Shirt Fund, the fines portion to the Fines Fund.
 - **An on-time payment on a note from a closed semester** (possible with a custom scholarship due date) goes to the current semester's fund made from the same fund template.
-- **The fee schedule locks** once any enrollment uses it, so payments already split never shift.
+- **The fee schedule locks** once any enrollment uses it, so payments already split never shift. Enforced by triggers.
 - **Duplicate or skipped booklet receipt numbers are flagged, not refused.** Real booklets do repeat, and a refusal at the enrollment table would stop the queue.
 - **Member student ID is nullable** because the spreadsheet import has none. The app asks for it at the member's next enrollment.
 
@@ -132,3 +193,5 @@ Checks that pass: cash on hand after the session equals the sum of collections (
 - **Expenses without a project proposal** (Philip, 2026-12-21), such as bulk-buying receipt booklets, still need a budget-release resolution. The resolution's sponsor is the payee and proponent, stored on `resolution.sponsor_name` and `sponsor_position`. The project row carries only a name, and the DV cites the resolution alone.
 
 - **Promissory cap base** (Philip, 2026-12-21): the treasurer enters `semester.expected_members` when setting up the fee schedule, prefilled with last semester's actual headcount. The cap is 10% of that, and the session screen shows the live count beside it.
+
+- **DV released by mistake** (Philip, 2026-12-21): cancel and replace, as described under Corrections. Dates are never cleared.

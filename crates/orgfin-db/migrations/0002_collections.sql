@@ -44,8 +44,8 @@ CREATE INDEX member_name ON member (last_name, first_name);
 
 -- kind decides the fund routing:
 --   enrollment  -> pro rata over the member's fee parts
---   promissory  -> remaining fee parts if on time, Overdue Promissory fund if late
---   fines       -> income_category_split (JITS: Fines Fund)
+--   promissory  -> remaining fee parts if on time, role 'overdue_promissory' fund if late
+--   fines       -> the fund with role 'fines' (paid against fine records)
 --   other       -> income_category_split (JITS: Income Fund)
 CREATE TABLE income_category (
     id          INTEGER PRIMARY KEY,
@@ -56,8 +56,8 @@ CREATE TABLE income_category (
     active      INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
 ) STRICT;
 
--- Split rule for 'fines' and 'other' categories. Shares sum to 10000 (checked
--- in Rust); the last fund takes any leftover centavo.
+-- Split rule for 'other' categories. Shares sum to 10000 (checked in Rust
+-- when income is posted); the last fund takes any leftover centavo.
 CREATE TABLE income_category_split (
     category_id       INTEGER NOT NULL REFERENCES income_category(id),
     fund_template_id  INTEGER NOT NULL REFERENCES fund_template(id),
@@ -73,7 +73,7 @@ ALTER TABLE journal_entry ADD COLUMN income_category_id INTEGER REFERENCES incom
 -- ---------------------------------------------------------------------------
 -- 1st sem 2026-2027: 'Department Fee' PHP 650 over six funds (mandatory) and
 -- 'Department T-Shirt' PHP 350 (optional). The schedule is locked once any
--- enrollment uses it (checked in Rust), so pro rata never shifts under
+-- enrollment uses it (triggers below), so pro rata never shifts under
 -- payments already split.
 
 CREATE TABLE fee_item (
@@ -169,6 +169,59 @@ CREATE TABLE enrollment_charge (
     amount         INTEGER NOT NULL CHECK (amount > 0),
     PRIMARY KEY (enrollment_id, fee_item_id)
 ) STRICT, WITHOUT ROWID;
+
+-- The fee schedule locks once any enrollment is charged an item, so money
+-- already split pro rata never shifts.
+CREATE TRIGGER fee_item_locked
+BEFORE UPDATE ON fee_item
+WHEN EXISTS (SELECT 1 FROM enrollment_charge WHERE fee_item_id = OLD.id)
+BEGIN
+    SELECT RAISE(ABORT, 'fee schedule is in use and locked');
+END;
+
+CREATE TRIGGER fee_item_no_delete_in_use
+BEFORE DELETE ON fee_item
+WHEN EXISTS (SELECT 1 FROM enrollment_charge WHERE fee_item_id = OLD.id)
+BEGIN
+    SELECT RAISE(ABORT, 'fee schedule is in use and locked');
+END;
+
+CREATE TRIGGER fee_part_locked_insert
+BEFORE INSERT ON fee_part
+WHEN EXISTS (SELECT 1 FROM enrollment_charge WHERE fee_item_id = NEW.fee_item_id)
+BEGIN
+    SELECT RAISE(ABORT, 'fee schedule is in use and locked');
+END;
+
+CREATE TRIGGER fee_part_locked_update
+BEFORE UPDATE ON fee_part
+WHEN EXISTS (SELECT 1 FROM enrollment_charge WHERE fee_item_id IN (OLD.fee_item_id, NEW.fee_item_id))
+BEGIN
+    SELECT RAISE(ABORT, 'fee schedule is in use and locked');
+END;
+
+CREATE TRIGGER fee_part_locked_delete
+BEFORE DELETE ON fee_part
+WHEN EXISTS (SELECT 1 FROM enrollment_charge WHERE fee_item_id = OLD.fee_item_id)
+BEGIN
+    SELECT RAISE(ABORT, 'fee schedule is in use and locked');
+END;
+
+-- A charge snapshots the item's total at the time.
+CREATE TRIGGER enrollment_charge_amount
+BEFORE INSERT ON enrollment_charge
+WHEN NEW.amount IS NOT (SELECT SUM(amount) FROM fee_part WHERE fee_item_id = NEW.fee_item_id)
+BEGIN
+    SELECT RAISE(ABORT, 'charge amount must equal the fee item total');
+END;
+
+-- A charge is a snapshot: never edited, and dropped only before any payment
+-- (pro rata splits already posted depend on it).
+CREATE TRIGGER enrollment_charge_no_update
+BEFORE UPDATE ON enrollment_charge
+BEGIN
+    SELECT RAISE(ABORT, 'an enrollment charge cannot be changed; remove it before any payment');
+END;
 
 -- ---------------------------------------------------------------------------
 -- Fines
@@ -289,6 +342,9 @@ CREATE TABLE collection_receipt (
     received_by      TEXT,
     session_id       INTEGER REFERENCES enrollment_session(id),
     entry_id         INTEGER UNIQUE REFERENCES journal_entry(id),
+    -- A corrected collection keeps the paper receipt's number; this row
+    -- points at the record it corrects (whose entry was reversed).
+    replaces_receipt_id INTEGER UNIQUE REFERENCES collection_receipt(id),
     created_at       TEXT    NOT NULL,
     -- For gap detection; derived from receipt_no, NULL unless it is all digits.
     serial           INTEGER GENERATED ALWAYS AS (
@@ -330,7 +386,10 @@ CREATE TABLE payment (
     enrollment_id       INTEGER REFERENCES enrollment(id),
     promissory_note_id  INTEGER REFERENCES promissory_note(id),
     fine_id             INTEGER REFERENCES fine(id),
-    CHECK ((enrollment_id IS NOT NULL) + (promissory_note_id IS NOT NULL) + (fine_id IS NOT NULL) = 1)
+    -- On a reversal: the payment this one voids (same target, negated amount).
+    voids_payment_id    INTEGER UNIQUE REFERENCES payment(id),
+    CHECK ((enrollment_id IS NOT NULL) + (promissory_note_id IS NOT NULL) + (fine_id IS NOT NULL) = 1),
+    CHECK ((amount < 0) = (voids_payment_id IS NOT NULL))
 ) STRICT;
 
 CREATE INDEX payment_entry ON payment (entry_id);
@@ -351,11 +410,20 @@ CREATE INDEX journal_line_payment ON journal_line (payment_id) WHERE payment_id 
 CREATE INDEX journal_line_fee_part ON journal_line (fee_part_id) WHERE fee_part_id IS NOT NULL;
 
 -- fund_id is kept on every line (balances are sums over it); when a fee part
--- is named, the fund must be that part's fund.
+-- is named, the fund must be that part's fund, or, once that part's semester
+-- is closed, the current semester's fund made from the same template.
+-- Reversal lines are generated copies and exempt.
 CREATE TRIGGER journal_line_fee_part_fund
 BEFORE INSERT ON journal_line
 WHEN NEW.fee_part_id IS NOT NULL
+ AND (SELECT kind FROM journal_entry WHERE id = NEW.entry_id) <> 'reversal'
  AND NEW.fund_id IS NOT (SELECT fund_id FROM fee_part WHERE id = NEW.fee_part_id)
+ AND NOT EXISTS (SELECT 1 FROM fee_part fp
+                   JOIN fund old ON old.id = fp.fund_id
+                   JOIN semester s ON s.id = old.semester_id
+                   JOIN fund cur ON cur.id = NEW.fund_id
+                  WHERE fp.id = NEW.fee_part_id AND s.status = 'closed'
+                    AND old.template_id IS NOT NULL AND cur.template_id = old.template_id)
 BEGIN
     SELECT RAISE(ABORT, 'journal line fund differs from its fee part''s fund');
 END;
@@ -367,6 +435,67 @@ WHEN NEW.payment_id IS NOT NULL
  AND NEW.entry_id IS NOT (SELECT entry_id FROM payment WHERE id = NEW.payment_id)
 BEGIN
     SELECT RAISE(ABORT, 'journal line payment belongs to another entry');
+END;
+
+-- A reversal's mirror. When a reversal entry is inserted, the database writes
+-- its payments (each voiding one original payment) and its lines (each the
+-- negation of one original line, pointing at the voiding payment). Fund lines
+-- of an earlier semester go to this semester's carried-forward fund; the fee
+-- part is kept so the enrollment's per-part view nets out.
+CREATE TRIGGER journal_entry_reversal_mirror
+AFTER INSERT ON journal_entry
+WHEN NEW.kind = 'reversal'
+BEGIN
+    INSERT INTO payment (entry_id, amount, enrollment_id, promissory_note_id, fine_id, voids_payment_id)
+    SELECT NEW.id, -amount, enrollment_id, promissory_note_id, fine_id, id
+      FROM payment WHERE entry_id = NEW.reverses_entry_id ORDER BY id;
+    INSERT INTO journal_line (entry_id, fund_id, location_id, amount, payment_id, fee_part_id)
+    SELECT NEW.id,
+           CASE WHEN l.fund_id IS NULL OR f.semester_id = NEW.semester_id THEN l.fund_id
+                ELSE (SELECT c.fund_id FROM carry_fund c
+                       WHERE c.from_semester_id = f.semester_id AND c.to_semester_id = NEW.semester_id) END,
+           l.location_id, -l.amount,
+           (SELECT v.id FROM payment v WHERE v.voids_payment_id = l.payment_id),
+           l.fee_part_id
+      FROM journal_line l LEFT JOIN fund f ON f.id = l.fund_id
+     WHERE l.entry_id = NEW.reverses_entry_id ORDER BY l.id;
+END;
+
+-- Nothing can be added to a reversal beyond its generated mirror.
+CREATE TRIGGER journal_line_reversal_generated
+BEFORE INSERT ON journal_line
+WHEN (SELECT kind FROM journal_entry WHERE id = NEW.entry_id) = 'reversal'
+ AND (SELECT COUNT(*) FROM journal_line WHERE entry_id = NEW.entry_id)
+     >= (SELECT COUNT(*) FROM journal_line
+          WHERE entry_id = (SELECT reverses_entry_id FROM journal_entry WHERE id = NEW.entry_id))
+BEGIN
+    SELECT RAISE(ABORT, 'a reversal''s lines are generated from the original; nothing can be added');
+END;
+
+CREATE TRIGGER payment_reversal_generated
+BEFORE INSERT ON payment
+WHEN (SELECT kind FROM journal_entry WHERE id = NEW.entry_id) = 'reversal'
+ AND (SELECT COUNT(*) FROM payment WHERE entry_id = NEW.entry_id)
+     >= (SELECT COUNT(*) FROM payment
+          WHERE entry_id = (SELECT reverses_entry_id FROM journal_entry WHERE id = NEW.entry_id))
+BEGIN
+    SELECT RAISE(ABORT, 'a reversal''s payments are generated from the original; nothing can be added');
+END;
+
+-- A voiding payment sits on the reversal of the voided payment's entry and
+-- mirrors it exactly.
+CREATE TRIGGER payment_void_matches
+BEFORE INSERT ON payment
+WHEN NEW.voids_payment_id IS NOT NULL
+ AND (NEW.entry_id IS NOT (SELECT r.id FROM journal_entry r JOIN payment p ON p.entry_id = r.reverses_entry_id
+                            WHERE p.id = NEW.voids_payment_id)
+      OR NOT EXISTS (SELECT 1 FROM payment p
+                      WHERE p.id = NEW.voids_payment_id AND p.amount = -NEW.amount
+                        AND p.enrollment_id IS NEW.enrollment_id
+                        AND p.promissory_note_id IS NEW.promissory_note_id
+                        AND p.fine_id IS NEW.fine_id))
+BEGIN
+    SELECT RAISE(ABORT, 'a voiding payment must mirror the payment it voids, on that entry''s reversal');
 END;
 
 -- promissory_note.status is kept by the database from its payments: 'paid'
@@ -389,6 +518,14 @@ WHEN (NEW.status = 'paid' AND COALESCE((SELECT SUM(amount) FROM payment WHERE pr
   OR (NEW.status = 'void' AND COALESCE((SELECT SUM(amount) FROM payment WHERE promissory_note_id = OLD.id), 0) <> 0)
 BEGIN
     SELECT RAISE(ABORT, 'promissory note status must match its payments');
+END;
+
+CREATE TRIGGER enrollment_charge_no_delete_after_payment
+BEFORE DELETE ON enrollment_charge
+WHEN EXISTS (SELECT 1 FROM payment p LEFT JOIN promissory_note n ON n.id = p.promissory_note_id
+              WHERE p.enrollment_id = OLD.enrollment_id OR n.enrollment_id = OLD.enrollment_id)
+BEGIN
+    SELECT RAISE(ABORT, 'an enrollment charge cannot be removed once payments exist');
 END;
 
 -- ---------------------------------------------------------------------------
@@ -418,3 +555,18 @@ SELECT en.id AS enrollment_id, fp.id AS fee_part_id, fp.fund_id, fp.amount AS pa
 FROM enrollment en
 JOIN enrollment_charge c ON c.enrollment_id = en.id
 JOIN fee_part fp ON fp.fee_item_id = c.fee_item_id;
+
+-- Booklet receipts with their storno state, for the receipt register and the
+-- duplicate-number check (a replacement shares its original's number on
+-- purpose and is not a duplicate).
+CREATE VIEW collection_receipt_audit AS
+SELECT c.id AS receipt_id, c.semester_id, c.receipt_no, c.serial, c.receipt_date, c.payer_name,
+       c.entry_id, c.replaces_receipt_id, n.id AS replaced_by_receipt_id,
+       r.id AS reversed_by_entry_id,
+       CASE WHEN c.status = 'void'  THEN 'void'
+            WHEN r.id IS NOT NULL   THEN 'reversed'
+            WHEN c.replaces_receipt_id IS NOT NULL THEN 'replacement'
+            ELSE 'active' END AS status
+FROM collection_receipt c
+LEFT JOIN journal_entry r      ON r.reverses_entry_id = c.entry_id
+LEFT JOIN collection_receipt n ON n.replaces_receipt_id = c.id;
