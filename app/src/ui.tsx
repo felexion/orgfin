@@ -210,7 +210,8 @@ export function FormModal({
   children,
 }: {
   title: string;
-  submit: string;
+  /** Left out when there is only something to see. */
+  submit?: string;
   /** Return false to stay open. */
   onSubmit: () => Promise<unknown>;
   onClose: () => void;
@@ -248,14 +249,16 @@ export function FormModal({
             <Button variant="default" onClick={onClose} disabled={busy}>
               Close
             </Button>
-            <Button
-              type="submit"
-              loading={busy}
-              disabled={disabled}
-              color={danger ? "red" : undefined}
-            >
-              {submit}
-            </Button>
+            {submit && (
+              <Button
+                type="submit"
+                loading={busy}
+                disabled={disabled}
+                color={danger ? "red" : undefined}
+              >
+                {submit}
+              </Button>
+            )}
           </Group>
         </Stack>
       </form>

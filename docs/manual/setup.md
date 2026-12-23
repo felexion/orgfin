@@ -17,7 +17,7 @@ Then choose **Set up a new organization**. If you are moving from another comput
 
 ### 1. Organization
 
-Enter the name and a short code. The code has 1 to 16 capital letters or digits, such as `JITS`, and appears in document numbers. The contact line is printed under the organization's name.
+Enter the name and a short code. The code has 1 to 16 capital letters or digits, such as `SCS`, and appears in document numbers. The contact line is printed under the organization's name.
 
 The usual contingency is 10%, receipts are due after 7 days, and liquidation is due after 15 days. Change them if your rules differ.
 

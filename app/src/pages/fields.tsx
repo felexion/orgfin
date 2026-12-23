@@ -55,7 +55,7 @@ export function OrganizationFields({ value: v, onChange }: Edit<Organization>) {
           label="Short code"
           description="Used in document numbers"
           inputWrapperOrder={["label", "input", "description"]}
-          placeholder="JITS"
+          placeholder="SCS"
           required
           w={170}
           value={v.shortCode}

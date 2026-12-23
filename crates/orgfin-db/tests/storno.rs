@@ -3,7 +3,7 @@
 //!
 //! Members and amounts are invented.
 
-// Amounts are written as pesos_centavos, e.g. 4_920_00 = PHP 4,920.00.
+// Amounts are written as pesos_centavos, e.g. 3_150_00 = PHP 3,150.00.
 #![allow(clippy::inconsistent_digit_grouping)]
 
 mod common;
@@ -138,7 +138,7 @@ fn payment_keyed_as_100_instead_of_1000_is_corrected() {
         .unwrap();
     assert_eq!(left, 0, "every fee part exactly paid");
     assert_eq!(fund_balance(&tx, o.shirt), 350_00);
-    assert_eq!(fund_balance(&tx, o.sa), 215_00);
+    assert_eq!(fund_balance(&tx, o.sa), 205_00);
     assert_eq!(location_balance(&tx, o.cash), 1_000_00);
 
     // The audit trail keeps all three, flagged and linked.
@@ -269,7 +269,7 @@ fn payment_for_the_wrong_member_is_moved() {
     .unwrap();
     assert_eq!(paid(&tx, en_a), 0);
     assert_eq!(paid(&tx, en_b), 650_00);
-    assert_eq!(fund_balance(&tx, o.mf), 25_00);
+    assert_eq!(fund_balance(&tx, o.mf), 30_00);
 }
 
 #[test]

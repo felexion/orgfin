@@ -12,7 +12,7 @@
 //! The crate computes every split; the test checks the lines it wrote against
 //! an independent copy of the pro rata rule (`common::pro_rata`).
 
-// Amounts are written as pesos_centavos, e.g. 4_920_00 = PHP 4,920.00.
+// Amounts are written as pesos_centavos, e.g. 3_150_00 = PHP 3,150.00.
 #![allow(clippy::inconsistent_digit_grouping)]
 
 mod common;
@@ -161,7 +161,7 @@ fn enrollment_session_pro_rata_and_promissory_notes() {
     );
     let lines = entry_lines(&tx, e);
     assert_eq!(lines, oracle(&o, 650_00, &charge_parts(&s, false)));
-    assert_eq!(amounts(&lines), vec![25_00, 75_00, 215_00, 200_00, 135_00]);
+    assert_eq!(amounts(&lines), vec![30_00, 80_00, 205_00, 200_00, 135_00]);
     // Paying more than is owed is refused.
     expect_err(
         postings::record_collection(
@@ -207,7 +207,7 @@ fn enrollment_session_pro_rata_and_promissory_notes() {
     assert_eq!(lines, oracle(&o, 400_00, &charge_parts(&s, true)));
     assert_eq!(
         amounts(&lines),
-        vec![10_00, 30_00, 86_00, 80_00, 54_00, 140_00]
+        vec![12_00, 32_00, 82_00, 80_00, 54_00, 140_00]
     );
     let pn_b = postings::issue_fee_note(&tx, &note(en_b), NOW).unwrap();
     let (amount, due): (i64, String) = tx
@@ -240,7 +240,7 @@ fn enrollment_session_pro_rata_and_promissory_notes() {
     );
     let lines = entry_lines(&tx, e);
     assert_eq!(lines, oracle(&o, 300_00, &charge_parts(&s, false)));
-    assert_eq!(amounts(&lines), vec![11_54, 34_62, 99_23, 92_31, 62_30]);
+    assert_eq!(amounts(&lines), vec![13_85, 36_92, 94_62, 92_31, 62_30]);
     let pn_c = postings::issue_fee_note(&tx, &note(en_c), NOW).unwrap();
 
     // A note cannot be marked paid by hand; only payments do that.
@@ -252,7 +252,10 @@ fn enrollment_session_pro_rata_and_promissory_notes() {
         "must match its payments",
     );
     // C cannot hold a second fee note while one is open.
-    expect_err(postings::issue_fee_note(&tx, &note(en_c), NOW), "UNIQUE");
+    expect_err(
+        postings::issue_fee_note(&tx, &note(en_c), NOW),
+        "settle that first",
+    );
 
     tx.execute(
         "UPDATE enrollment_session SET closed_at = '2026-08-12T17:00:00Z', counted_cash = 135000 WHERE id = ?1",
@@ -264,7 +267,7 @@ fn enrollment_session_pro_rata_and_promissory_notes() {
     // Session close: expected cash = counted, so no over/short.
     assert_eq!(location_balance(&conn, o.cash), 1_350_00);
     // Cash basis: B's and C's promised money is in no fund yet.
-    assert_eq!(fund_balance(&conn, o.mf), 25_00 + 10_00 + 11_54);
+    assert_eq!(fund_balance(&conn, o.mf), 30_00 + 12_00 + 13_85);
     assert_eq!(fund_balance(&conn, o.shirt), 140_00);
 
     // B pays on time: the payment settles each part's exact remainder.
@@ -272,7 +275,7 @@ fn enrollment_session_pro_rata_and_promissory_notes() {
     let rest = outstanding(&tx, en_b);
     assert_eq!(
         rest.iter().map(|p| p.2).collect::<Vec<_>>(),
-        vec![15_00, 45_00, 129_00, 120_00, 81_00, 210_00]
+        vec![18_00, 48_00, 123_00, 120_00, 81_00, 210_00]
     );
     let e = collect(
         &tx,
@@ -352,7 +355,7 @@ fn enrollment_session_pro_rata_and_promissory_notes() {
     );
 
     // Funds: MF got A 25.00 + B 10.00 + 15.00 + C 11.54.
-    assert_eq!(fund_balance(&conn, o.mf), 61_54);
+    assert_eq!(fund_balance(&conn, o.mf), 73_85);
     assert_eq!(fund_balance(&conn, o.shirt), 350_00);
     assert_eq!(fund_balance(&conn, o.overdue), 350_00);
     assert_eq!(location_balance(&conn, o.cash), 2_300_00);
@@ -671,7 +674,7 @@ fn promissory_note_cap_uses_expected_headcount() {
     let o = seed(&conn);
     let s = schedule(&conn, &o);
     let tx = conn.transaction().unwrap();
-    // floor(398 x 10%) = 39; lower the headcount to make the cap 1.
+    // floor(360 x 10%) = 36; lower the headcount to make the cap 1.
     tx.execute(
         "UPDATE semester SET expected_members = 19 WHERE id = ?1",
         [o.sem],

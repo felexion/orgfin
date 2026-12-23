@@ -25,7 +25,7 @@ Every numbered document follows one pattern:
 
 | Part | Becomes |
 | --- | --- |
-| `{org}` | The short code, such as `JITS` |
+| `{org}` | The short code, such as `SCS` |
 | `{doc}` | The kind of document: `DV`, `LR` for a liquidation report, `CRR` for a cash return receipt, `ML` for a member list |
 | `{ay}` | The school year in four digits, such as `2627` |
 | `{yyyy}` | The calendar year |

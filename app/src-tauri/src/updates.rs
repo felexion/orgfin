@@ -121,6 +121,17 @@ mod tests {
     }
 
     #[test]
+    fn numbered_test_versions_follow_each_other() {
+        let one =
+            |tag: &str| format!(r#"[{{"tag_name": "{tag}", "published_at": null, "body": null}}]"#);
+        let newer = |tag: &str, current: &str| newest(&one(tag), current).unwrap().newer;
+        assert!(newer("v0.2.0-alpha.1", "0.2.0-alpha"));
+        assert!(newer("v0.2.0-alpha.10", "0.2.0-alpha.2"));
+        assert!(newer("v0.2.0", "0.2.0-alpha.10"));
+        assert!(!newer("v0.2.0-alpha.1", "0.2.0-alpha.1"));
+    }
+
+    #[test]
     fn a_strange_answer_is_refused() {
         assert!(newest("<html>", "0.2.0").is_err());
     }

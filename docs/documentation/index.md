@@ -37,7 +37,7 @@ The setup wizard offers the funds JITS uses. An organization can leave some out 
 - Department T-Shirt Fund
 - Overdue Promissory Payment Fund
 
-The Fines and Overdue Promissory funds exist, but the screens that would fill them are [not built yet](./status).
+The Overdue Promissory fund receives [promissory notes](/manual/notes) that are paid after the promised date.
 
 A **restricted** fund can be budgeted or spent only when a resolution is marked as authorizing its use. Fees can't be collected into one.
 
@@ -78,7 +78,7 @@ Nothing in the journal is edited or deleted. Undoing an entry adds a second one 
 
 ## Document numbers
 
-DVs are numbered automatically, for example `ORGFIN-JITS-DV-AY2627-001`. The parts are the organization's short code, the academic year and a number that restarts every academic year. [Settings](/manual/settings#documents) can change the pattern. A number is never used twice.
+DVs are numbered automatically, for example `ORGFIN-SCS-DV-AY2627-001`. The parts are the organization's short code, the academic year and a number that restarts every academic year. [Settings](/manual/settings#documents) can change the pattern. A number is never used twice.
 
 ## Going deeper
 

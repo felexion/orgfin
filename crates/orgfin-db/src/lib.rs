@@ -30,6 +30,8 @@ pub const MIGRATION_SCRIPTS: &[&str] = &[
     include_str!("../migrations/0003_enrollment_mode.sql"),
     include_str!("../migrations/0004_neutral_accent.sql"),
     include_str!("../migrations/0005_liquidation.sql"),
+    include_str!("../migrations/0006_fines.sql"),
+    include_str!("../migrations/0007_notes.sql"),
 ];
 
 /// Schema version this build understands (SQLite `user_version`).

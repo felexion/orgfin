@@ -10,10 +10,11 @@ All names, numbers and amounts in the pictures are invented.
 1. [Set up the books](/manual/setup): the organization, the school year, the officers, the funds and the opening balances.
 2. [Set the backup passphrase](/manual/backup) and give the recovery sheet to the Adviser.
 3. [Take enrollment payments](/manual/enrollment) and print the member list.
-4. [Record other income](/manual/income) and deposit the cash in the bank.
-5. [Record resolutions, projects and budgets](/manual/budgets).
-6. [Spend money](/manual/expenses): prepare the expense, issue the Disbursement Voucher (DV), and release the cash.
-7. [Liquidate it](/manual/liquidation): enter the receipts, take back the unspent cash, and issue the report.
+4. [Record attendance at events](/manual/fines) and collect the fines.
+5. [Record other income](/manual/income) and deposit the cash in the bank.
+6. [Record resolutions, projects and budgets](/manual/budgets).
+7. [Spend money](/manual/expenses): prepare the expense, issue the Disbursement Voucher (DV), and release the cash.
+8. [Liquidate it](/manual/liquidation): enter the receipts, take back the unspent cash, and issue the report.
 
 ## The Overview page
 

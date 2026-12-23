@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Amounts and dates as people read them on documents.
 
-/// `1256310` as `PHP 12,563.10`.
+/// `928180` as `PHP 9,281.80`.
 pub fn php(centavos: i64) -> String {
     let sign = if centavos < 0 { "-" } else { "" };
     format!("{sign}PHP {}", amount(centavos.unsigned_abs()))
@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn amounts() {
-        assert_eq!(php(12_563_10), "PHP 12,563.10");
+        assert_eq!(php(9_281_80), "PHP 9,281.80");
         assert_eq!(php(0), "PHP 0.00");
         assert_eq!(php(-5), "-PHP 0.05");
         assert_eq!(php(100_000_000_00), "PHP 100,000,000.00");
@@ -139,8 +139,8 @@ mod tests {
             "FIVE THOUSAND FOUR HUNDRED ONE PESOS ONLY"
         );
         assert_eq!(
-            in_words(12_563_10),
-            "TWELVE THOUSAND FIVE HUNDRED SIXTY-THREE PESOS AND TEN CENTAVOS ONLY"
+            in_words(9_281_80),
+            "NINE THOUSAND TWO HUNDRED EIGHTY-ONE PESOS AND EIGHTY CENTAVOS ONLY"
         );
         assert_eq!(in_words(1_01), "ONE PESO AND ONE CENTAVO ONLY");
         assert_eq!(in_words(50), "ZERO PESOS AND FIFTY CENTAVOS ONLY");

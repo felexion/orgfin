@@ -162,7 +162,7 @@ fn an_enrollment_day() {
     refused(enrollment::resume_session(a.db(), day1), "already running");
 
     // The box is 10 pesos short. It is recorded and nothing is posted.
-    let end = enrollment::end_session(a.db(), day1, 1_750_00).unwrap();
+    let end = enrollment::end_session(a.db(), day1, 1_750_00, &[]).unwrap();
     assert_eq!(
         (end.state, end.expected_cash, end.counted_cash),
         ("ended", 1_760_00, Some(1_750_00))
@@ -172,7 +172,10 @@ fn an_enrollment_day() {
         enrollment::resume_session(a.db(), day1),
         "can't be reopened",
     );
-    refused(enrollment::end_session(a.db(), day1, 0), "already ended");
+    refused(
+        enrollment::end_session(a.db(), day1, 0, &[]),
+        "already ended",
+    );
     refused(
         enrollment::collect(a.db(), &pay(day1, ben, 390_00, "0104")),
         "ended",
@@ -199,7 +202,7 @@ fn a_wrong_receipt_is_corrected_after_the_day_ended() {
     let e = enrollment::collect(a.db(), &pay(s, ana, 650_00, "0110"))
         .unwrap()
         .entry_id;
-    enrollment::end_session(a.db(), s, 800_00).unwrap();
+    enrollment::end_session(a.db(), s, 800_00, &[]).unwrap();
     let mut fix = CorrectionInput {
         entry_id: e,
         amount: 100_00,
@@ -308,7 +311,7 @@ fn the_membership_list_exports() {
         Ok(())
     })
     .unwrap();
-    assert_eq!(first, "ORGFIN-JITS-ML-AY2627-001");
+    assert_eq!(first, "ORGFIN-SCS-ML-AY2627-001");
     keep("members.pdf", &pdf);
     assert!(pages(&pdf) > 1);
     let mut xlsx = Vec::new();
@@ -343,7 +346,7 @@ fn files_stay_with_their_record_and_its_backup() {
         a.db(),
         &ResolutionInput {
             id: None,
-            number: "47".into(),
+            number: "21".into(),
             title: "Sample".into(),
             adopted_on: TODAY.into(),
             sponsor_name: None,
@@ -354,7 +357,7 @@ fn files_stay_with_their_record_and_its_backup() {
     )
     .unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let scan = dir.path().join("Resolution 47.exe.pdf");
+    let scan = dir.path().join("Resolution 21.exe.pdf");
     fs::write(&scan, b"%PDF-1.7 sample").unwrap();
     let target = Target::Resolution(res);
     let id = files::add(a.db(), &store, target, &scan).unwrap();
@@ -379,10 +382,10 @@ fn files_stay_with_their_record_and_its_backup() {
     backup::restore(&mut a.conn, &store, &out, PASS, None).unwrap();
     assert_eq!(
         files::list(a.db(), target).unwrap()[0].name,
-        "Resolution 47.exe.pdf"
+        "Resolution 21.exe.pdf"
     );
     let (stem, ext, bytes) = files::read(a.db(), &store, id).unwrap();
-    assert_eq!((stem.ends_with("Resolution 47.exe"), ext), (true, "pdf"));
+    assert_eq!((stem.ends_with("Resolution 21.exe"), ext), (true, "pdf"));
     assert_eq!(bytes, b"%PDF-1.7 sample");
 }
 

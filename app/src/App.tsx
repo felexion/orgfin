@@ -15,14 +15,17 @@ import { Fragment, type ReactNode, useCallback, useEffect, useState } from "reac
 import { type Appearance, api, type Opened } from "./api";
 import { php } from "./money";
 import { Backup, RestoreModal } from "./pages/Backup";
+import { Clearance } from "./pages/Clearance";
 import { Enrollment } from "./pages/Enrollment";
 import { ExpensePage, Expenses } from "./pages/Expenses";
+import { Fines } from "./pages/Fines";
 import { Funds } from "./pages/Funds";
 import { Help } from "./pages/Help";
 import { Journal } from "./pages/Journal";
 import { LiquidationPage, Liquidations } from "./pages/Liquidation";
 import { Login } from "./pages/Login";
 import { Members } from "./pages/Members";
+import { Notes } from "./pages/Notes";
 import { Overview } from "./pages/Overview";
 import { Resolutions } from "./pages/Resolutions";
 import { Search } from "./pages/Search";
@@ -38,6 +41,9 @@ export type Page =
   | "funds"
   | "enrollment"
   | "members"
+  | "fines"
+  | "notes"
+  | "clearance"
   | "resolutions"
   | "expenses"
   | "vouchers"
@@ -67,6 +73,9 @@ export const NAV: { part: string | null; items: Item[] }[] = [
         "Members",
         "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21v-3l3-3h8l3 3v3M16 3.5a4 4 0 010 7M19 15l3 3v3",
       ],
+      ["fines", "Events and fines", "M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"],
+      ["notes", "Promissory notes", "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17c1-2 2-2 3 0s2 1 4-1"],
+      ["clearance", "Clearance", "M12 3a9 9 0 100 18 9 9 0 000-18zM8 12l3 3 5-6"],
     ],
   },
   {
@@ -231,6 +240,9 @@ function Main({ start, version }: { start: Opened; version: string }) {
     funds: () => <Funds />,
     enrollment: () => <Enrollment session={id} go={go} />,
     members: () => <Members find={find ?? ""} />,
+    fines: () => <Fines />,
+    notes: () => <Notes />,
+    clearance: () => <Clearance />,
     resolutions: () => <Resolutions />,
     expenses: () => (id === undefined ? <Expenses go={go} /> : <ExpensePage id={id} go={go} />),
     vouchers: () => <Vouchers go={go} />,

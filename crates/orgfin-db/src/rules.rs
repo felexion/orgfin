@@ -57,10 +57,10 @@ mod tests {
 
     #[test]
     fn shares_always_sum_to_the_amount() {
-        for amount in [0, 1, 99, 300_00, 763_10, 1_000_00, 12_563_10] {
+        for amount in [0, 1, 99, 300_00, 591_80, 1_000_00, 9_281_80] {
             for weights in [
-                vec![25_00, 75_00, 215_00, 200_00, 135_00],
-                vec![4_920_00, 3_934_70, 3_708_40],
+                vec![30_00, 80_00, 205_00, 200_00, 135_00],
+                vec![3_150_00, 3_415_30, 2_716_50],
                 vec![1, 1, 1],
                 vec![0, 5, 0, 7, 0],
             ] {
@@ -78,15 +78,15 @@ mod tests {
     #[test]
     fn known_splits() {
         assert_eq!(
-            pro_rata(300_00, &[25_00, 75_00, 215_00, 200_00, 135_00]).unwrap(),
-            vec![11_54, 34_62, 99_23, 92_31, 62_30]
+            pro_rata(300_00, &[30_00, 80_00, 205_00, 200_00, 135_00]).unwrap(),
+            vec![13_85, 36_92, 94_62, 92_31, 62_30]
         );
         assert_eq!(
-            pro_rata(763_10, &[4_920_00, 3_934_70, 3_708_40]).unwrap(),
-            vec![298_85, 239_00, 225_25]
+            pro_rata(591_80, &[3_150_00, 3_415_30, 2_716_50]).unwrap(),
+            vec![200_84, 217_76, 173_20]
         );
         // Paying the whole outstanding amount gives exactly the outstanding parts.
-        let outstanding = [15_00, 45_00, 129_00, 120_00, 81_00, 210_00];
+        let outstanding = [18_00, 48_00, 123_00, 120_00, 81_00, 210_00];
         assert_eq!(
             pro_rata(600_00, &outstanding).unwrap(),
             outstanding.to_vec()
@@ -102,7 +102,7 @@ mod tests {
 
     #[test]
     fn contingency_and_minimum() {
-        assert_eq!(contingency(11_421_00, 1000), 1_142_10);
+        assert_eq!(contingency(8_438_00, 1000), 843_80);
         assert_eq!(min_share(650_00, 4000), 260_00);
         assert_eq!(min_share(1_000_00, 4000), 400_00);
         assert_eq!(min_share(1, 4000), 1);

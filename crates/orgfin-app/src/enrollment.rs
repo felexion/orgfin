@@ -17,6 +17,8 @@ use serde_json::json;
 use crate::common::{
     audit, check_order, clean, now, open_semester, parse_date, required, rule, total, Res,
 };
+use crate::notes::{check_no_note_after, open_fee_note};
+use crate::soc::save_count;
 use crate::text::php;
 
 /// Day 1 to 4 serve that year level; day 5 serves late and irregular students.
@@ -234,6 +236,8 @@ pub struct Member {
     pub paid: Option<i64>,
     /// Optional items on the charge.
     pub items: Vec<i64>,
+    /// The unpaid promissory note on this semester's balance.
+    pub note_id: Option<i64>,
 }
 
 /// `Cruz, Ana M. Jr.`
@@ -333,7 +337,8 @@ pub fn list_members(conn: &Connection) -> Res<Vec<Member>> {
     let mut rows: Vec<Member> = conn
         .prepare(
             "SELECT m.id, m.student_id, m.last_name, m.first_name, m.middle_name, m.suffix, m.year_level,
-                    m.track, b.charged, b.paid
+                    m.track, b.charged, b.paid,
+                    (SELECT n.id FROM promissory_note n WHERE n.enrollment_id = b.enrollment_id AND n.status = 'open')
                FROM member m
                LEFT JOIN enrollment_balance b ON b.member_id = m.id AND b.semester_id = ?1
               WHERE m.anonymized_at IS NULL
@@ -355,6 +360,7 @@ pub fn list_members(conn: &Connection) -> Res<Vec<Member>> {
                 charged: r.get(8)?,
                 paid: r.get(9)?,
                 items: Vec::new(),
+                note_id: r.get(10)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -400,6 +406,9 @@ pub struct Session {
     /// How many of them have paid in full.
     pub paid_in_full: i64,
     pub collectors: Vec<String>,
+    /// The Summary of Collection issued for it.
+    pub soc_document_id: Option<i64>,
+    pub soc_number: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -414,6 +423,8 @@ pub struct ReceiptRow {
     pub status: String,
     /// Another receipt record this semester has the same number.
     pub duplicate: bool,
+    /// `fees`, `fines` or `note`. A spoiled receipt pays for nothing.
+    pub pays: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -443,7 +454,8 @@ fn session_columns() -> String {
                 (SELECT COUNT(*) FROM enrollment e JOIN enrollment_balance b ON b.enrollment_id = e.id
                   WHERE e.session_id = s.id AND b.paid > 0),
                 (SELECT COUNT(*) FROM enrollment e JOIN enrollment_balance b ON b.enrollment_id = e.id
-                  WHERE e.session_id = s.id AND b.paid > 0 AND b.paid >= b.charged)
+                  WHERE e.session_id = s.id AND b.paid > 0 AND b.paid >= b.charged),
+                s.soc_document_id, (SELECT number FROM document WHERE id = s.soc_document_id)
            FROM enrollment_session s"
     )
 }
@@ -465,6 +477,8 @@ fn read_session(r: &Row) -> rusqlite::Result<Session> {
         members: r.get(9)?,
         paid_in_full: r.get(10)?,
         collectors: Vec::new(),
+        soc_document_id: r.get(11)?,
+        soc_number: r.get(12)?,
     })
 }
 
@@ -507,20 +521,27 @@ fn load_session(conn: &Connection, id: i64) -> Res<Session> {
     Ok(s)
 }
 
-pub fn get_session(conn: &Connection, id: i64) -> Res<SessionDetail> {
-    let session = load_session(conn, id)?;
-    let receipts: Vec<ReceiptRow> = conn
-        .prepare(
+/// Booklet receipts matching a condition on `c` with one id, newest first.
+pub(crate) fn receipt_rows(
+    conn: &Connection,
+    condition: &'static str,
+    id: i64,
+) -> Res<Vec<ReceiptRow>> {
+    let rows = conn
+        .prepare(&format!(
             "SELECT c.entry_id, c.receipt_no, c.receipt_date, c.payer_name,
                     (SELECT COALESCE(SUM(p.amount), 0) FROM payment p WHERE p.entry_id = c.entry_id),
                     a.status,
                     a.status <> 'reversed' AND EXISTS (
                         SELECT 1 FROM collection_receipt_audit o
                          WHERE o.semester_id = c.semester_id AND o.receipt_no = c.receipt_no
-                           AND o.receipt_id <> c.id AND o.status <> 'reversed')
+                           AND o.receipt_id <> c.id AND o.status <> 'reversed'),
+                    (SELECT CASE WHEN p.fine_id IS NOT NULL THEN 'fines'
+                                 WHEN p.promissory_note_id IS NOT NULL THEN 'note' ELSE 'fees' END
+                       FROM payment p WHERE p.entry_id = c.entry_id LIMIT 1)
                FROM collection_receipt c JOIN collection_receipt_audit a ON a.receipt_id = c.id
-              WHERE c.session_id = ?1 ORDER BY c.id DESC",
-        )?
+              WHERE {condition} ORDER BY c.id DESC"
+        ))?
         .query_map([id], |r| {
             Ok(ReceiptRow {
                 entry_id: r.get(0)?,
@@ -530,9 +551,16 @@ pub fn get_session(conn: &Connection, id: i64) -> Res<SessionDetail> {
                 amount: r.get(4)?,
                 status: r.get(5)?,
                 duplicate: r.get(6)?,
+                pays: r.get(7)?,
             })
         })?
         .collect::<Result<_, _>>()?;
+    Ok(rows)
+}
+
+pub fn get_session(conn: &Connection, id: i64) -> Res<SessionDetail> {
+    let session = load_session(conn, id)?;
+    let receipts = receipt_rows(conn, "c.session_id = ?1", id)?;
     // The highest number in use, since a skipped page may be recorded late. A
     // reversed one is left out: it may have been typed wrong.
     let mut live = receipts
@@ -555,7 +583,7 @@ pub fn get_session(conn: &Connection, id: i64) -> Res<SessionDetail> {
 }
 
 /// `0099` to `0100`. `None` when the number isn't all digits.
-fn following(receipt_no: &str) -> Option<String> {
+pub(crate) fn following(receipt_no: &str) -> Option<String> {
     if receipt_no.is_empty() || !receipt_no.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
@@ -717,9 +745,28 @@ pub fn resume_session(conn: &mut Connection, id: i64) -> Res<()> {
 
 /// Ends a running or paused session for good. A cash difference is recorded,
 /// not posted: the treasurer finds the wrong receipt and corrects that.
-pub fn end_session(conn: &mut Connection, id: i64, counted_cash: i64) -> Res<Session> {
+///
+/// `pieces` is the count by bill and coin, in centavos and number of pieces.
+/// Empty when only the total was typed.
+pub fn end_session(
+    conn: &mut Connection,
+    id: i64,
+    counted_cash: i64,
+    pieces: &[(i64, i64)],
+) -> Res<Session> {
     if counted_cash < 0 {
         return Err(rule("The counted cash can't be negative."));
+    }
+    let pieces: Vec<(i64, i64)> = pieces.iter().copied().filter(|p| p.1 != 0).collect();
+    if pieces.iter().any(|(d, n)| *d <= 0 || *n < 0) {
+        return Err(rule("The number of bills and coins can't be negative."));
+    }
+    if !pieces.is_empty()
+        && total(pieces.iter().map(|(d, n)| d.saturating_mul(*n)))? != counted_cash
+    {
+        return Err(rule(
+            "The bills and coins don't add up to the counted cash.",
+        ));
     }
     let tx = conn.transaction()?;
     let s = load_session(&tx, id)?;
@@ -739,6 +786,7 @@ pub fn end_session(conn: &mut Connection, id: i64, counted_cash: i64) -> Res<Ses
         None,
         Some(json!({ "expected": s.expected_cash, "counted": counted_cash })),
     )?;
+    save_count(&tx, id, &pieces)?;
     let ended = load_session(&tx, id)?;
     tx.commit()?;
     Ok(ended)
@@ -748,7 +796,7 @@ pub fn end_session(conn: &mut Connection, id: i64, counted_cash: i64) -> Res<Ses
 // Collecting
 // ---------------------------------------------------------------------------
 
-fn running(tx: &Transaction, id: i64, date: &str) -> Res<Session> {
+pub(crate) fn running(tx: &Transaction, id: i64, date: &str) -> Res<Session> {
     let s = load_session(tx, id)?;
     match s.state {
         "running" => {}
@@ -821,7 +869,15 @@ pub fn collect(conn: &mut Connection, input: &CollectInput) -> Res<Collected> {
             )?;
             (id, true)
         }
-        Some((id, _)) => (id, false),
+        Some((id, _)) => {
+            if let Some(note) = open_fee_note(&tx, id)? {
+                return Err(rule(format!(
+                    "{name} signed a promissory note for the {} left. Record its payment on the Promissory notes page.",
+                    php(note)
+                )));
+            }
+            (id, false)
+        }
         None => {
             let id = postings::enroll_member(
                 &tx,
@@ -953,6 +1009,9 @@ pub fn correct(conn: &mut Connection, input: &CorrectionInput) -> Res<i64> {
     let sem = open_semester(&tx)?;
     let o = receipt_of(&tx, input.entry_id)?;
     check_order("The receipt", &o.date, "The date", &input.date)?;
+    if input.amount != o.amount {
+        check_no_note_after(&tx, input.entry_id)?;
+    }
     let (charged, paid) = balance(&tx, o.enrollment)?;
     let before = paid - o.amount;
     check_amount(
@@ -1047,6 +1106,7 @@ pub fn undo(conn: &mut Connection, entry: i64, date: &str, reason: &str, by: &st
     let tx = conn.transaction()?;
     let o = receipt_of(&tx, entry)?;
     check_order("The receipt", &o.date, "The date", date)?;
+    check_no_note_after(&tx, entry)?;
     let id = postings::reverse_entry(&tx, entry, date, &reason, &by, &now())?;
     audit(
         &tx,

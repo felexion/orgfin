@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Income and deposits
 
-Use the **Income and deposits** page for money that does not come from enrollment, such as shirt collections, fines and income-generating projects. Enrollment payments belong on the [Enrollment](/manual/enrollment) page.
+Use the **Income and deposits** page for money that does not come from enrollment, such as shirt collections and income-generating projects. Enrollment payments belong on the [Enrollment](/manual/enrollment) page, and fines on the [Events and fines](/manual/fines) page.
 
 ![The Income and deposits page](/screens/income.png)
 
@@ -17,7 +17,7 @@ Use the **Income and deposits** page for money that does not come from enrollmen
 ![The form for recording income](/screens/income-record.png)
 
 ::: info Fines
-OrgFin can record fines you have collected under **Fines Collection**. It does not work out fines from attendance yet.
+Collect fines on the [Events and fines](/manual/fines) page, so OrgFin knows who paid. Use the category **Fines Collection** here only for a fine that is not on that sheet.
 :::
 
 ## Deposit or withdraw

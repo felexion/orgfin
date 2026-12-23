@@ -12,9 +12,9 @@ In:
 - **Setup wizard**: organization profile and short code, letterhead images, paper size and margins, academic year and current semester, officer roster, funds created from the JITS fund templates, locations (bank accounts, cash on hand, petty cash).
 - **Opening balances** by fund and location, so a treasurer starting mid-year can enter what they inherited (for example Funds from the Previous Administration in the bank).
 - **Resolutions** entered by hand, including which restricted funds a resolution authorizes.
-- **Allocations by resolution**: allocate, reallocate and multi-fund (Res. 45, 46 and 47 patterns), with the over-allocation warning.
+- **Allocations by resolution**: allocate, reallocate and multi-fund, with the over-allocation warning.
 - **Expense workflow up to release**: proposed, approved, DV issued, DV signed, cash withdrawn (or N/A for cash on hand), released. Contingency computed at 10%. DV blocked when any charged fund is short; warning when the project's allocation is short.
-- **DV PDF through Typst**, with document numbering (`ORGFIN-JITS-DV-AY2627-001`), the data snapshot, void and reissue.
+- **DV PDF through Typst**, with document numbering (`ORGFIN-SCS-DV-AY2627-001`), the data snapshot, void and reissue.
 - **Simple income entry**: an amount, a category, a fund split typed by the treasurer, and a reference. This is a stopgap so funds can grow before Enrollment Mode exists.
 - **Deposits and withdrawals** between locations.
 - **Fund balances screen**: cash, allocated and unallocated per fund, and the balance of each location.
@@ -42,13 +42,18 @@ Added to v0.2.0-alpha later, some of it brought forward from v0.3 and v1.0:
 - **Payment desk** on the session page, a checklist before the first session, and a count by bill and coin at the end.
 - **One numbering pattern** for every document, and a small "Generated with OrgFin" line on each page.
 - **The manual under Help**, and a manual check for updates.
+- **Events and fines**, brought forward from v1.0: attendance, collection with a booklet receipt, waivers, and an import of the Excel fines sheet.
+- **Promissory notes and clearance**: notes for fees and fines, on-time and late payments, an import of old notes from Excel, the Financial Clearance and the list of balances.
+- **Summary of Collection** PDF for each enrollment session.
+
+`v0.2.0-alpha.1` is the first version published for testers. The rest follows in later test versions.
 
 ## v0.2: the rest of Enrollment Mode
 
 Needed before the next enrollment opens. This is the busiest day of the treasurer's semester, so it ships on its own once it has been tried on a full mock session.
 
-- Promissory notes: 40% minimum, cap from expected headcount, one-month default due date, PN PDF, Promissory Mode with on-time and late routing.
-- Summary of Collection PDF at session close.
+- Promissory notes: 40% minimum, cap from expected headcount, one-month default due date, PN PDF, Promissory Mode with on-time and late routing. (Built in v0.2.0-alpha.)
+- Summary of Collection PDF at session close. (Built in v0.2.0-alpha.)
 - Deposit reminder after the enrollment period.
 
 ## v0.3: Reimbursements and reports
@@ -63,9 +68,9 @@ Needed before the next enrollment opens. This is the busiest day of the treasure
 ## v1.0
 
 - Semester close and the turnover export (rolls into Funds from the Previous Administration, handover PDF with unpaid notes, unliquidated expenses and booklet status, new backup passphrase).
-- Spreadsheet import with the JITS promissory sheet preset.
-- Fines: events, missed sign-ins and sign-outs, fines notes.
-- Clearance check, numbered Financial Clearance, outstanding-balances list for the President.
+- Spreadsheet import with the JITS promissory sheet preset. (Built early, in v0.2.0-alpha.)
+- Fines notes: a promissory note for fines. (Built early, in v0.2.0-alpha, like the rest of fines.)
+- Clearance check, numbered Financial Clearance, outstanding-balances list for the President. (Built early, in v0.2.0-alpha.)
 - Calendar of financial deadlines with `.ics` export.
 - Privacy tools: per-member data export, anonymization after the retention period.
 - Tauri updater (opt-in) with Philip's signing key; offline WebView2 installer.

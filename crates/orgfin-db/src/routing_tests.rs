@@ -7,7 +7,7 @@
 //! wrong, and checks that `post_entry` refuses it. The last few go around
 //! Rust entirely with raw SQL to check the triggers.
 
-// Amounts are written as pesos_centavos, e.g. 4_920_00 = PHP 4,920.00.
+// Amounts are written as pesos_centavos, e.g. 3_150_00 = PHP 3,150.00.
 #![allow(clippy::inconsistent_digit_grouping)]
 
 #[path = "../tests/common/mod.rs"]
@@ -39,9 +39,9 @@ fn open_books(tx: &Transaction, o: &Org) {
         "2026-08-10",
         &[
             at_bank(o.prev_admin, 100_000_00),
-            at_bank(o.mf, 9_950_00),
-            at_bank(o.sa, 85_570_00),
-            at_bank(o.pp, 29_850_00),
+            at_bank(o.mf, 10_800_00),
+            at_bank(o.sa, 73_800_00),
+            at_bank(o.pp, 28_800_00),
         ],
         NOW,
     )
@@ -147,7 +147,7 @@ fn shirt_money_into_student_activities_is_refused() {
     )
     .unwrap();
     assert_eq!(fund_balance(&tx, o.shirt), 350_00);
-    assert_eq!(fund_balance(&tx, o.sa), 215_00);
+    assert_eq!(fund_balance(&tx, o.sa), 205_00);
 }
 
 #[test]
@@ -342,15 +342,15 @@ fn other_income_to_the_wrong_fund_is_refused() {
 
 type FundOf = fn(&Org) -> i64;
 
-const RES47: [(FundOf, i64); 3] = [
-    (|o| o.mf, 4_920_00),
-    (|o| o.sa, 3_934_70),
-    (|o| o.pp, 3_708_40),
+const SHARES: [(FundOf, i64); 3] = [
+    (|o| o.mf, 3_150_00),
+    (|o| o.sa, 3_415_30),
+    (|o| o.pp, 2_716_50),
 ];
 
-fn res47(tx: &Transaction, o: &Org) -> (i64, i64) {
-    let shares: Vec<(i64, i64)> = RES47.iter().map(|(f, a)| (f(o), *a)).collect();
-    let (res, x) = simple_expense(tx, o, "47", &shares);
+fn multi_fund(tx: &Transaction, o: &Org) -> (i64, i64) {
+    let shares: Vec<(i64, i64)> = SHARES.iter().map(|(f, a)| (f(o), *a)).collect();
+    let (res, x) = simple_expense(tx, o, "21", &shares);
     postings::withdraw_for_expense(tx, x, o.bank, "2026-11-03", None, NOW).unwrap();
     (res, x)
 }
@@ -375,16 +375,16 @@ fn release_split_unlike_the_resolution_is_refused() {
     let (mut conn, o, _s) = db();
     let tx = conn.transaction().unwrap();
     open_books(&tx, &o);
-    let (res, x) = res47(&tx, &o);
+    let (res, x) = multi_fund(&tx, &o);
 
-    // Same 12,563.10 total, wrong per-fund amounts.
+    // Same 9,281.80 total, wrong per-fund amounts.
     misrouted(post_entry(
         &tx,
         &release(
             &o,
             res,
             x,
-            &[(o.mf, 5_000_00), (o.sa, 3_854_70), (o.pp, 3_708_40)],
+            &[(o.mf, 3_230_00), (o.sa, 3_335_30), (o.pp, 2_716_50)],
         ),
         NOW,
     ));
@@ -395,19 +395,19 @@ fn release_split_unlike_the_resolution_is_refused() {
             &o,
             res,
             x,
-            &[(o.mf, 4_920_00), (o.std, 3_934_70), (o.pp, 3_708_40)],
+            &[(o.mf, 3_150_00), (o.std, 3_415_30), (o.pp, 2_716_50)],
         ),
         NOW,
     ));
     // Right lines, wrong resolution cited.
-    let other = resolution(&tx, o.ay, "48", "Another resolution", "2026-10-21");
+    let other = resolution(&tx, o.ay, "22", "Another resolution", "2026-10-21");
     let r = post_entry(
         &tx,
         &release(
             &o,
             other,
             x,
-            &[(o.mf, 4_920_00), (o.sa, 3_934_70), (o.pp, 3_708_40)],
+            &[(o.mf, 3_150_00), (o.sa, 3_415_30), (o.pp, 2_716_50)],
         ),
         NOW,
     );
@@ -422,7 +422,7 @@ fn release_split_unlike_the_resolution_is_refused() {
             &o,
             res,
             x,
-            &[(o.mf, 4_920_00), (o.sa, 3_934_70), (o.pp, 3_708_40)],
+            &[(o.mf, 3_150_00), (o.sa, 3_415_30), (o.pp, 2_716_50)],
         ),
         NOW,
     )
@@ -434,8 +434,8 @@ fn wrong_withdrawal_and_cash_return_are_refused() {
     let (mut conn, o, _s) = db();
     let tx = conn.transaction().unwrap();
     open_books(&tx, &o);
-    let shares: Vec<(i64, i64)> = RES47.iter().map(|(f, a)| (f(&o), *a)).collect();
-    let (_res, x) = simple_expense(&tx, &o, "47", &shares);
+    let shares: Vec<(i64, i64)> = SHARES.iter().map(|(f, a)| (f(&o), *a)).collect();
+    let (_res, x) = simple_expense(&tx, &o, "21", &shares);
 
     // A withdrawal for more than the DV.
     let mut w = NewEntry::new(o.sem, EntryKind::LocationTransfer, "2026-11-03");
@@ -453,18 +453,18 @@ fn wrong_withdrawal_and_cash_return_are_refused() {
     postings::release_expense(&tx, x, "2026-11-04", NOW).unwrap();
     tx.execute(
         "INSERT INTO expense_receipt (expense_id, receipt_date, particulars, amount, created_at)
-         VALUES (?1, '2026-11-07', 'Everything', 1180000, ?2)",
+         VALUES (?1, '2026-11-07', 'Everything', 869000, ?2)",
         params![x, NOW],
     )
     .unwrap();
 
-    // 763.10 comes back; returning it all to MF balances but is wrong.
+    // 591.80 comes back; returning it all to MF balances but is wrong.
     let mut crr = NewEntry::new(o.sem, EntryKind::CashReturn, "2026-11-12");
     crr.expense_id = Some(x);
     crr.lines.push(NewLine {
         fund_id: Some(o.mf),
         location_id: Some(o.cash),
-        amount: 763_10,
+        amount: 591_80,
         ..Default::default()
     });
     misrouted(post_entry(&tx, &crr, NOW));
@@ -481,7 +481,7 @@ fn wrong_withdrawal_and_cash_return_are_refused() {
             .iter()
             .map(|l| l.3)
             .collect::<Vec<_>>(),
-        pro_rata(763_10, &[4_920_00, 3_934_70, 3_708_40])
+        pro_rata(591_80, &[3_150_00, 3_415_30, 2_716_50])
     );
 
     // Receipts freeze once the liquidation report is issued.
@@ -559,9 +559,9 @@ fn closing_into_the_wrong_fund_or_leaving_money_behind_is_refused() {
     let mf2 = same_fund_in(&tx, o.mf, sem2);
     let balances = [
         (o.prev_admin, 100_000_00),
-        (o.mf, 9_950_00),
-        (o.sa, 85_570_00),
-        (o.pp, 29_850_00),
+        (o.mf, 10_800_00),
+        (o.sa, 73_800_00),
+        (o.pp, 28_800_00),
     ];
     let close = |target: i64, skip: Option<i64>| {
         let mut e = NewEntry::new(o.sem, EntryKind::SemesterClose, "2026-12-18");
@@ -636,7 +636,7 @@ fn reversal_must_mirror_the_original() {
     );
     assert_eq!(
         fund_balance(&tx, o.sa),
-        215_00,
+        205_00,
         "nothing of the refused entry remains"
     );
 

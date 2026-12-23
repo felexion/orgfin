@@ -395,6 +395,8 @@ export interface Member extends Omit<MemberInput, "studentId" | "yearLevel"> {
   charged: number | null;
   paid: number | null;
   items: number[];
+  /** An unpaid note on this semester's fees. */
+  noteId: number | null;
 }
 
 export interface SessionInput {
@@ -419,6 +421,9 @@ export interface Session {
   members: number;
   paidInFull: number;
   collectors: string[];
+  /** The last Summary of Collection. */
+  socDocumentId: number | null;
+  socNumber: Text;
 }
 
 export interface ReceiptRow {
@@ -429,6 +434,8 @@ export interface ReceiptRow {
   amount: number;
   status: "active" | "reversed" | "replacement" | "void";
   duplicate: boolean;
+  /** Null on a spoiled page. */
+  pays: "fees" | "fines" | "note" | null;
 }
 
 export interface SessionDetail extends Session {
@@ -445,6 +452,214 @@ export interface CollectInput {
   receiptNo: string;
   date: string;
   receivedBy: Text;
+}
+
+export interface FineEvent {
+  id: number;
+  name: string;
+  date: string;
+  /** For one missed sign-in or sign-out. */
+  rate: number;
+  /** Members with something recorded. */
+  recorded: number;
+}
+
+/** Null is a blank cell: nothing recorded. */
+export type Missed = boolean | null;
+
+export interface FineMark {
+  fineId: number;
+  eventId: number;
+  missedIn: Missed;
+  missedOut: Missed;
+  amount: number;
+  paid: number;
+  waivedReason: Text;
+  /** On a promissory note that is unpaid, or was paid. */
+  note: "open" | "paid" | null;
+}
+
+export interface FinesRow {
+  memberId: number;
+  studentId: Text;
+  name: string;
+  yearLevel: Text;
+  marks: FineMark[];
+  charged: number;
+  paid: number;
+}
+
+export interface FinesSheet {
+  events: FineEvent[];
+  rows: FinesRow[];
+  receipts: ReceiptRow[];
+  nextReceiptNo: Text;
+}
+
+export interface MarkInput {
+  memberId: number;
+  missedIn: Missed;
+  missedOut: Missed;
+}
+
+export interface FinesLayout {
+  sheet: Text;
+  idColumn: number | null;
+  nameColumn: number | null;
+  firstNameColumn: number | null;
+  /** The columns are the treasurer's choice, not a guess. */
+  chosen: boolean;
+}
+
+export interface FinesPreview {
+  hash: string;
+  sheets: string[];
+  layout: FinesLayout;
+  columns: { index: number; label: string }[];
+  events: {
+    column: number;
+    name: string;
+    rate: number;
+    existingDate: Text;
+    recorded: number;
+    misses: number;
+  }[];
+  rows: {
+    row: number;
+    studentId: string;
+    name: string;
+    memberId: number | null;
+    matchedBy: "id" | "name" | null;
+    total: number;
+    problems: string[];
+    changes: string[];
+  }[];
+}
+
+export interface Note {
+  id: number;
+  kind: "fee" | "fines";
+  memberId: number;
+  studentId: Text;
+  name: string;
+  yearLevel: Text;
+  amount: number;
+  issuedOn: string;
+  dueOn: string;
+  status: "open" | "paid" | "void";
+  reason: Text;
+  explanation: Text;
+  approvedBy: Text;
+  events: string[];
+  imported: boolean;
+  /** The number of a note from before OrgFin. */
+  reference: Text;
+  documentId: number | null;
+  number: Text;
+  paidOn: Text;
+  receiptNo: Text;
+  voidedOn: Text;
+  voidReason: Text;
+}
+
+export interface NotesBook {
+  notes: Note[];
+  receipts: ReceiptRow[];
+  nextReceiptNo: Text;
+  policy: {
+    expectedMembers: number | null;
+    capBp: number;
+    cap: number | null;
+    used: number;
+    minimumBp: number;
+    termMonths: number;
+  };
+}
+
+export interface NoteInput {
+  memberId: number;
+  /** Empty for a note on the fees. */
+  fines: number[];
+  issuedOn: string;
+  /** Null: the usual term after issuing. */
+  dueOn: Text;
+  reason: string;
+  explanation: string;
+  documentsVerified: boolean;
+  approvedBy: string;
+}
+
+export interface NotePayment {
+  noteId: number;
+  amount: number;
+  receiptNo: string;
+  date: string;
+  receivedBy: Text;
+  sessionId: number | null;
+}
+
+export type NoteField =
+  | "name"
+  | "firstName"
+  | "studentId"
+  | "year"
+  | "reference"
+  | "issued"
+  | "due"
+  | "fee"
+  | "shirt"
+  | "fines"
+  | "balance"
+  | "totalPaid"
+  | "paidOn";
+
+export interface NotesLayout {
+  sheet: Text;
+  fields: Partial<Record<NoteField, number | null>>;
+  chosen: boolean;
+}
+
+export interface OldNote {
+  row: number;
+  reference: string;
+  name: string;
+  studentId: string;
+  year: string;
+  memberId: number | null;
+  matchedBy: "id" | "name" | null;
+  issuedOn: Text;
+  dueOn: Text;
+  fee: number;
+  shirt: number;
+  fines: number;
+  amount: number;
+  state: "ready" | "paid" | "known" | "unreadable";
+  notes: string[];
+}
+
+export interface NotesPreview {
+  hash: string;
+  sheets: string[];
+  layout: NotesLayout;
+  columns: { index: number; label: string }[];
+  rows: OldNote[];
+}
+
+export interface Standing {
+  memberId: number;
+  studentId: Text;
+  name: string;
+  yearLevel: Text;
+  enrolled: boolean;
+  debts: {
+    kind: "fee" | "fine" | "note";
+    what: string;
+    since: string;
+    dueOn: Text;
+    amount: number;
+  }[];
+  owed: number;
+  clearance: { documentId: number; number: string; date: string } | null;
 }
 
 export type FileTarget = { resolution: number } | { expense: number };
@@ -479,8 +694,8 @@ export const api = {
   startSession: (input: SessionInput) => invoke<number>("start_session", { input }),
   pauseSession: (id: number) => invoke<void>("pause_session", { id }),
   resumeSession: (id: number) => invoke<void>("resume_session", { id }),
-  endSession: (id: number, countedCash: number) =>
-    invoke<{ session: Session; backupProblem: Text }>("end_session", { id, countedCash }),
+  endSession: (id: number, countedCash: number, pieces: [denomination: number, pieces: number][]) =>
+    invoke<{ session: Session; backupProblem: Text }>("end_session", { id, countedCash, pieces }),
   collect: (input: CollectInput) =>
     invoke<{ entryId: number; balance: number }>("collect", { input }),
   correctReceipt: (input: {
@@ -497,6 +712,65 @@ export const api = {
     invoke<void>("void_receipt", { session, receiptNo, date }),
   exportMembers: (session: number | null, format: "xlsx" | "pdf", path: string, today: string) =>
     invoke<string>("export_members", { session, format, path, today }),
+
+  fines: () => invoke<FinesSheet>("fines_sheet"),
+  saveFineEvent: (input: { id: number | null; name: string; date: string; rate: number }) =>
+    invoke<number>("save_fine_event", { input }),
+  deleteFineEvent: (id: number) => invoke<void>("delete_fine_event", { id }),
+  saveAttendance: (event: number, marks: MarkInput[]) =>
+    invoke<number>("save_attendance", { event, marks }),
+  collectFines: (input: {
+    fines: number[];
+    amount: number;
+    receiptNo: string;
+    date: string;
+    receivedBy: Text;
+    /** The running session whose cash box it goes into. */
+    sessionId: number | null;
+  }) => invoke<number>("collect_fines", { input }),
+  undoFines: (id: number, date: string, reason: string, by: string) =>
+    invoke<number>("undo_fines", { id, date, reason, by }),
+  waiveFines: (fines: number[], date: string, reason: string) =>
+    invoke<void>("waive_fines", { fines, date, reason }),
+  unwaiveFines: (fines: number[]) => invoke<void>("unwaive_fines", { fines }),
+  previewFines: (path: string, layout: FinesLayout) =>
+    invoke<FinesPreview>("preview_fines", { path, layout }),
+  importFines: (
+    path: string,
+    input: {
+      hash: string;
+      layout: FinesLayout;
+      events: { column: number; name: string; date: string }[];
+      rows: [row: number, member: number][];
+    },
+  ) =>
+    invoke<{ newEvents: number; written: number; kept: string[] }>("import_fines", { path, input }),
+
+  notes: () => invoke<NotesBook>("notes_book"),
+  setExpectedMembers: (expected: number) => invoke<void>("set_expected_members", { expected }),
+  issueNote: (input: NoteInput) => invoke<Issued>("issue_note", { input }),
+  noteRoute: (id: number, date: string) =>
+    invoke<{ fund: string; amount: number }[]>("note_route", { id, date }),
+  payNote: (input: NotePayment) => invoke<number>("pay_note", { input }),
+  undoNote: (id: number, date: string, reason: string, by: string) =>
+    invoke<number>("undo_note", { id, date, reason, by }),
+  voidNote: (id: number, date: string, reason: string) =>
+    invoke<void>("void_note", { id, date, reason }),
+  previewNotes: (path: string, layout: NotesLayout) =>
+    invoke<NotesPreview>("preview_notes", { path, layout }),
+  importNotes: (
+    path: string,
+    input: { hash: string; layout: NotesLayout; rows: [row: number, member: number | null][] },
+  ) =>
+    invoke<{ notes: number; newMembers: number; total: number }>("import_notes", { path, input }),
+
+  standings: () => invoke<Standing[]>("list_standings"),
+  issueClearance: (member: number, date: string, inCharge: InCharge) =>
+    invoke<Issued>("issue_clearance", { member, date, inCharge }),
+  exportBalances: (scope: "all" | "notes", format: "xlsx" | "pdf", path: string, today: string) =>
+    invoke<string>("export_balances", { scope, format, path, today }),
+  issueSoc: (session: number, date: string, inCharge: InCharge) =>
+    invoke<Issued>("issue_soc", { session, date, inCharge }),
 
   files: (target: FileTarget) => invoke<RecordFile[]>("list_files", { target }),
   addFile: (target: FileTarget, path: string) => invoke<number>("add_file", { target, path }),

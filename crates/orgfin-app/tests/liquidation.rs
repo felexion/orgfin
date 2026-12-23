@@ -33,7 +33,7 @@ fn released() -> (App, i64) {
     let project_id = resolutions::create_project(
         a.db(),
         &ProjectInput {
-            name: "Student Community Day".into(),
+            name: "Sample Tech Day".into(),
             proposal_no: None,
             proponent_name: None,
             proponent_position: None,
@@ -46,7 +46,7 @@ fn released() -> (App, i64) {
         a.db(),
         &ResolutionInput {
             id: None,
-            number: "47".into(),
+            number: "21".into(),
             title: "Sample".into(),
             adopted_on: "2026-10-20".into(),
             sponsor_name: None,
@@ -170,7 +170,7 @@ fn from_receipts_to_a_closed_expense() {
     let crr = liquidation::finish_receipts(a.db(), &store, x, "2026-11-10", &ic)
         .unwrap()
         .unwrap();
-    assert_eq!(crr.number, "ORGFIN-JITS-CRR-AY2627-001");
+    assert_eq!(crr.number, "ORGFIN-SCS-CRR-AY2627-001");
     assert_eq!(a.cash_in("cash_on_hand"), 250_01);
     // The preview and the posting agree.
     assert_eq!(a.balance("MF").0 - before.0, d.funds[0].returned);
@@ -192,7 +192,7 @@ fn from_receipts_to_a_closed_expense() {
         "The auditor signs",
     );
     let lr = liquidation::issue_report(a.db(), &store, x, "2026-11-12", &auditor()).unwrap();
-    assert_eq!(lr.number, "ORGFIN-JITS-LR-AY2627-001");
+    assert_eq!(lr.number, "ORGFIN-SCS-LR-AY2627-001");
     let (_, _, pdf) = documents::document_pdf(a.db(), &store, lr.document_id).unwrap();
     keep("lr.pdf", &pdf);
     assert_eq!(pages(&pdf), 1);
@@ -230,7 +230,7 @@ fn a_mistake_reopens_the_receipts() {
     let again = liquidation::finish_receipts(a.db(), &store, x, "2026-11-12", &ic)
         .unwrap()
         .unwrap();
-    assert_eq!(again.number, "ORGFIN-JITS-CRR-AY2627-002");
+    assert_eq!(again.number, "ORGFIN-SCS-CRR-AY2627-002");
     assert_eq!(a.cash_in("cash_on_hand"), 50_00);
     let replaces: Option<i64> = a
         .db()
