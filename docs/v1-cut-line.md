@@ -43,13 +43,17 @@ Added to v0.2.0-alpha later, some of it brought forward from v0.3 and v1.0:
 - **One numbering pattern** for every document, and a small "Generated with OrgFin" line on each page.
 - **The manual under Help**, and a manual check for updates.
 - **Events and fines**, brought forward from v1.0: attendance, collection with a booklet receipt, waivers, and an import of the Excel fines sheet.
+- **Promissory notes and clearance**: notes for fees and fines, on-time and late payments, an import of old notes from Excel, the Financial Clearance and the list of balances.
+- **Summary of Collection** PDF for each enrollment session.
+
+`v0.2.0-alpha.1` is the first version published for testers. The rest follows in later test versions.
 
 ## v0.2: the rest of Enrollment Mode
 
 Needed before the next enrollment opens. This is the busiest day of the treasurer's semester, so it ships on its own once it has been tried on a full mock session.
 
-- Promissory notes: 40% minimum, cap from expected headcount, one-month default due date, PN PDF, Promissory Mode with on-time and late routing.
-- Summary of Collection PDF at session close.
+- Promissory notes: 40% minimum, cap from expected headcount, one-month default due date, PN PDF, Promissory Mode with on-time and late routing. (Built in v0.2.0-alpha.)
+- Summary of Collection PDF at session close. (Built in v0.2.0-alpha.)
 - Deposit reminder after the enrollment period.
 
 ## v0.3: Reimbursements and reports
