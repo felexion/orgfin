@@ -45,4 +45,4 @@ Versions and their order can change. The [release plan](/v1-cut-line) has the fu
 
 ## Report a problem
 
-Open an [issue on GitHub](https://github.com/felexion/orgfin/issues). Issues are public, so leave out names, student IDs, amounts from your real books and backup files. Use [practice books](/installation/build#practice-books) to show what happened.
+Open an [issue on GitHub](https://github.com/felexion/orgfin/issues). Issues are public, so leave out names, student IDs, amounts from your real books and backup files. Use [practice books](/installation/build#practice-books) to show what happened. Report a security problem [privately](https://github.com/felexion/orgfin/security/policy).
