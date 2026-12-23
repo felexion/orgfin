@@ -19,6 +19,8 @@ use orgfin_app::enrollment::{
 };
 use orgfin_app::expenses::{self, Expense, ExpenseInput, ExpenseRow};
 use orgfin_app::files::{self, RecordFile, Target};
+use orgfin_app::fines::{self, EventInput, FinesPayment, FinesSheet, MarkInput};
+use orgfin_app::fines_import::{self, ImportInput, Imported, Layout, Preview};
 use orgfin_app::liquidation::{self, Liquidation, LiquidationDetail, ReceiptInput};
 use orgfin_app::membership::{self, FileKind};
 use orgfin_app::overview::{self, Overview};
@@ -385,6 +387,58 @@ fn export_members(
     })
 }
 
+// Events and fines
+
+#[tauri::command(async)]
+fn fines_sheet(s: S) -> Res<FinesSheet> {
+    with(&s, |c| fines::sheet(c))
+}
+
+#[tauri::command(async)]
+fn save_fine_event(s: S, input: EventInput) -> Res<i64> {
+    with(&s, |c| fines::save_event(c, &input))
+}
+
+#[tauri::command(async)]
+fn delete_fine_event(s: S, id: i64) -> Res<()> {
+    with(&s, |c| fines::delete_event(c, id))
+}
+
+#[tauri::command(async)]
+fn save_attendance(s: S, event: i64, marks: Vec<MarkInput>) -> Res<usize> {
+    with(&s, |c| fines::save_attendance(c, event, &marks))
+}
+
+#[tauri::command(async)]
+fn collect_fines(s: S, input: FinesPayment) -> Res<i64> {
+    with(&s, |c| fines::collect(c, &input))
+}
+
+#[tauri::command(async)]
+fn undo_fines(s: S, id: i64, date: String, reason: String, by: String) -> Res<i64> {
+    with(&s, |c| fines::undo(c, id, &date, &reason, &by))
+}
+
+#[tauri::command(async)]
+fn waive_fines(s: S, fines: Vec<i64>, date: String, reason: String) -> Res<()> {
+    with(&s, |c| fines::waive(c, &fines, &date, &reason))
+}
+
+#[tauri::command(async)]
+fn unwaive_fines(s: S, fines: Vec<i64>) -> Res<()> {
+    with(&s, |c| fines::unwaive(c, &fines))
+}
+
+#[tauri::command(async)]
+fn preview_fines(s: S, path: PathBuf, layout: Layout) -> Res<Preview> {
+    with(&s, |c| fines_import::preview(c, &path, &layout))
+}
+
+#[tauri::command(async)]
+fn import_fines(s: S, path: PathBuf, input: ImportInput) -> Res<Imported> {
+    with(&s, |c| fines_import::import(c, &path, &input))
+}
+
 // Files on records
 
 #[tauri::command(async)]
@@ -735,6 +789,16 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         undo_receipt,
         void_receipt,
         export_members,
+        fines_sheet,
+        save_fine_event,
+        delete_fine_event,
+        save_attendance,
+        collect_fines,
+        undo_fines,
+        waive_fines,
+        unwaive_fines,
+        preview_fines,
+        import_fines,
         list_files,
         add_file,
         remove_file,

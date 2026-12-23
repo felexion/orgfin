@@ -42,6 +42,7 @@ Added to v0.2.0-alpha later, some of it brought forward from v0.3 and v1.0:
 - **Payment desk** on the session page, a checklist before the first session, and a count by bill and coin at the end.
 - **One numbering pattern** for every document, and a small "Generated with OrgFin" line on each page.
 - **The manual under Help**, and a manual check for updates.
+- **Events and fines**, brought forward from v1.0: attendance, collection with a booklet receipt, waivers, and an import of the Excel fines sheet.
 
 ## v0.2: the rest of Enrollment Mode
 
@@ -64,7 +65,7 @@ Needed before the next enrollment opens. This is the busiest day of the treasure
 
 - Semester close and the turnover export (rolls into Funds from the Previous Administration, handover PDF with unpaid notes, unliquidated expenses and booklet status, new backup passphrase).
 - Spreadsheet import with the JITS promissory sheet preset.
-- Fines: events, missed sign-ins and sign-outs, fines notes.
+- Fines notes: a promissory note for fines. (The rest of fines was built in v0.2.0-alpha.)
 - Clearance check, numbered Financial Clearance, outstanding-balances list for the President.
 - Calendar of financial deadlines with `.ics` export.
 - Privacy tools: per-member data export, anonymization after the retention period.

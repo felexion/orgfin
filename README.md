@@ -24,6 +24,7 @@ OrgFin is a free, open-source, offline desktop app for a student organization's 
 - **Liquidation:** records the receipts, takes back unspent cash, and prints the liquidation report.
 - **Strict funds:** computes every split and fund routing, and checks each entry again before it is saved.
 - **Enrollment days:** runs collection sessions, with expected against counted cash at the end of each.
+- **Events and fines:** records who missed a sign-in or sign-out, collects or waives the fines, and imports an Excel fines sheet.
 - **Member list:** exports who enrolled for the Secretary General, as Excel or PDF, without amounts.
 - **Attached files:** keeps scans with resolutions and expenses.
 - **Help:** has the user manual inside the app, without the internet.

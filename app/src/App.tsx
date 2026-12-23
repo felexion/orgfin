@@ -17,6 +17,7 @@ import { php } from "./money";
 import { Backup, RestoreModal } from "./pages/Backup";
 import { Enrollment } from "./pages/Enrollment";
 import { ExpensePage, Expenses } from "./pages/Expenses";
+import { Fines } from "./pages/Fines";
 import { Funds } from "./pages/Funds";
 import { Help } from "./pages/Help";
 import { Journal } from "./pages/Journal";
@@ -38,6 +39,7 @@ export type Page =
   | "funds"
   | "enrollment"
   | "members"
+  | "fines"
   | "resolutions"
   | "expenses"
   | "vouchers"
@@ -67,6 +69,7 @@ export const NAV: { part: string | null; items: Item[] }[] = [
         "Members",
         "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21v-3l3-3h8l3 3v3M16 3.5a4 4 0 010 7M19 15l3 3v3",
       ],
+      ["fines", "Events and fines", "M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"],
     ],
   },
   {
@@ -231,6 +234,7 @@ function Main({ start, version }: { start: Opened; version: string }) {
     funds: () => <Funds />,
     enrollment: () => <Enrollment session={id} go={go} />,
     members: () => <Members find={find ?? ""} />,
+    fines: () => <Fines />,
     resolutions: () => <Resolutions />,
     expenses: () => (id === undefined ? <Expenses go={go} /> : <ExpensePage id={id} go={go} />),
     vouchers: () => <Vouchers go={go} />,

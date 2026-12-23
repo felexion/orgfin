@@ -447,6 +447,86 @@ export interface CollectInput {
   receivedBy: Text;
 }
 
+export interface FineEvent {
+  id: number;
+  name: string;
+  date: string;
+  /** For one missed sign-in or sign-out. */
+  rate: number;
+  /** Members with something recorded. */
+  recorded: number;
+}
+
+/** Null is a blank cell: nothing recorded. */
+export type Missed = boolean | null;
+
+export interface FineMark {
+  fineId: number;
+  eventId: number;
+  missedIn: Missed;
+  missedOut: Missed;
+  amount: number;
+  paid: number;
+  waivedReason: Text;
+}
+
+export interface FinesRow {
+  memberId: number;
+  studentId: Text;
+  name: string;
+  yearLevel: Text;
+  marks: FineMark[];
+  charged: number;
+  paid: number;
+}
+
+export interface FinesSheet {
+  events: FineEvent[];
+  rows: FinesRow[];
+  receipts: ReceiptRow[];
+  nextReceiptNo: Text;
+}
+
+export interface MarkInput {
+  memberId: number;
+  missedIn: Missed;
+  missedOut: Missed;
+}
+
+export interface FinesLayout {
+  sheet: Text;
+  idColumn: number | null;
+  nameColumn: number | null;
+  firstNameColumn: number | null;
+  /** The columns are the treasurer's choice, not a guess. */
+  chosen: boolean;
+}
+
+export interface FinesPreview {
+  hash: string;
+  sheets: string[];
+  layout: FinesLayout;
+  columns: { index: number; label: string }[];
+  events: {
+    column: number;
+    name: string;
+    rate: number;
+    existingDate: Text;
+    recorded: number;
+    misses: number;
+  }[];
+  rows: {
+    row: number;
+    studentId: string;
+    name: string;
+    memberId: number | null;
+    matchedBy: "id" | "name" | null;
+    total: number;
+    problems: string[];
+    changes: string[];
+  }[];
+}
+
 export type FileTarget = { resolution: number } | { expense: number };
 
 export interface RecordFile {
@@ -497,6 +577,37 @@ export const api = {
     invoke<void>("void_receipt", { session, receiptNo, date }),
   exportMembers: (session: number | null, format: "xlsx" | "pdf", path: string, today: string) =>
     invoke<string>("export_members", { session, format, path, today }),
+
+  fines: () => invoke<FinesSheet>("fines_sheet"),
+  saveFineEvent: (input: { id: number | null; name: string; date: string; rate: number }) =>
+    invoke<number>("save_fine_event", { input }),
+  deleteFineEvent: (id: number) => invoke<void>("delete_fine_event", { id }),
+  saveAttendance: (event: number, marks: MarkInput[]) =>
+    invoke<number>("save_attendance", { event, marks }),
+  collectFines: (input: {
+    fines: number[];
+    amount: number;
+    receiptNo: string;
+    date: string;
+    receivedBy: Text;
+  }) => invoke<number>("collect_fines", { input }),
+  undoFines: (id: number, date: string, reason: string, by: string) =>
+    invoke<number>("undo_fines", { id, date, reason, by }),
+  waiveFines: (fines: number[], date: string, reason: string) =>
+    invoke<void>("waive_fines", { fines, date, reason }),
+  unwaiveFines: (fines: number[]) => invoke<void>("unwaive_fines", { fines }),
+  previewFines: (path: string, layout: FinesLayout) =>
+    invoke<FinesPreview>("preview_fines", { path, layout }),
+  importFines: (
+    path: string,
+    input: {
+      hash: string;
+      layout: FinesLayout;
+      events: { column: number; name: string; date: string }[];
+      rows: [row: number, member: number][];
+    },
+  ) =>
+    invoke<{ newEvents: number; written: number; kept: string[] }>("import_fines", { path, input }),
 
   files: (target: FileTarget) => invoke<RecordFile[]>("list_files", { target }),
   addFile: (target: FileTarget, path: string) => invoke<number>("add_file", { target, path }),
