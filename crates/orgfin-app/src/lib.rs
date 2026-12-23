@@ -14,6 +14,7 @@ pub mod documents;
 pub mod enrollment;
 pub mod expenses;
 pub mod files;
+pub mod liquidation;
 pub mod lock;
 pub mod membership;
 pub mod overview;

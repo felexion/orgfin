@@ -12,13 +12,14 @@ use base64::prelude::{Engine, BASE64_STANDARD};
 
 use orgfin_app::cash::{self, IncomeInput, JournalEntry, OpeningInput, TransferInput};
 use orgfin_app::common::{internal, rule};
-use orgfin_app::documents::{self, InCharge, Issued};
+use orgfin_app::documents::{self, InCharge, Issued, Voucher};
 use orgfin_app::enrollment::{
     self, CollectInput, Collected, CorrectionInput, FeeItem, FeeSchedule, Member, MemberInput,
     Session, SessionDetail, SessionInput,
 };
 use orgfin_app::expenses::{self, Expense, ExpenseInput, ExpenseRow};
 use orgfin_app::files::{self, RecordFile, Target};
+use orgfin_app::liquidation::{self, Liquidation, LiquidationDetail, ReceiptInput};
 use orgfin_app::membership::{self, FileKind};
 use orgfin_app::overview::{self, Overview};
 use orgfin_app::resolutions::{
@@ -35,6 +36,7 @@ use tauri::ipc::Invoke;
 use tauri::{AppHandle, State, Wry};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::updates::{self, Update};
 use crate::{vault, Books, Shell};
 
 type S<'a> = State<'a, Shell>;
@@ -375,11 +377,12 @@ fn export_members(
     format: FileKind,
     path: PathBuf,
     today: String,
-) -> Res<()> {
-    let bytes = with(&s, |c| {
-        membership::export(c, &s.store, session, format, &today)
-    })?;
-    write_new(&path, &bytes)
+) -> Res<String> {
+    with(&s, |c| {
+        membership::export(c, &s.store, session, format, &today, |bytes| {
+            write_new(&path, bytes)
+        })
+    })
 }
 
 // Files on records
@@ -547,6 +550,77 @@ fn cancel_expense(
     with(&s, |c| expenses::cancel(c, id, &date, &reason, &by, redo))
 }
 
+#[tauri::command(async)]
+fn list_vouchers(s: S) -> Res<Vec<Voucher>> {
+    with(&s, |c| documents::list_vouchers(c))
+}
+
+// Liquidation
+
+#[tauri::command(async)]
+fn list_liquidations(s: S, today: String) -> Res<Vec<Liquidation>> {
+    with(&s, |c| liquidation::list(c, &today))
+}
+
+#[tauri::command(async)]
+fn get_liquidation(s: S, id: i64, today: String) -> Res<LiquidationDetail> {
+    with(&s, |c| liquidation::get(c, id, &today))
+}
+
+#[tauri::command(async)]
+fn save_receipt(s: S, input: ReceiptInput) -> Res<i64> {
+    with(&s, |c| liquidation::save_receipt(c, &input))
+}
+
+#[tauri::command(async)]
+fn delete_receipt(s: S, expense: i64, id: i64) -> Res<()> {
+    with(&s, |c| liquidation::delete_receipt(c, expense, id))
+}
+
+#[tauri::command(async)]
+fn finish_receipts(s: S, id: i64, date: String, in_charge: InCharge) -> Res<Option<Issued>> {
+    with(&s, |c| {
+        liquidation::finish_receipts(c, &s.store, id, &date, &in_charge)
+    })
+}
+
+#[tauri::command(async)]
+fn issue_report(s: S, id: i64, date: String, in_charge: InCharge) -> Res<Issued> {
+    with(&s, |c| {
+        liquidation::issue_report(c, &s.store, id, &date, &in_charge)
+    })
+}
+
+#[tauri::command(async)]
+fn adopt_report(s: S, id: i64, adopted_on: String, today: String) -> Res<()> {
+    with(&s, |c| {
+        liquidation::adopt_report(c, id, &adopted_on, &today)
+    })
+}
+
+#[tauri::command(async)]
+fn reopen_receipts(s: S, id: i64, date: String, reason: String, by: String) -> Res<()> {
+    with(&s, |c| liquidation::reopen(c, id, &date, &reason, &by))
+}
+
+// Updates
+
+/// The only command that uses the internet, and only when someone asks.
+#[tauri::command(async)]
+fn check_updates(s: S) -> Res<Update> {
+    drop(unlocked(&s)?);
+    updates::check()
+}
+
+/// Opens one of the project's own pages in the browser, and no other address.
+#[tauri::command(async)]
+fn open_web(app: AppHandle, url: String) -> Res<()> {
+    if !updates::PAGES.iter().any(|p| url.starts_with(p)) {
+        return Err(rule("OrgFin opens only its own pages."));
+    }
+    app.opener().open_url(url, None::<&str>).map_err(internal)
+}
+
 // Backups
 
 #[tauri::command(async)]
@@ -689,6 +763,17 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         withdraw,
         release,
         cancel_expense,
+        list_vouchers,
+        list_liquidations,
+        get_liquidation,
+        save_receipt,
+        delete_receipt,
+        finish_receipts,
+        issue_report,
+        adopt_report,
+        reopen_receipts,
+        check_updates,
+        open_web,
         backup_status,
         suggest_passphrase,
         set_passphrase,

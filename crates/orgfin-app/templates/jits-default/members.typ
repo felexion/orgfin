@@ -7,7 +7,7 @@
 #let lh = d.letterhead
 #let rule = 0.6pt
 
-#set document(title: "Membership list")
+#set document(title: "Membership list " + d.number)
 #show: page-setup.with(lh)
 #set table(stroke: rule, inset: (x: 4pt, y: 3.5pt))
 
@@ -32,6 +32,7 @@
 
 #align(center)[
   #text(size: 12pt, weight: "bold")[MEMBERSHIP LIST] \
+  No. #d.number \
   #d.semester \
   #d.scope
 ]
