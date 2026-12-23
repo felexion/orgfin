@@ -11,7 +11,7 @@ import {
   useMantineColorScheme,
 } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useEffect, useState } from "react";
 import { type Appearance, api, type Opened } from "./api";
 import { php } from "./money";
 import { Backup, RestoreModal } from "./pages/Backup";
@@ -207,20 +207,14 @@ function Main({ start, version }: { start: Opened; version: string }) {
   }>({ page: "overview", id: undefined, find: undefined, visit: 0 });
   const [searching, setSearching] = useState(false);
   const client = useQueryClient();
-  const frame = useMemo(
-    () => ({
-      go: ((to, record, text) =>
-        setPlace((o) => ({ page: to, id: record, find: text, visit: o.visit + 1 }))) as Go,
-      lock: async () => {
-        await api.lock();
-        // Nothing of the books stays in the window's memory.
-        client.removeQueries({ predicate: (q) => q.queryKey[0] !== "start" });
-        await client.invalidateQueries({ queryKey: ["start"] });
-      },
-    }),
-    [client],
-  );
-  const { go } = frame;
+  const go: Go = (to, record, text) =>
+    setPlace((o) => ({ page: to, id: record, find: text, visit: o.visit + 1 }));
+  const lock = useCallback(async () => {
+    await api.lock();
+    // Nothing of the books stays in the window's memory.
+    client.removeQueries({ predicate: (q) => q.queryKey[0] !== "start" });
+    await client.invalidateQueries({ queryKey: ["start"] });
+  }, [client]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -248,7 +242,7 @@ function Main({ start, version }: { start: Opened; version: string }) {
     help: () => <Help version={version} page={find} />,
   };
   return (
-    <Frame.Provider value={frame}>
+    <Frame.Provider value={lock}>
       <div className="app">
         <Side
           page={page}

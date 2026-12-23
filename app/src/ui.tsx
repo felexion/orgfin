@@ -18,7 +18,6 @@ import {
 import { notifications } from "@mantine/notifications";
 import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import type { Go } from "./App";
 import { api, type Fund, type Settings, type Share } from "./api";
 import { parsePesos, php, plain, sum } from "./money";
 
@@ -131,15 +130,12 @@ export function semesterName(s: Settings): string {
   return `${TERMS[s.semester.term] ?? "Summer"} ${years}`;
 }
 
-/** What the top bar of every page needs from the frame around it. */
-export const Frame = createContext<{ go: Go; lock: () => void }>({
-  go: () => undefined,
-  lock: () => undefined,
-});
+/** Closes the books. The top bar of every page has the button for it. */
+export const Frame = createContext<() => void>(() => undefined);
 
-/** The top bar: where you are, the page's own actions, then Backup and Lock. */
+/** The top bar: where you are, the page's own actions, and Lock. */
 export function PageTitle({ title, children }: { title: string; children?: ReactNode }) {
-  const { go, lock } = useContext(Frame);
+  const lock = useContext(Frame);
   const settings = useSettings();
   return (
     <header className="top">
@@ -149,9 +145,6 @@ export function PageTitle({ title, children }: { title: string; children?: React
       <Group gap="xs">
         <Button variant="default" onClick={lock}>
           Lock
-        </Button>
-        <Button variant="default" onClick={() => go("backup")}>
-          Backup
         </Button>
         {children}
       </Group>
