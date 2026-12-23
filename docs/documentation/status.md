@@ -12,6 +12,7 @@ OrgFin is at `v0.2.0-alpha`, an early test version. Keep your paper records besi
 - Receipts, cash returns and liquidation reports, up to adoption and closing
 - One numbering pattern for every document
 - Enrollment sessions, members, fees, full and partial payments, and receipt corrections
+- Events, attendance and fines, with collection, waivers and an import from Excel
 - Member list for the Secretary General, as Excel or PDF
 - Files attached to resolutions and expenses
 - Sign-in, encrypted backups and restore
@@ -28,10 +29,10 @@ Do these on paper for now.
 | Reimbursements, spending above the release and Petty Cash Vouchers | v0.3 |
 | Statement of Cash Flows and other reports | v0.3 |
 | Closing a semester and turning over to the next officers | v1.0 |
-| Import from a spreadsheet, clearances, a calendar of deadlines | v1.0 |
+| Import of old promissory notes, clearances, a calendar of deadlines | v1.0 |
 | Updates that install themselves, macOS and Linux builds | v1.0 |
 
-Fines for missed sign-ins and sign-outs are upcoming as well. The Fines Fund exists, but no screen records events or fines. Encrypting the books on the computer is planned without a version.
+Encrypting the books on the computer is planned without a version.
 
 Versions and their order can change. The [release plan](/v1-cut-line) has the full list and the reasons.
 

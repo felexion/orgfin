@@ -9,6 +9,8 @@ The schema lives in `crates/orgfin-db/migrations/` as ordered SQL scripts. The `
 | `0002_collections.sql` | promissory note policy per semester, members, income categories, fee schedule, enrollment sessions and ledger, fines, promissory notes, booklet receipts, payments, enrollment views |
 | `0003_enrollment_mode.sql` | enrollment day, date, pause and expected cash on a session; payments only while a session runs; files attached to resolutions and expenses (`record_file`); the organization's accent color and theme |
 | `0004_neutral_accent.sql` | moves books opened with an early 0.2.0-alpha build from its green accent to the neutral default |
+| `0005_liquidation.sql` | one number pattern for every document type, the member list as a numbered document, the Cash Return Receipt on an expense |
+| `0006_fines.sql` | attendance on `fine`: present, missed, or NULL for a blank cell; the date of a waiver; a paid or promised fine can't change; the income category of fines |
 
 ## The model in five rules
 
@@ -29,7 +31,7 @@ The schema is in third normal form. Every non-key column depends on the key, the
 | Expense stage | which milestone date or document is filled in; CHECKs keep the milestones in order | view `expense_status` |
 | Project an entry spends for | the entry's expense, or the petty cash voucher that points at it, or the entry it reverses | view `journal_entry_project` |
 | Semester of an expense or petty cash voucher | its project | join through `project` |
-| Fine amount | missed sign-in and sign-out × the event's rate, zero if waived | view `fine_due`; the rate locks once fines exist |
+| Fine amount | missed sign-in and sign-out × the event's rate, zero if waived or not recorded | view `fine_due`; the rate locks once attendance exists |
 | Booklet receipt serial | the receipt number, when it is all digits | generated column `collection_receipt.serial` |
 | Session collectors | one row per officer (was a comma list, a 1NF breach) | table `enrollment_session_collector` |
 

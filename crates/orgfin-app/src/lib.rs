@@ -14,6 +14,8 @@ pub mod documents;
 pub mod enrollment;
 pub mod expenses;
 pub mod files;
+pub mod fines;
+pub mod fines_import;
 pub mod liquidation;
 pub mod lock;
 pub mod membership;

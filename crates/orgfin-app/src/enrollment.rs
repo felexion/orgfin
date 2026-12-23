@@ -507,10 +507,14 @@ fn load_session(conn: &Connection, id: i64) -> Res<Session> {
     Ok(s)
 }
 
-pub fn get_session(conn: &Connection, id: i64) -> Res<SessionDetail> {
-    let session = load_session(conn, id)?;
-    let receipts: Vec<ReceiptRow> = conn
-        .prepare(
+/// Booklet receipts matching a condition on `c` with one id, newest first.
+pub(crate) fn receipt_rows(
+    conn: &Connection,
+    condition: &'static str,
+    id: i64,
+) -> Res<Vec<ReceiptRow>> {
+    let rows = conn
+        .prepare(&format!(
             "SELECT c.entry_id, c.receipt_no, c.receipt_date, c.payer_name,
                     (SELECT COALESCE(SUM(p.amount), 0) FROM payment p WHERE p.entry_id = c.entry_id),
                     a.status,
@@ -519,8 +523,8 @@ pub fn get_session(conn: &Connection, id: i64) -> Res<SessionDetail> {
                          WHERE o.semester_id = c.semester_id AND o.receipt_no = c.receipt_no
                            AND o.receipt_id <> c.id AND o.status <> 'reversed')
                FROM collection_receipt c JOIN collection_receipt_audit a ON a.receipt_id = c.id
-              WHERE c.session_id = ?1 ORDER BY c.id DESC",
-        )?
+              WHERE {condition} ORDER BY c.id DESC"
+        ))?
         .query_map([id], |r| {
             Ok(ReceiptRow {
                 entry_id: r.get(0)?,
@@ -533,6 +537,12 @@ pub fn get_session(conn: &Connection, id: i64) -> Res<SessionDetail> {
             })
         })?
         .collect::<Result<_, _>>()?;
+    Ok(rows)
+}
+
+pub fn get_session(conn: &Connection, id: i64) -> Res<SessionDetail> {
+    let session = load_session(conn, id)?;
+    let receipts = receipt_rows(conn, "c.session_id = ?1", id)?;
     // The highest number in use, since a skipped page may be recorded late. A
     // reversed one is left out: it may have been typed wrong.
     let mut live = receipts
@@ -555,7 +565,7 @@ pub fn get_session(conn: &Connection, id: i64) -> Res<SessionDetail> {
 }
 
 /// `0099` to `0100`. `None` when the number isn't all digits.
-fn following(receipt_no: &str) -> Option<String> {
+pub(crate) fn following(receipt_no: &str) -> Option<String> {
     if receipt_no.is_empty() || !receipt_no.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }

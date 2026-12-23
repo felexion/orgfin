@@ -37,7 +37,7 @@ The setup wizard offers the funds JITS uses. An organization can leave some out 
 - Department T-Shirt Fund
 - Overdue Promissory Payment Fund
 
-The Fines and Overdue Promissory funds exist, but the screens that would fill them are [not built yet](./status).
+The Overdue Promissory fund exists, but the screens that would fill it are [not built yet](./status).
 
 A **restricted** fund can be budgeted or spent only when a resolution is marked as authorizing its use. Fees can't be collected into one.
 

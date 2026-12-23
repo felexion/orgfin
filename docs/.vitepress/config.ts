@@ -50,6 +50,7 @@ export default defineConfig({
           { text: "Start here", link: "/manual/" },
           { text: "Set up the books", link: "/manual/setup" },
           { text: "Enrollment", link: "/manual/enrollment" },
+          { text: "Events and fines", link: "/manual/fines" },
           { text: "Income and deposits", link: "/manual/income" },
           { text: "Resolutions and budgets", link: "/manual/budgets" },
           { text: "Expenses and the DV", link: "/manual/expenses" },
