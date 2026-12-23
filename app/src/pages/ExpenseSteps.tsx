@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The dialog behind each step of an expense.
 
-import { Button, Checkbox, Group, Select, Text } from "@mantine/core";
+import { Alert, Button, Checkbox, Group, Select, Text } from "@mantine/core";
 import { useState } from "react";
 import type { Go } from "../App";
 import { api, type Expense, type InCharge, type Settings } from "../api";
@@ -14,19 +14,63 @@ interface Props {
   onClose: () => void;
 }
 
-const SIGNERS = [
-  ["treasurer", "For the Treasurer"],
-  ["president", "For the President"],
-  ["adviser", "For the Adviser"],
-] as const;
+const ROLES = {
+  treasurer: "Treasurer",
+  president: "President",
+  adviser: "Adviser",
+  auditor: "Auditor",
+};
+
+/**
+ * Who signs a document, and anyone signing in an officer's place. `people` is
+ * what the document needs: empty unless someone stands in.
+ */
+export function useSigners(settings: Settings, roles: (keyof InCharge)[]) {
+  const named = (role: string) => settings.officers.find((o) => o.role === role)?.fullName;
+  const missing = roles.filter((r) => !named(r));
+  const [open, setOpen] = useState(missing.length > 0);
+  const nobody: InCharge = { treasurer: null, president: null, adviser: null, auditor: null };
+  const [names, setNames] = useState(nobody);
+  const list = roles.map((r) => named(r) || `the ${ROLES[r]}`);
+  const fields = (
+    <>
+      <Text size="sm">
+        To be signed by{" "}
+        {list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}` : list[0]}.
+      </Text>
+      {missing.length > 0 && (
+        <Alert color="yellow">
+          No {missing.map((r) => ROLES[r]).join(" or ")} is named in Settings. Add the name there,
+          or type who signs for them.
+        </Alert>
+      )}
+      <Checkbox
+        label="Someone signs in place of an officer"
+        checked={open}
+        onChange={(e) => setOpen(e.currentTarget.checked)}
+      />
+      {open && (
+        <Group grow align="flex-start">
+          {roles.map((role) => (
+            <TextField
+              key={role}
+              label={`For the ${ROLES[role]}`}
+              placeholder="Officer in charge"
+              value={names[role] ?? ""}
+              onChange={(v) => setNames((o) => ({ ...o, [role]: v }))}
+            />
+          ))}
+        </Group>
+      )}
+    </>
+  );
+  return { fields, people: open ? names : nobody };
+}
 
 export function IssueModal({ expense: x, settings, onClose }: Props & { settings: Settings }) {
   const [date, setDate] = useState(today());
-  const [deputies, setDeputies] = useState(false);
-  const [names, setNames] = useState<InCharge>({ treasurer: "", president: "", adviser: "" });
+  const { fields, people } = useSigners(settings, ["treasurer", "president", "adviser"]);
   const preview = useAction();
-  const inCharge = deputies ? names : { treasurer: null, president: null, adviser: null };
-  const name = (role: string) => settings.officers.find((o) => o.role === role)?.fullName;
   return (
     <FormModal
       title="Issue the DV"
@@ -37,13 +81,13 @@ export function IssueModal({ expense: x, settings, onClose }: Props & { settings
         <Button
           variant="light"
           loading={preview.busy}
-          onClick={() => preview.run(() => api.previewDv(x.id, date, inCharge))}
+          onClick={() => preview.run(() => api.previewDv(x.id, date, people))}
         >
           Preview a draft
         </Button>
       }
       onSubmit={async () => {
-        const dv = await api.issueDv(x.id, date, inCharge);
+        const dv = await api.issueDv(x.id, date, people);
         done(`${dv.number} issued.`);
       }}
     >
@@ -52,27 +96,7 @@ export function IssueModal({ expense: x, settings, onClose }: Props & { settings
         by cancelling the DV and issuing a new one.
       </Text>
       <DateField label="DV date" required w={200} value={date} onChange={setDate} />
-      <Text size="sm">
-        To be signed by {name("treasurer")}, {name("president")} and {name("adviser")}.
-      </Text>
-      <Checkbox
-        label="Someone signs in place of an officer"
-        checked={deputies}
-        onChange={(e) => setDeputies(e.currentTarget.checked)}
-      />
-      {deputies && (
-        <Group grow>
-          {SIGNERS.map(([role, label]) => (
-            <TextField
-              key={role}
-              label={label}
-              placeholder="Officer in charge"
-              value={names[role] ?? ""}
-              onChange={(v) => setNames((o) => ({ ...o, [role]: v }))}
-            />
-          ))}
-        </Group>
-      )}
+      {fields}
       <Problem text={preview.error} />
     </FormModal>
   );

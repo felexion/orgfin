@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The dialogs of an enrollment day.
 
-import { Alert, Button, Checkbox, Group, SegmentedControl, Select, Text } from "@mantine/core";
+import { Alert, Group, SegmentedControl, Select, Text, TextInput } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { save } from "@tauri-apps/plugin-dialog";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
   api,
   type Member,
@@ -13,20 +13,21 @@ import {
   type Session,
   type SessionDetail,
 } from "../api";
-import { php, sum } from "../money";
+import { php } from "../money";
 import {
   DateField,
   done,
   FormModal,
-  Loaded,
   later,
+  Money,
   MoneyField,
   showDate,
   TextField,
   today,
   useSettings,
 } from "../ui";
-import { useFees, useMembers, YEARS } from "./Enrollment";
+import { usedTwice, YEARS } from "./Enrollment";
+import { CASH, counted } from "./enroll";
 
 const DAYS = [
   "Day 1: 1st years",
@@ -37,7 +38,7 @@ const DAYS = [
 ].map((label, i) => ({ value: String(i + 1), label }));
 
 /** The year level a day is meant for. Day 5 takes everyone. */
-const meantFor = (day: number) => (day >= 1 && day <= 4 ? String(day) : null);
+export const meantFor = (day: number) => (day >= 1 && day <= 4 ? String(day) : null);
 
 export function StartModal({
   sessions,
@@ -114,16 +115,21 @@ export function StartModal({
 }
 
 export function EndModal({ session: s, onClose }: { session: SessionDetail; onClose: () => void }) {
-  const [counted, setCounted] = useState<number | null>(null);
-  const difference = counted === null ? 0 : counted - s.expectedCash;
+  const [way, setWay] = useState("pieces");
+  const [pieces, setPieces] = useState<Record<number, string>>({});
+  const [typed, setTyped] = useState<number | null>(null);
+  const cash = way === "pieces" ? counted(pieces) : typed;
+  const difference = cash === null ? 0 : cash - s.expectedCash;
+  const twice = usedTwice(s);
   return (
     <FormModal
       title={`End ${s.label}`}
       submit="End the session"
+      size="lg"
       onClose={onClose}
       onSubmit={async () => {
-        if (counted === null) throw new Error("Count the cash and enter the amount.");
-        const { backupProblem } = await api.endSession(s.id, counted);
+        if (cash === null) throw new Error("Count the cash and enter it.");
+        const { backupProblem } = await api.endSession(s.id, cash);
         done("Session ended. The member list can be exported now.");
         if (backupProblem)
           notifications.show({
@@ -134,31 +140,86 @@ export function EndModal({ session: s, onClose }: { session: SessionDetail; onCl
           });
       }}
     >
-      <Text size="sm">
-        The box should hold {php(s.expectedCash)}: {php(s.openingCash)} starting cash and{" "}
-        {php(s.collected)} collected.
-      </Text>
-      <MoneyField
-        label="Cash counted"
-        required
-        data-autofocus
-        value={counted}
-        onChange={setCounted}
-      />
-      {difference !== 0 && (
-        <Alert
-          color="orange"
-          title={`${php(Math.abs(difference))} ${difference < 0 ? "short" : "over"}`}
-        >
-          <Text size="sm">
-            Compare the receipts with the booklet first. The difference is recorded with the
-            session, and nothing is posted to the books.
-          </Text>
+      {s.gaps.length > 0 && (
+        <Alert color="yellow" title="Skipped receipt numbers">
+          {s.gaps.join(", ")}. Look for these pages in the booklet before you end the session.
         </Alert>
       )}
-      {s.gaps.length > 0 && (
-        <Alert color="yellow">Skipped receipt numbers: {s.gaps.join(", ")}</Alert>
+      {twice.length > 0 && (
+        <Alert color="red" title="Receipt numbers used twice">
+          {twice.join(", ")}. Correct the one that was typed wrong.
+        </Alert>
       )}
+      <SegmentedControl
+        aria-label="How to enter the cash"
+        data={[
+          { value: "pieces", label: "By bill and coin" },
+          { value: "total", label: "Total only" },
+        ]}
+        value={way}
+        onChange={setWay}
+      />
+      {way === "pieces" ? (
+        <div className="count">
+          {CASH.map((c, i) => (
+            <div key={c}>
+              <span className="num">
+                {c < 100 ? "25¢" : `₱${(c / 100).toLocaleString("en-PH")}`}
+              </span>
+              <TextInput
+                aria-label={`Pieces of ${c < 100 ? "25 centavos" : `${c / 100} pesos`}`}
+                data-autofocus={i === 0 || undefined}
+                inputMode="numeric"
+                placeholder="0"
+                w={80}
+                styles={{ input: { textAlign: "right", fontFamily: "var(--mono)" } }}
+                value={pieces[c] ?? ""}
+                onChange={(e) => {
+                  const text = e.currentTarget.value.replace(/\D/g, "").slice(0, 6);
+                  setPieces((o) => ({ ...o, [c]: text }));
+                }}
+              />
+              <Text span size="sm" c="dimmed" ta="right" style={{ flex: 1 }}>
+                <Money value={c * Number(pieces[c] ?? 0)} />
+              </Text>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <MoneyField label="Cash counted" required value={typed} onChange={setTyped} />
+      )}
+      <div className="bill">
+        <div className="row">
+          <span>Starting cash</span>
+          <Money value={s.openingCash} />
+        </div>
+        <div className="row">
+          <span>Collected</span>
+          <Money value={s.collected} />
+        </div>
+        <div className="row total">
+          <span>The box should hold</span>
+          <Money value={s.expectedCash} />
+        </div>
+        <div className="row total">
+          <span>Counted</span>
+          <span>{cash === null ? "Not yet" : <Money value={cash} />}</span>
+        </div>
+      </div>
+      {cash !== null &&
+        (difference === 0 ? (
+          <Alert color="teal">The count matches.</Alert>
+        ) : (
+          <Alert
+            color="orange"
+            title={`${php(Math.abs(difference))} ${difference < 0 ? "short" : "over"}`}
+          >
+            <Text size="sm">
+              Compare the receipts with the booklet first. The difference is recorded with the
+              session, and nothing is posted to the books.
+            </Text>
+          </Alert>
+        ))}
       <Text size="sm" c="dimmed">
         An ended session can't be reopened. For another round on the same day, start a new session.
         Wrong receipts can still be corrected.
@@ -201,216 +262,34 @@ export function VoidModal({
 }
 
 /** Today, or the session's own date when that is later. */
-const dateFor = (s: Session) => later(s.date, today());
+export const dateFor = (s: Session) => later(s.date, today());
 
-/** Stays open after each payment, ready for the next student in line. */
-export function CollectModal({
-  session,
-  onClose,
+export const blankMember = (yearLevel: string): MemberInput => ({
+  id: null,
+  studentId: "",
+  lastName: "",
+  firstName: "",
+  middleName: "",
+  suffix: "",
+  yearLevel,
+  track: "",
+});
+
+export function MemberFields({
+  value: v,
+  onChange,
 }: {
-  session: SessionDetail;
-  onClose: () => void;
+  value: MemberInput;
+  onChange: (v: MemberInput) => void;
 }) {
-  const members = useMembers();
-  const fees = useFees();
-  const [member, setMember] = useState<string | null>(null);
-  const [items, setItems] = useState<number[]>([]);
-  // Null while the suggested value is used as it is.
-  const [amount, setAmount] = useState<number | null | undefined>(undefined);
-  const [receipt, setReceipt] = useState<string | null>(null);
-  const [by, setBy] = useState<string | null>(session.collectors[0] ?? null);
-  const [date, setDate] = useState(dateFor(session));
-  const [adding, setAdding] = useState(false);
-  const line = useRef<HTMLInputElement>(null);
+  const set = (part: Partial<MemberInput>) => onChange({ ...v, ...part });
   return (
     <>
-      <Loaded query={fees}>
-        {(schedule) => {
-          const m = members.data?.find((x) => String(x.id) === member);
-          const started = !!m?.paid;
-          const taken = started ? m.items : items;
-          const price = (list: typeof schedule.items) =>
-            sum(list.flatMap((i) => i.parts.map((p) => p.amount)));
-          const charge = started
-            ? (m.charged ?? 0)
-            : price(schedule.items.filter((i) => !i.optional || taken.includes(i.id ?? 0)));
-          const owed = charge - (m?.paid ?? 0);
-          const least = started ? 0 : Math.ceil((charge * schedule.minimumBp) / 10000);
-          const pays = amount === undefined ? (m ? owed : null) : amount;
-          const number = receipt ?? session.nextReceiptNo ?? "";
-          const meant = meantFor(session.day);
-          const pick = (id: string | null) => {
-            setMember(id);
-            setItems([]);
-            setAmount(undefined);
-          };
-          return (
-            <FormModal
-              title={`Record a payment, ${session.label}`}
-              submit="Save and go to the next"
-              size="lg"
-              disabled={!m || owed <= 0}
-              onClose={onClose}
-              onSubmit={async () => {
-                if (!m) throw new Error("Choose the member.");
-                if (!pays) throw new Error("Enter the amount received.");
-                const { balance } = await api.collect({
-                  sessionId: session.id,
-                  memberId: m.id,
-                  optionalItems: taken,
-                  amount: pays,
-                  receiptNo: number,
-                  date,
-                  receivedBy: by,
-                });
-                done(
-                  `${m.name}: ${php(pays)}, receipt ${number}. ${balance ? `${php(balance)} still owed.` : "Paid in full."}`,
-                );
-                pick(null);
-                setReceipt(null);
-                line.current?.focus();
-                return false;
-              }}
-            >
-              <Group align="flex-end" wrap="nowrap">
-                <Select
-                  ref={line}
-                  label="Member"
-                  placeholder="Type a name or student ID"
-                  required
-                  searchable
-                  data-autofocus
-                  limit={30}
-                  style={{ flex: 1 }}
-                  nothingFoundMessage="Not on the list yet. Add them as a new member."
-                  data={(members.data ?? []).map((x) => ({
-                    value: String(x.id),
-                    label: [x.name, x.studentId].filter(Boolean).join(", "),
-                  }))}
-                  value={member}
-                  onChange={pick}
-                />
-                <Button variant="default" onClick={() => setAdding(true)}>
-                  New member
-                </Button>
-              </Group>
-              {m && (
-                <Text size="sm" c="dimmed">
-                  {YEARS[m.yearLevel ?? ""] ?? "No year level"}
-                  {m.track && `, ${m.track}`}
-                  {started && `. Paid ${php(m.paid ?? 0)} of ${php(charge)} so far`}
-                </Text>
-              )}
-              {m && meant && m.yearLevel !== meant && (
-                <Alert color="yellow">
-                  Today is for {YEARS[meant]} students. You can still record this payment.
-                </Alert>
-              )}
-              {m && owed <= 0 && <Alert>{m.name} has already paid in full.</Alert>}
-              {schedule.items
-                .filter((i) => i.optional)
-                .map((i) => (
-                  <Checkbox
-                    key={i.id}
-                    label={`${i.name}, ${php(price([i]))}`}
-                    description={started ? "Fixed after the first payment" : undefined}
-                    disabled={started}
-                    checked={taken.includes(i.id ?? 0)}
-                    onChange={(e) => {
-                      const on = e.currentTarget.checked;
-                      setItems((o) => (on ? [...o, i.id ?? 0] : o.filter((x) => x !== i.id)));
-                      setAmount(undefined);
-                    }}
-                  />
-                ))}
-              <Group grow align="flex-start">
-                <MoneyField
-                  label="Amount received"
-                  description={
-                    least && m ? `${php(owed)} in full, or at least ${php(least)}` : undefined
-                  }
-                  inputWrapperOrder={["label", "input", "description"]}
-                  required
-                  value={pays}
-                  onChange={setAmount}
-                />
-                <TextField
-                  label="Receipt number"
-                  description="Check it against the booklet"
-                  inputWrapperOrder={["label", "input", "description"]}
-                  required
-                  value={number}
-                  onChange={setReceipt}
-                  styles={{ input: { fontFamily: "var(--mono)" } }}
-                />
-              </Group>
-              <Group grow align="flex-start">
-                <Select
-                  label="Received by"
-                  allowDeselect={false}
-                  data={session.collectors}
-                  value={by}
-                  onChange={setBy}
-                />
-                <DateField label="Date" required value={date} onChange={setDate} />
-              </Group>
-            </FormModal>
-          );
-        }}
-      </Loaded>
-      {adding && (
-        <MemberModal
-          edit={null}
-          year={meantFor(session.day) ?? "irregular"}
-          onClose={() => setAdding(false)}
-          onSaved={(id) => {
-            setMember(String(id));
-            setItems([]);
-            setAmount(undefined);
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-export function MemberModal({
-  edit,
-  year,
-  onClose,
-  onSaved,
-}: {
-  edit: Member | null;
-  year: string;
-  onClose: () => void;
-  onSaved?: (id: number) => void;
-}) {
-  const [v, setV] = useState<MemberInput>({
-    id: edit?.id ?? null,
-    studentId: edit?.studentId ?? "",
-    lastName: edit?.lastName ?? "",
-    firstName: edit?.firstName ?? "",
-    middleName: edit?.middleName ?? "",
-    suffix: edit?.suffix ?? "",
-    yearLevel: edit?.yearLevel ?? year,
-    track: edit?.track ?? "",
-  });
-  const set = (part: Partial<MemberInput>) => setV((o) => ({ ...o, ...part }));
-  return (
-    <FormModal
-      title={edit ? "Edit a member" : "Add a member"}
-      submit="Save"
-      onClose={onClose}
-      onSubmit={async () => {
-        const id = await api.saveMember(v);
-        done("Member saved.");
-        onSaved?.(id);
-      }}
-    >
       <Group grow align="flex-start">
         <TextField
           label="Student ID"
           required
+          autoFocus
           data-autofocus
           value={v.studentId}
           onChange={(studentId) => set({ studentId })}
@@ -456,6 +335,43 @@ export function MemberModal({
         payments, on this computer and its backups, and shares the member list with the Secretary
         General. They may ask to see or correct them (Data Privacy Act of 2012, RA 10173).
       </Text>
+    </>
+  );
+}
+
+export function MemberModal({
+  edit,
+  year,
+  onClose,
+  onSaved,
+}: {
+  edit: Member | null;
+  year: string;
+  onClose: () => void;
+  onSaved?: (id: number) => void;
+}) {
+  const [v, setV] = useState<MemberInput>({
+    id: edit?.id ?? null,
+    studentId: edit?.studentId ?? "",
+    lastName: edit?.lastName ?? "",
+    firstName: edit?.firstName ?? "",
+    middleName: edit?.middleName ?? "",
+    suffix: edit?.suffix ?? "",
+    yearLevel: edit?.yearLevel ?? year,
+    track: edit?.track ?? "",
+  });
+  return (
+    <FormModal
+      title={edit ? "Edit a member" : "Add a member"}
+      submit="Save"
+      onClose={onClose}
+      onSubmit={async () => {
+        const id = await api.saveMember(v);
+        done("Member saved.");
+        onSaved?.(id);
+      }}
+    >
+      <MemberFields value={v} onChange={setV} />
     </FormModal>
   );
 }
@@ -561,8 +477,8 @@ export function ExportModal({
           ],
         });
         if (!path) return false;
-        await api.exportMembers(chosen?.id ?? null, format, path, today());
-        done("Member list saved.");
+        const number = await api.exportMembers(chosen?.id ?? null, format, path, today());
+        done(`Member list ${number} saved.`);
       }}
     >
       <Text size="sm">

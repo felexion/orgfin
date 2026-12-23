@@ -49,17 +49,27 @@ import { NewPassword, same } from "./Login";
 
 const PLACES = { bank: "Bank account", cash_on_hand: "Cash on Hand", petty_cash: "Petty Cash" };
 
-export function Settings({ username }: { username: string }) {
+export function Settings({ username, tab }: { username: string; tab: string | undefined }) {
   const settings = useSettings();
   return (
     <>
       <PageTitle title="Settings" />
-      <Loaded query={settings}>{(s) => <SettingsForm settings={s} username={username} />}</Loaded>
+      <Loaded query={settings}>
+        {(s) => <SettingsForm settings={s} username={username} tab={tab} />}
+      </Loaded>
     </>
   );
 }
 
-function SettingsForm({ settings: s, username }: { settings: SettingsData; username: string }) {
+function SettingsForm({
+  settings: s,
+  username,
+  tab,
+}: {
+  settings: SettingsData;
+  username: string;
+  tab: string | undefined;
+}) {
   const [v, setV] = useState<SettingsInput>({
     organization: s.organization,
     officers: s.officers.map(({ role, fullName, printedTitle }) => ({
@@ -68,8 +78,8 @@ function SettingsForm({ settings: s, username }: { settings: SettingsData; usern
       printedTitle,
     })),
     page: s.page,
-    dvPattern: s.dvPattern,
-    dvReset: s.dvReset,
+    numberPattern: s.numberPattern,
+    numberReset: s.numberReset,
   });
   const [adding, setAdding] = useState<"fund" | "place" | "category" | "login" | null>(null);
   const { busy, error, run } = useAction();
@@ -77,8 +87,7 @@ function SettingsForm({ settings: s, username }: { settings: SettingsData; usern
   const saveButton = (
     <Stack gap="xs" align="flex-start" mt="lg">
       <Text size="sm" c="dimmed">
-        Changes apply to documents issued from now on. DVs already issued keep what they were issued
-        with.
+        Changes apply to documents issued from now on. Those already issued stay as they are.
       </Text>
       <Button type="submit" loading={busy}>
         Save settings
@@ -94,7 +103,7 @@ function SettingsForm({ settings: s, username }: { settings: SettingsData; usern
           if (await run(() => api.saveSettings(v))) done("Settings saved.");
         }}
       >
-        <Tabs defaultValue="organization" keepMounted={false}>
+        <Tabs defaultValue={tab ?? "organization"} keepMounted={false}>
           <Tabs.List mb="md">
             <Tabs.Tab value="organization">Organization</Tabs.Tab>
             <Tabs.Tab value="appearance">Appearance</Tabs.Tab>
@@ -139,12 +148,12 @@ function SettingsForm({ settings: s, username }: { settings: SettingsData; usern
               <PageFields value={v.page} onChange={(page) => set({ page })} />
               <Group align="flex-start" grow>
                 <TextField
-                  label="DV number"
-                  description="{org} short code, {ay} academic year, {yyyy} year, {seq:3} number"
+                  label="Document numbers"
+                  description="{org} short code, {doc} kind of document, {ay} academic year, {yyyy} year, {seq:3} number"
                   inputWrapperOrder={["label", "input", "description"]}
                   required
-                  value={v.dvPattern}
-                  onChange={(dvPattern) => set({ dvPattern })}
+                  value={v.numberPattern}
+                  onChange={(numberPattern) => set({ numberPattern })}
                 />
                 <Select
                   label="Numbers restart"
@@ -154,10 +163,15 @@ function SettingsForm({ settings: s, username }: { settings: SettingsData; usern
                     { value: "calendar_year", label: "Every calendar year" },
                     { value: "never", label: "Never" },
                   ]}
-                  value={v.dvReset}
-                  onChange={(r) => r && set({ dvReset: r })}
+                  value={v.numberReset}
+                  onChange={(r) => r && set({ numberReset: r })}
                 />
               </Group>
+              <Text size="sm" c="dimmed">
+                One pattern for every document. Each kind keeps its own count: DV for Disbursement
+                Vouchers, LR for Liquidation Reports, CRR for Cash Return Receipts and ML for member
+                lists.
+              </Text>
             </Stack>
             {saveButton}
             <Title order={4} mt="xl" mb="xs">

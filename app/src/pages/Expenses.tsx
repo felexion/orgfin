@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Expenses from proposal to released cash.
+// Expenses from proposal to released cash. Liquidation has its own page.
 
 import {
   Alert,
@@ -15,25 +15,22 @@ import {
   Text,
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { save } from "@tauri-apps/plugin-dialog";
 import { type ReactNode, useState } from "react";
 import type { Go } from "../App";
 import { api, type Expense, type ExpenseRow, type Settings, type Stage } from "../api";
 import { php, quantity } from "../money";
 import {
   Chip,
-  done,
   Empty,
   Loaded,
   Money,
   PageTitle,
   Panel,
-  Problem,
   showDate,
   type Tone,
-  useAction,
   useSettings,
 } from "../ui";
+import { DocumentButtons } from "./Documents";
 import { ExpenseForm } from "./ExpenseForm";
 import { CancelModal, IssueModal, ReleaseModal, SignModal, WithdrawModal } from "./ExpenseSteps";
 import { Files } from "./Files";
@@ -46,6 +43,9 @@ const STAGES: Record<Stage, [string, Tone?]> = {
   dv_signed: ["Signed", "warn"],
   cash_withdrawn: ["Cash ready", "warn"],
   released: ["Released", "good"],
+  receipts_in: ["Receipts in", "good"],
+  liquidated: ["Liquidated", "good"],
+  closed: ["Closed", "good"],
   cancelled: ["Cancelled", "bad"],
 };
 
@@ -57,6 +57,8 @@ const ORDER: Stage[] = [
   "cash_withdrawn",
   "released",
 ];
+
+const LIQUIDATING: Stage[] = ["receipts_in", "liquidated", "closed"];
 
 const StageBadge = ({ stage }: { stage: Stage }) => (
   <Chip tone={STAGES[stage][1]}>{STAGES[stage][0]}</Chip>
@@ -173,6 +175,7 @@ function ExpenseView({
   const [step, setStep] = useState<Step | null>(null);
   const close = () => setStep(null);
   const cancelled = x.stage === "cancelled";
+  const liquidating = LIQUIDATING.includes(x.stage);
   return (
     <Stack gap="lg" mt="xs">
       <Group justify="space-between" align="flex-start">
@@ -218,7 +221,7 @@ function ExpenseView({
           )}
         </Alert>
       ) : (
-        <Stepper active={ORDER.indexOf(x.stage) + 1} size="xs">
+        <Stepper active={liquidating ? ORDER.length : ORDER.indexOf(x.stage) + 1} size="xs">
           <Stepper.Step label="Proposed" />
           <Stepper.Step label="Approved" description={x.resolution && `Res. No. ${x.resolution}`} />
           <Stepper.Step label="DV issued" description={showDate(x.dvIssuedOn)} />
@@ -235,14 +238,17 @@ function ExpenseView({
 
       <Card withBorder>
         <Stack gap="sm" align="flex-start">
-          {!cancelled && <NextStep expense={x} open={setStep} />}
-          <Voucher expense={x}>
-            {!cancelled && (
+          {!cancelled && <NextStep expense={x} open={setStep} go={go} />}
+          <Group gap="xs">
+            {x.dvDocumentId && x.dvNumber && (
+              <DocumentButtons id={x.dvDocumentId} number={x.dvNumber} what="DV" />
+            )}
+            {!cancelled && !liquidating && (
               <Button variant="subtle" color="red" onClick={() => setStep("cancel")}>
                 {x.dvNumber ? "Cancel this DV" : "Cancel this expense"}
               </Button>
             )}
-          </Voucher>
+          </Group>
         </Stack>
       </Card>
 
@@ -355,44 +361,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** The issued DV as a file, and whatever else goes beside it. */
-function Voucher({ expense: x, children }: { expense: Expense; children: ReactNode }) {
-  const { busy, error, run } = useAction();
-  const dv = x.dvDocumentId;
-  async function saveAs(id: number) {
-    const path = await save({
-      defaultPath: `${x.dvNumber}.pdf`,
-      filters: [{ name: "PDF", extensions: ["pdf"] }],
-    });
-    if (!path) return;
-    await api.exportDocument(id, path);
-    done("DV saved.");
-  }
-  return (
-    <>
-      <Group gap="xs">
-        {dv && (
-          <>
-            <Button
-              variant="default"
-              disabled={busy}
-              onClick={() => run(() => api.viewDocument(dv))}
-            >
-              Open the DV to print
-            </Button>
-            <Button variant="default" disabled={busy} onClick={() => run(() => saveAs(dv))}>
-              Save the DV as a file
-            </Button>
-          </>
-        )}
-        {children}
-      </Group>
-      <Problem text={error} />
-    </>
-  );
-}
-
-function Notes({ color, title, items }: { color: string; title: string; items: string[] }) {
+export function Notes({ color, title, items }: { color: string; title: string; items: string[] }) {
   return items.length ? (
     <Alert color={color} title={title} w="100%">
       {items.map((t) => (
@@ -404,7 +373,7 @@ function Notes({ color, title, items }: { color: string; title: string; items: s
   ) : null;
 }
 
-function NextStep({ expense: x, open }: { expense: Expense; open: (s: Step) => void }) {
+function NextStep({ expense: x, open, go }: { expense: Expense; open: (s: Step) => void; go: Go }) {
   const { blocks, warnings } = x.readiness;
   switch (x.stage) {
     case "proposed":
@@ -458,10 +427,14 @@ function NextStep({ expense: x, open }: { expense: Expense; open: (s: Step) => v
       );
     default:
       return (
-        <Text size="sm">
-          The cash was released on {showDate(x.releasedOn)}. Attach the receipts below when they
-          come in, and keep the originals. The liquidation report is still made on paper.
-        </Text>
+        <>
+          <Text size="sm">
+            {x.stage === "closed"
+              ? "The liquidation report was adopted and this expense is closed."
+              : `The cash was released on ${showDate(x.releasedOn)}. Its receipts and liquidation report come next.`}
+          </Text>
+          <Button onClick={() => go("liquidation", x.id)}>Open the liquidation</Button>
+        </>
       );
   }
 }
