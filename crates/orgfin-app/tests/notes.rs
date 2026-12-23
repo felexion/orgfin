@@ -44,11 +44,11 @@ fn session(a: &mut App) -> i64 {
     let parts = vec![
         FeePart {
             fund_id: a.fund("SA"),
-            amount: 215_00,
+            amount: 205_00,
         },
         FeePart {
             fund_id: a.fund("PP"),
-            amount: 435_00,
+            amount: 445_00,
         },
     ];
     enrollment::save_fee_schedule(
@@ -187,11 +187,11 @@ fn a_fee_note_is_issued_paid_and_undone() {
     refused(issue(&mut a, &unexplained), "explanation is required");
 
     let doc = issue(&mut a, &note(ana, vec![], "2026-08-12")).unwrap();
-    assert_eq!(doc.number, "ORGFIN-JITS-PN-AY2627-001");
+    assert_eq!(doc.number, "ORGFIN-SCS-PN-AY2627-001");
     assert_eq!(pdf(&mut a, doc.document_id, "note.pdf"), 1);
     let n = open_note(&mut a, ana);
     assert_eq!((n.amount, n.due_on.as_str()), (390_00, "2026-09-12"));
-    assert_eq!(n.number.as_deref(), Some("ORGFIN-JITS-PN-AY2627-001"));
+    assert_eq!(n.number.as_deref(), Some("ORGFIN-SCS-PN-AY2627-001"));
     // 10% of 19 is one note.
     refused(
         issue(&mut a, &note(ben, vec![], "2026-08-12")),
@@ -230,7 +230,7 @@ fn a_fee_note_is_issued_paid_and_undone() {
     let route = notes::route(a.db(), n.id, "2026-09-12").unwrap();
     assert_eq!(
         route.iter().map(|r| r.amount).collect::<Vec<_>>(),
-        [129_00, 261_00]
+        [123_00, 267_00]
     );
     let late = notes::route(a.db(), n.id, "2026-09-13").unwrap();
     assert_eq!((late.len(), late[0].amount), (1, 390_00));
@@ -241,7 +241,7 @@ fn a_fee_note_is_issued_paid_and_undone() {
     );
     let before = a.balance("SA").0;
     let entry = notes::pay(a.db(), &payment(n.id, 390_00, "0200", "2026-09-12")).unwrap();
-    assert_eq!(a.balance("SA").0 - before, 129_00);
+    assert_eq!(a.balance("SA").0 - before, 123_00);
     let book = notes::book(a.db()).unwrap();
     assert_eq!(book.notes[0].status, "paid");
     assert_eq!(book.notes[0].receipt_no.as_deref(), Some("0200"));
@@ -287,7 +287,7 @@ fn a_fines_note_covers_its_fines_until_voided() {
         "not the fines of",
     );
     let doc = issue(&mut a, &note(ana, vec![one, two], "2026-09-05")).unwrap();
-    assert_eq!(doc.number, "ORGFIN-JITS-PNF-AY2627-001");
+    assert_eq!(doc.number, "ORGFIN-SCS-PNF-AY2627-001");
     assert_eq!(pdf(&mut a, doc.document_id, "note-fines.pdf"), 1);
     let n = open_note(&mut a, ana);
     assert_eq!((n.amount, n.events.len()), (200_00, 2));
@@ -334,7 +334,7 @@ fn a_fines_note_covers_its_fines_until_voided() {
         "void",
     );
     let again = issue(&mut a, &note(ben, vec![bens], "2026-10-31")).unwrap();
-    assert_eq!(again.number, "ORGFIN-JITS-PNF-AY2627-003");
+    assert_eq!(again.number, "ORGFIN-SCS-PNF-AY2627-003");
     // A month after the 31st is the last day of a shorter month.
     assert_eq!(open_note(&mut a, ben).due_on, "2026-11-30");
     check_health(a.db()).unwrap();
@@ -364,7 +364,7 @@ fn a_member_is_cleared_only_when_nothing_is_owed() {
     let App { store, conn, .. } = &mut a;
     let conn = conn.as_mut().unwrap();
     let doc = clearance::issue(conn, store, ana, "2026-09-20", &nobody).unwrap();
-    assert_eq!(doc.number, "ORGFIN-JITS-SA-AY2627-001");
+    assert_eq!(doc.number, "ORGFIN-SCS-SA-AY2627-001");
     for (scope, format, name) in [
         (Scope::All, FileKind::Pdf, "balances.pdf"),
         (Scope::Notes, FileKind::Pdf, "balances-notes.pdf"),
@@ -400,7 +400,7 @@ fn a_member_is_cleared_only_when_nothing_is_owed() {
     let App { store, conn, .. } = &mut a;
     let conn = conn.as_mut().unwrap();
     let doc = clearance::issue(conn, store, ana, "2026-09-21", &nobody).unwrap();
-    assert_eq!(doc.number, "ORGFIN-JITS-FC-AY2627-001");
+    assert_eq!(doc.number, "ORGFIN-SCS-FC-AY2627-001");
     refused(
         clearance::export(conn, store, Scope::All, FileKind::Pdf, "2026-09-21", |_| {
             Ok(())
@@ -457,7 +457,7 @@ fn the_summary_of_collection_adds_up() {
     let App { store, conn, .. } = &mut a;
     let db = conn.as_mut().unwrap();
     let doc = soc::issue(db, store, s, "2026-09-02", &nobody).unwrap();
-    assert_eq!(doc.number, "ORGFIN-JITS-SOC-AY2627-001");
+    assert_eq!(doc.number, "ORGFIN-SCS-SOC-AY2627-001");
     let printed = |db: &rusqlite::Connection, id: i64| -> serde_json::Value {
         let text: String = db
             .query_row("SELECT data_json FROM document WHERE id = ?1", [id], |r| {
