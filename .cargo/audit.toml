@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Advisories that can't be fixed by an update yet, and why OrgFin is not affected.
+[advisories]
+ignore = [
+    # quick-xml 0.38 comes with Typst (hayagriva, citationberg), which uses it
+    # to read citation styles. OrgFin's templates are built in and cite nothing.
+    "RUSTSEC-2026-0194",
+    "RUSTSEC-2026-0195",
+]
