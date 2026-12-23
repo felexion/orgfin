@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="docs/v1-cut-line.md"><img src="https://img.shields.io/badge/version-0.2.0--alpha-b3541e" alt="Version 0.2.0-alpha"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.0--alpha.1-b3541e" alt="Version 0.2.0-alpha.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-1f8a5b" alt="License: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/platform-Windows-1d6fa5" alt="Platform: Windows">
   <br>
@@ -16,7 +16,9 @@
 
 OrgFin is a free, open-source, offline desktop app for a student organization's treasurer. It keeps the books with strict fund accounting, prints the financial documents, and runs the enrollment collection table. It ships with the JITS (MSU-General Santos) workflow as its default and is configurable for other organizations.
 
-> **Early test version.** `v0.2.0-alpha` is in development and runs on Windows only. Reimbursements and financial statements are not in it yet, so keep paper records beside it.
+OrgFin was created by Philip Bentoso, who designs and maintains it.
+
+> **Early test version.** `v0.2.0-alpha.1` is for treasurers who want to try OrgFin on Windows. It holds one semester, and reimbursements and financial statements are not in it yet, so keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
 
 ## What it does
 
@@ -25,6 +27,7 @@ OrgFin is a free, open-source, offline desktop app for a student organization's 
 - **Strict funds:** computes every split and fund routing, and checks each entry again before it is saved.
 - **Enrollment days:** runs collection sessions, with expected against counted cash at the end of each.
 - **Events and fines:** records who missed a sign-in or sign-out, collects or waives the fines, and imports an Excel fines sheet.
+- **Promissory notes and clearance:** tracks who still owes, takes on-time and late payments, and prints the Financial Clearance.
 - **Member list:** exports who enrolled for the Secretary General, as Excel or PDF, without amounts.
 - **Attached files:** keeps scans with resolutions and expenses.
 - **Help:** has the user manual inside the app, without the internet.
@@ -117,13 +120,13 @@ To change the app icon, replace `app/icon.png`, run `pnpm tauri icon icon.png -o
 
 Pull requests go to the `develop` branch, where `.github/workflows/checks.yml` tests them. `main` holds reviewed releases. Report a vulnerability as [`SECURITY.md`](SECURITY.md) says, not as an issue.
 
-A version tag on `main`, such as `v0.3.0-alpha.1`, builds the installer and its checksum into a draft release. The maintainer tries it, then publishes it.
+A version tag on `main`, such as `v0.2.0-alpha.1`, builds the installer and its checksum into a draft release, with that version's section of `CHANGELOG.md` as the notes. The maintainer tries it, then publishes it.
 
 ## Use of AI
 
 OrgFin is written with heavy AI assistance, and this section says how.
 
-- **Tool:** Claude Code, using Anthropic's Claude models (Claude Opus 5.5 at the time of writing).
+- **Tool:** Claude Code, using Anthropic's Claude models (Claude Opus 5.5 and 5.6 at the time of writing).
 - **What the AI writes:** most of the source code, tests, SQL migrations and documentation, working from requirements and design decisions set by the maintainer.
 - **What the maintainer does:** sets the requirements, makes every design decision, reviews every pull request, and merges. Nothing reaches `main` without the maintainer's review.
 - **How to tell:** commits written with AI carry a `Co-Authored-By: Claude` trailer, and pull requests opened by the AI say so in their description.

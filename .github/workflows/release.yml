@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# A version tag, such as v0.3.0-alpha.1, builds the Windows installer and puts
-# it with its checksum in a DRAFT release. A person tries it and publishes it.
+# A version tag, such as v0.2.0-alpha.1, builds the Windows installer and puts
+# it with its checksum in a DRAFT release. Its notes are that version's section
+# of CHANGELOG.md. A person tries it and publishes it.
 # A pull request that changes how the installer is made builds one to try, and
 # makes no release.
 name: Installer
@@ -31,6 +32,7 @@ jobs:
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml says $version."; exit 1; }
+          grep -qF "## [$version]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section for $version."; exit 1; }
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::Releases are tagged on main."; exit 1; }
       - uses: actions/setup-node@v7
         with:
@@ -65,6 +67,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: installer
@@ -74,7 +77,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          version=${GITHUB_REF_NAME#v}
+          # From this version's heading to the next one.
+          awk -v h="## [$version]" 'index($0, "## [") == 1 { on = index($0, h) == 1; next } on' CHANGELOG.md > notes.md
           case "$GITHUB_REF_NAME" in *-*) kind=--prerelease ;; *) kind= ;; esac
           gh release create "$GITHUB_REF_NAME" installer/* --draft $kind --verify-tag \
-            --title "OrgFin ${GITHUB_REF_NAME#v}" \
-            --notes "Write the release notes before publishing."
+            --title "OrgFin $version" \
+            --notes-file notes.md

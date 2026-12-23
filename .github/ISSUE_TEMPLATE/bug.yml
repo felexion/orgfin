@@ -23,7 +23,7 @@ body:
     attributes:
       label: OrgFin version
       description: It is at the bottom of the sidebar.
-      placeholder: 0.2.0-alpha
+      placeholder: 0.2.0-alpha.1
     validations:
       required: true
   - type: dropdown

@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Install on Windows
 
-::: warning No version is released yet
-OrgFin has no published installer today. When there is one, it will be on the [releases page](https://github.com/felexion/orgfin/releases), and the steps below apply to it. Until then you can [build it from source](./build).
+::: warning Early test version
+OrgFin is still being tested. Keep your paper records beside it, and read [what is not built yet](/documentation/status) before you rely on it.
 :::
 
 ## What you need

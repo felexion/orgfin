@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # What is built, what is next
 
-OrgFin is at `v0.2.0-alpha`, an early test version. Keep your paper records beside it.
+OrgFin is at `v0.2.0-alpha.1`, an early test version. Keep your paper records beside it.
 
 ## Working now
 
