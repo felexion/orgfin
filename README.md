@@ -16,6 +16,8 @@
 
 OrgFin is a free, open-source, offline desktop app for a student organization's treasurer. It keeps the books with strict fund accounting, prints the financial documents, and runs the enrollment collection table. It ships with the JITS (MSU-General Santos) workflow as its default and is configurable for other organizations.
 
+OrgFin was created by Philip Bentoso, who designs and maintains it.
+
 > **Early test version.** `v0.2.0-alpha.1` is for treasurers who want to try OrgFin on Windows. It holds one semester, and reimbursements and financial statements are not in it yet, so keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
 
 ## What it does

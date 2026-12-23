@@ -41,4 +41,4 @@ Open an issue at https://github.com/felexion/orgfin/issues. Issues are public, s
 
 The installation guide and the user manual are at https://felexion.github.io/orgfin/.
 
-OrgFin is written with heavy AI assistance. The README says how.
+OrgFin was created by Philip Bentoso, who designs and maintains it. The code is written with heavy AI assistance, and the README says how.
