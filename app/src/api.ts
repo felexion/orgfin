@@ -103,16 +103,16 @@ export interface Settings {
   categories: { id: number; name: string }[];
   page: PageSetup;
   images: Record<ImageSlot, Text>;
-  dvPattern: string;
-  dvReset: string;
+  numberPattern: string;
+  numberReset: string;
 }
 
 export interface SettingsInput {
   organization: Organization;
   officers: Officer[];
   page: PageSetup;
-  dvPattern: string;
-  dvReset: string;
+  numberPattern: string;
+  numberReset: string;
 }
 
 export interface Overview {
@@ -204,7 +204,16 @@ export interface AllocationRow {
 }
 
 export type Stage =
-  "proposed" | "approved" | "dv_issued" | "dv_signed" | "cash_withdrawn" | "released" | "cancelled";
+  | "proposed"
+  | "approved"
+  | "dv_issued"
+  | "dv_signed"
+  | "cash_withdrawn"
+  | "released"
+  | "receipts_in"
+  | "liquidated"
+  | "closed"
+  | "cancelled";
 
 export interface ExpenseRow {
   id: number;
@@ -272,6 +281,78 @@ export interface InCharge {
   treasurer: Text;
   president: Text;
   adviser: Text;
+  auditor: Text;
+}
+
+export interface Issued {
+  documentId: number;
+  number: string;
+}
+
+export interface Voucher {
+  documentId: number;
+  expenseId: number;
+  number: string;
+  date: string;
+  payee: string;
+  project: string;
+  resolution: Text;
+  total: number;
+  status: "to_sign" | "to_release" | "released" | "void";
+  voidedOn: Text;
+  voidReason: Text;
+}
+
+export interface ReceiptInput {
+  id: number | null;
+  expenseId: number;
+  date: string;
+  reference: Text;
+  particulars: string;
+  quantityMilli: number | null;
+  unitCost: number | null;
+  amount: number;
+}
+
+export interface Receipt extends Omit<ReceiptInput, "expenseId"> {
+  id: number;
+  flags: string[];
+}
+
+export interface Liquidation {
+  expenseId: number;
+  stage: "released" | "receipts_in" | "liquidated" | "closed";
+  project: string;
+  payee: string;
+  dvNumber: string;
+  releasedOn: string;
+  released: number;
+  spent: number;
+  receiptsDue: string;
+  reportDue: string;
+  overdue: boolean;
+  receiptsCompleteOn: Text;
+  crrDocumentId: number | null;
+  crrNumber: Text;
+  lrDocumentId: number | null;
+  lrNumber: Text;
+  lrIssuedOn: Text;
+  adoptedOn: Text;
+  closedOn: Text;
+}
+
+export interface LiquidationDetail extends Liquidation {
+  activityStartsOn: Text;
+  activityEndsOn: Text;
+  receipts: Receipt[];
+  funds: { fund: string; released: number; returned: number }[];
+}
+
+export interface Update {
+  latest: Text;
+  publishedOn: Text;
+  notes: string;
+  newer: boolean;
 }
 
 export interface BackupStatus {
@@ -336,6 +417,7 @@ export interface Session {
   expectedCash: number;
   countedCash: number | null;
   members: number;
+  paidInFull: number;
   collectors: string[];
 }
 
@@ -414,7 +496,7 @@ export const api = {
   voidReceipt: (session: number, receiptNo: string, date: string) =>
     invoke<void>("void_receipt", { session, receiptNo, date }),
   exportMembers: (session: number | null, format: "xlsx" | "pdf", path: string, today: string) =>
-    invoke<void>("export_members", { session, format, path, today }),
+    invoke<string>("export_members", { session, format, path, today }),
 
   files: (target: FileTarget) => invoke<RecordFile[]>("list_files", { target }),
   addFile: (target: FileTarget, path: string) => invoke<number>("add_file", { target, path }),
@@ -470,7 +552,7 @@ export const api = {
   previewDv: (id: number, date: string, inCharge: InCharge) =>
     invoke<void>("preview_dv", { id, date, inCharge }),
   issueDv: (id: number, date: string, inCharge: InCharge) =>
-    invoke<{ documentId: number; number: string }>("issue_dv", { id, date, inCharge }),
+    invoke<Issued>("issue_dv", { id, date, inCharge }),
   viewDocument: (id: number) => invoke<void>("view_document", { id }),
   exportDocument: (id: number, path: string) => invoke<void>("export_document", { id, path }),
   markSigned: (id: number, date: string) => invoke<void>("mark_signed", { id, date }),
@@ -479,6 +561,25 @@ export const api = {
   release: (id: number, date: string) => invoke<number>("release", { id, date }),
   cancelExpense: (id: number, date: string, reason: string, by: string, redo: boolean) =>
     invoke<number | null>("cancel_expense", { id, date, reason, by, redo }),
+
+  vouchers: () => invoke<Voucher[]>("list_vouchers"),
+
+  liquidations: (today: string) => invoke<Liquidation[]>("list_liquidations", { today }),
+  liquidation: (id: number, today: string) =>
+    invoke<LiquidationDetail>("get_liquidation", { id, today }),
+  saveReceipt: (input: ReceiptInput) => invoke<number>("save_receipt", { input }),
+  deleteReceipt: (expense: number, id: number) => invoke<void>("delete_receipt", { expense, id }),
+  finishReceipts: (id: number, date: string, inCharge: InCharge) =>
+    invoke<Issued | null>("finish_receipts", { id, date, inCharge }),
+  issueReport: (id: number, date: string, inCharge: InCharge) =>
+    invoke<Issued>("issue_report", { id, date, inCharge }),
+  adoptReport: (id: number, adoptedOn: string, today: string) =>
+    invoke<void>("adopt_report", { id, adoptedOn, today }),
+  reopenReceipts: (id: number, date: string, reason: string, by: string) =>
+    invoke<void>("reopen_receipts", { id, date, reason, by }),
+
+  checkUpdates: () => invoke<Update>("check_updates"),
+  openWeb: (url: string) => invoke<void>("open_web", { url }),
 
   backupStatus: () => invoke<BackupStatus>("backup_status"),
   suggestPassphrase: () => invoke<string>("suggest_passphrase"),

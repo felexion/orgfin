@@ -4,11 +4,11 @@
 use std::path::{Path, PathBuf};
 
 use orgfin_db::{ledger, numbering};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::common::{audit, check_order, clean, now, open_semester, rule, Res};
+use crate::common::{audit, check_order, clean, internal, now, open_semester, rule, Res, Semester};
 use crate::expenses::{self, Expense};
 use crate::render::{self, PACK, PACK_VERSION};
 use crate::settings::page_setup;
@@ -18,11 +18,12 @@ use crate::text::{in_words, long_date, php, quantity};
 /// Someone signing in an absent officer's place, printed as "for the
 /// Treasurer". Empty means the officer signs.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct InCharge {
     pub treasurer: Option<String>,
     pub president: Option<String>,
     pub adviser: Option<String>,
+    pub auditor: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -60,9 +61,6 @@ pub fn issue_dv(
     )?;
     check_order("The resolution's adoption", &adopted, "The DV date", date)?;
 
-    let n = numbering::next_number(&tx, "DV", &sem.ay_code, date)?;
-    let data = dv_data(&tx, &x, &n.number, date, &sem.ay_label, in_charge)?;
-    let pdf = render::render(&tx, store, "dv", &data)?;
     let replaces: Option<i64> = tx
         .query_row(
             "SELECT o.dv_document_id FROM expense x JOIN expense o ON o.id = x.replaces_expense_id WHERE x.id = ?1",
@@ -71,12 +69,57 @@ pub fn issue_dv(
         )
         .optional()?
         .flatten();
-    let attachment = store.attach(&tx, &format!("{}.pdf", n.number), "application/pdf", &pdf)?;
+    let dv = issue(&tx, store, "DV", &sem, date, replaces, |number| {
+        dv_data(&tx, &x, number, date, &sem.ay_label, in_charge)
+    })?;
+    tx.execute(
+        "UPDATE expense SET dv_document_id = ?1 WHERE id = ?2",
+        [dv.document_id, expense_id],
+    )?;
+    audit(
+        &tx,
+        "issue_dv",
+        "expense",
+        Some(expense_id),
+        None,
+        Some(json!({ "document": dv.document_id, "number": dv.number, "date": date })),
+    )?;
+    tx.commit()?;
+    Ok(dv)
+}
+
+/// The template that lays out a kind of document.
+fn template(doc_type: &str) -> Res<&'static str> {
+    match doc_type {
+        "DV" => Ok("dv"),
+        "LR" => Ok("lr"),
+        "CRR" => Ok("crr"),
+        other => Err(internal(format!("no template for {other}"))),
+    }
+}
+
+/// Takes the next number, freezes what `data` says is printed, renders the
+/// PDF and stores all of it. Runs inside the caller's transaction, so a
+/// failure leaves no gap in the numbers.
+pub(crate) fn issue(
+    tx: &Transaction,
+    store: &Store,
+    doc_type: &str,
+    sem: &Semester,
+    date: &str,
+    replaces: Option<i64>,
+    data: impl FnOnce(&str) -> Res<Value>,
+) -> Res<Issued> {
+    let n = numbering::next_number(tx, doc_type, &sem.ay_code, date)?;
+    let data = data(&n.number)?;
+    let pdf = render::render(tx, store, template(doc_type)?, &data)?;
+    let attachment = store.attach(tx, &format!("{}.pdf", n.number), "application/pdf", &pdf)?;
     tx.execute(
         "INSERT INTO document (doc_type, number, period_key, seq, issued_on, replaces_document_id, data_json,
                                template_pack, template_version, pdf_attachment_id, created_at)
-         VALUES ('DV', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![
+            doc_type,
             n.number,
             n.period_key,
             n.seq,
@@ -89,24 +132,80 @@ pub fn issue_dv(
             now()
         ],
     )?;
-    let document_id = tx.last_insert_rowid();
-    tx.execute(
-        "UPDATE expense SET dv_document_id = ?1 WHERE id = ?2",
-        [document_id, expense_id],
-    )?;
-    audit(
-        &tx,
-        "issue_dv",
-        "expense",
-        Some(expense_id),
-        None,
-        Some(json!({ "document": document_id, "number": n.number, "date": date })),
-    )?;
-    tx.commit()?;
     Ok(Issued {
-        document_id,
+        document_id: tx.last_insert_rowid(),
         number: n.number,
     })
+}
+
+/// Name and printed title of an officer, or of whoever signs in their place.
+pub(crate) fn signatory(conn: &Connection, role: &str, deputy: &Option<String>) -> Res<Value> {
+    // The title prints even when nobody holds the office and a deputy signs.
+    let (name, title): (String, String) = conn.query_row(
+        "SELECT COALESCE(o.full_name, ''), COALESCE(o.printed_title, g.short_code || ' ' || k.title)
+           FROM officer_role k JOIN org g JOIN semester s ON s.status = 'open'
+           LEFT JOIN officer o ON o.role_key = k.key AND o.academic_year_id = s.academic_year_id
+          WHERE k.key = ?1",
+        [role],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok(match clean(deputy) {
+        Some(d) => json!({ "name": d, "title": format!("for the {title}") }),
+        None => json!({ "name": name, "title": title }),
+    })
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Voucher {
+    pub document_id: i64,
+    pub expense_id: i64,
+    pub number: String,
+    pub date: String,
+    pub payee: String,
+    pub project: String,
+    pub resolution: Option<String>,
+    pub total: i64,
+    /// `to_sign`, `to_release`, `released` or `void`.
+    pub status: String,
+    pub voided_on: Option<String>,
+    pub void_reason: Option<String>,
+}
+
+/// Every DV of the open semester, void ones included, newest first.
+pub fn list_vouchers(conn: &Connection) -> Res<Vec<Voucher>> {
+    let sem = open_semester(conn)?;
+    let rows = conn
+        .prepare(
+            "SELECT d.id, x.id, d.number, d.issued_on, x.payee_name, p.name, r.number,
+                    (SELECT COALESCE(SUM(amount), 0) FROM expense_line WHERE expense_id = x.id),
+                    CASE WHEN d.status = 'void' THEN 'void'
+                         WHEN x.released_on IS NOT NULL THEN 'released'
+                         WHEN x.dv_signed_on IS NOT NULL THEN 'to_release'
+                         ELSE 'to_sign' END,
+                    d.voided_on, d.void_reason
+               FROM document d JOIN expense x ON x.dv_document_id = d.id
+               JOIN project p ON p.id = x.project_id
+               LEFT JOIN resolution r ON r.id = x.resolution_id
+              WHERE p.semester_id = ?1 ORDER BY d.id DESC",
+        )?
+        .query_map([sem.id], |r| {
+            Ok(Voucher {
+                document_id: r.get(0)?,
+                expense_id: r.get(1)?,
+                number: r.get(2)?,
+                date: r.get(3)?,
+                payee: r.get(4)?,
+                project: r.get(5)?,
+                resolution: r.get(6)?,
+                total: r.get(7)?,
+                status: r.get(8)?,
+                voided_on: r.get(9)?,
+                void_reason: r.get(10)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(rows)
 }
 
 /// A DV as it would print now, marked as a draft. Nothing is saved and no
@@ -166,27 +265,7 @@ fn dv_data(
             })
         })
         .collect();
-    let (short_code, receipt_days): (String, i64) =
-        conn.query_row("SELECT short_code, receipt_due_days FROM org", [], |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })?;
-    let signatory = |role: &str, deputy: &Option<String>| -> Res<Value> {
-        let row: Option<(String, String)> = conn
-            .query_row(
-                "SELECT o.full_name, COALESCE(o.printed_title, ?2 || ' ' || k.title)
-                   FROM officer o JOIN officer_role k ON k.key = o.role_key
-                   JOIN semester s ON s.academic_year_id = o.academic_year_id AND s.status = 'open'
-                  WHERE o.role_key = ?1",
-                [role, &short_code],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?;
-        let (name, title) = row.unwrap_or_default();
-        Ok(match clean(deputy) {
-            Some(d) => json!({ "name": d, "title": format!("for the {title}") }),
-            None => json!({ "name": name, "title": title }),
-        })
-    };
+    let receipt_days: i64 = conn.query_row("SELECT receipt_due_days FROM org", [], |r| r.get(0))?;
     Ok(json!({
         "draft": false,
         "number": number,
@@ -206,9 +285,9 @@ fn dv_data(
         "words": in_words(x.total),
         "shares": shares,
         "signatories": {
-            "prepared": signatory("treasurer", &in_charge.treasurer)?,
-            "recommending": signatory("president", &in_charge.president)?,
-            "approved": signatory("adviser", &in_charge.adviser)?,
+            "prepared": signatory(conn, "treasurer", &in_charge.treasurer)?,
+            "recommending": signatory(conn, "president", &in_charge.president)?,
+            "approved": signatory(conn, "adviser", &in_charge.adviser)?,
         },
         "receiptDueDays": receipt_days,
         "letterhead": letterhead(conn)?,
@@ -245,11 +324,11 @@ pub fn document_pdf(
     store: &Store,
     document_id: i64,
 ) -> Res<(String, Option<PathBuf>, Vec<u8>)> {
-    let (number, data, attachment): (String, String, Option<i64>) = conn
+    let (number, doc_type, data, attachment): (String, String, String, Option<i64>) = conn
         .query_row(
-            "SELECT number, data_json, pdf_attachment_id FROM document WHERE id = ?1",
+            "SELECT number, doc_type, data_json, pdf_attachment_id FROM document WHERE id = ?1",
             [document_id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?
         .ok_or_else(|| rule("That document does not exist."))?;
@@ -259,7 +338,7 @@ pub fn document_pdf(
         }
     }
     let data: Value = serde_json::from_str(&data)?;
-    let pdf = render::render(conn, store, "dv", &data)?;
+    let pdf = render::render(conn, store, template(&doc_type)?, &data)?;
     Ok((number, None, pdf))
 }
 

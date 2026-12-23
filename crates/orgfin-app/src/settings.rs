@@ -480,8 +480,8 @@ pub struct Settings {
     pub categories: Vec<Category>,
     pub page: PageSetup,
     pub images: Images,
-    pub dv_pattern: String,
-    pub dv_reset: String,
+    pub number_pattern: String,
+    pub number_reset: String,
 }
 
 pub fn settings(conn: &Connection) -> Res<Settings> {
@@ -594,7 +594,7 @@ pub fn settings(conn: &Connection) -> Res<Settings> {
         footer: page_file("footer")?,
         background: page_file("background")?,
     };
-    let (dv_pattern, dv_reset) = conn.query_row(
+    let (number_pattern, number_reset) = conn.query_row(
         "SELECT pattern, reset_period FROM doc_type WHERE code = 'DV'",
         [],
         |r| Ok((r.get(0)?, r.get(1)?)),
@@ -610,8 +610,8 @@ pub fn settings(conn: &Connection) -> Res<Settings> {
         categories,
         page,
         images,
-        dv_pattern,
-        dv_reset,
+        number_pattern,
+        number_reset,
     })
 }
 
@@ -647,11 +647,11 @@ pub struct SettingsInput {
     pub organization: Organization,
     pub officers: Vec<Officer>,
     pub page: PageSetup,
-    pub dv_pattern: String,
-    pub dv_reset: String,
+    pub number_pattern: String,
+    pub number_reset: String,
 }
 
-/// Saves the profile, officers, page setup and DV numbering. Issued documents
+/// Saves the profile, officers, page setup and document numbering. Issued documents
 /// keep their own snapshot, so nothing already signed changes.
 pub fn save_settings(conn: &mut Connection, input: &SettingsInput) -> Res<()> {
     let tx = conn.transaction()?;
@@ -676,25 +676,27 @@ pub fn save_settings(conn: &mut Connection, input: &SettingsInput) -> Res<()> {
     write_officers(&tx, sem.ay_id, &input.officers)?;
     write_page(&tx, &input.page)?;
 
-    let pattern = input.dv_pattern.trim();
-    // Without the sequence and its period, two DVs would get the same number.
+    let pattern = input.number_pattern.trim();
+    // Without the sequence, its period and the kind of document, two documents
+    // would get the same number.
+    let doc = pattern.contains("{doc}");
     let seq = pattern.contains("{seq}") || pattern.contains("{seq:");
-    let year = match input.dv_reset.as_str() {
+    let year = match input.number_reset.as_str() {
         "academic_year" => pattern.contains("{ay}"),
         "calendar_year" => pattern.contains("{yyyy}") || pattern.contains("{yy}"),
         "never" => true,
         _ => return Err(rule("Unknown numbering period.")),
     };
-    if !seq || !year {
+    if !seq || !year || !doc {
         return Err(rule(
-            "The number pattern needs {seq} and the year it restarts in: {ay} for an academic year, {yyyy} for a calendar year.",
+            "The number pattern needs {doc}, {seq} and the year it restarts in: {ay} for an academic year, {yyyy} for a calendar year.",
         ));
     }
     orgfin_db::numbering::render(pattern, &o.short_code, "DV", &sem.ay_code, "2026", 1)
         .map_err(|e| rule(e.to_string()))?;
     tx.execute(
-        "UPDATE doc_type SET pattern = ?1, reset_period = ?2 WHERE code = 'DV'",
-        params![pattern, input.dv_reset],
+        "UPDATE doc_type SET pattern = ?1, reset_period = ?2",
+        params![pattern, input.number_reset],
     )?;
     let after = serde_json::to_value(input)?;
     audit(

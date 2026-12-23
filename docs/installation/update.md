@@ -3,6 +3,8 @@
 
 ## Update
 
+To see if there is a newer version, open **Help** and click **Check for updates**. **Open the download page** takes you to the installer.
+
 1. In OrgFin, open **Backup** and choose **Save a backup**. Keep the file on a USB drive.
 2. Close OrgFin.
 3. Run the newer installer. Your books stay where they are.
@@ -10,7 +12,7 @@
 
 If the new version changes how the books are stored, OrgFin makes its own copy first and keeps it in the `backups` folder. It does this before it changes anything.
 
-An older version can't open books that a newer one has changed. OrgFin has no automatic updates yet. They are planned for v1.0.
+An older version can't open books that a newer one has changed. OrgFin never installs an update by itself. That is planned for v1.0, as a choice.
 
 ## Move to another computer
 

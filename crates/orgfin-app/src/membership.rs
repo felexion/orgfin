@@ -4,6 +4,7 @@
 //! paid in full or in part, and never how much (RA 10173: share only what
 //! the purpose needs).
 
+use orgfin_db::numbering;
 use rusqlite::{params, Connection, OptionalExtension};
 use rust_xlsxwriter::{Format, FormatBorder, Workbook, XlsxError};
 use serde::{Deserialize, Serialize};
@@ -140,31 +141,39 @@ pub fn member_list(conn: &Connection, session: Option<i64>) -> Res<MemberList> {
     })
 }
 
-/// The list as a file. The export is logged, with how many members it held.
+/// The list as a file, handed to `save`. It takes the next member list number,
+/// and the export is logged with that number and how many members it held. The
+/// names are not kept a second time. If saving fails, the number stays free.
 pub fn export(
-    conn: &Connection,
+    conn: &mut Connection,
     store: &Store,
     session: Option<i64>,
     format: FileKind,
     today: &str,
-) -> Res<Vec<u8>> {
-    let list = member_list(conn, session)?;
+    save: impl FnOnce(&[u8]) -> Res<()>,
+) -> Res<String> {
+    let tx = conn.transaction()?;
+    let list = member_list(&tx, session)?;
     if list.rows.is_empty() {
         return Err(rule("No member has enrolled here yet."));
     }
+    let sem = open_semester(&tx)?;
+    let number = numbering::next_number(&tx, "ML", &sem.ay_code, today)?.number;
     let bytes = match format {
-        FileKind::Xlsx => xlsx(&list, today)?,
-        FileKind::Pdf => pdf(conn, store, &list, today)?,
+        FileKind::Xlsx => xlsx(&list, &number, today)?,
+        FileKind::Pdf => pdf(&tx, store, &list, &number, today)?,
     };
     audit(
-        conn,
+        &tx,
         "export_members",
         "enrollment_session",
         session,
         None,
-        Some(json!({ "format": format, "members": list.rows.len() })),
+        Some(json!({ "number": number, "format": format, "members": list.rows.len() })),
     )?;
-    Ok(bytes)
+    save(&bytes)?;
+    tx.commit()?;
+    Ok(number)
 }
 
 const COLUMNS: [(&str, f64); 8] = [
@@ -178,7 +187,7 @@ const COLUMNS: [(&str, f64); 8] = [
     ("Status", 24.0),
 ];
 
-fn xlsx(list: &MemberList, today: &str) -> Res<Vec<u8>> {
+fn xlsx(list: &MemberList, number: &str, today: &str) -> Res<Vec<u8>> {
     let mut book = Workbook::new();
     let bold = Format::new().set_bold();
     let head = Format::new()
@@ -188,9 +197,13 @@ fn xlsx(list: &MemberList, today: &str) -> Res<Vec<u8>> {
     let sheet = book.add_worksheet();
     sheet.set_name("Members")?;
     sheet.write_string_with_format(0, 0, &list.organization, &bold)?;
-    sheet.write_string(1, 0, "Membership list")?;
+    sheet.write_string(1, 0, format!("Membership list {number}"))?;
     sheet.write_string(2, 0, format!("{}. {}", list.semester, list.scope))?;
-    sheet.write_string(3, 0, format!("Prepared {}", long_date(today)))?;
+    sheet.write_string(
+        3,
+        0,
+        format!("Prepared {}. Generated with OrgFin", long_date(today)),
+    )?;
     const TOP: u32 = 5;
     for (c, (title, width)) in (0u16..).zip(COLUMNS) {
         sheet.write_string_with_format(TOP, c, title, &head)?;
@@ -242,7 +255,13 @@ fn xlsx(list: &MemberList, today: &str) -> Res<Vec<u8>> {
     Ok(book.save_to_buffer()?)
 }
 
-fn pdf(conn: &Connection, store: &Store, list: &MemberList, today: &str) -> Res<Vec<u8>> {
+fn pdf(
+    conn: &Connection,
+    store: &Store,
+    list: &MemberList,
+    number: &str,
+    today: &str,
+) -> Res<Vec<u8>> {
     let treasurer: Option<(String, String)> = conn
         .query_row(
             "SELECT f.full_name, COALESCE(f.printed_title, o.short_code || ' Treasurer')
@@ -257,6 +276,7 @@ fn pdf(conn: &Connection, store: &Store, list: &MemberList, today: &str) -> Res<
     // A list never fits the half page some vouchers are printed on.
     head["page"]["halfPage"] = json!(false);
     let mut data = serde_json::to_value(list)?;
+    data["number"] = json!(number);
     data["date"] = json!(long_date(today));
     data["treasurer"] = json!({ "name": name, "title": title });
     data["letterhead"] = head;

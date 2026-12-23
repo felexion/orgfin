@@ -8,11 +8,14 @@ OrgFin is at `v0.2.0-alpha`, an early test version. Keep your paper records besi
 - Setup of one organization, its officers, funds, places and paper
 - Opening balances, income, deposits and withdrawals
 - Resolutions, projects and budgets
-- Expenses from proposal to released cash, with a printed DV
+- Expenses from proposal to released cash, with a printed DV, and a list of every DV
+- Receipts, cash returns and liquidation reports, up to adoption and closing
+- One numbering pattern for every document
 - Enrollment sessions, members, fees, full and partial payments, and receipt corrections
 - Member list for the Secretary General, as Excel or PDF
 - Files attached to resolutions and expenses
 - Sign-in, encrypted backups and restore
+- The user manual inside the app, and a button that checks for updates
 - Light and dark themes, with the organization's logo and accent color
 
 ## Not built yet
@@ -22,12 +25,11 @@ Do these on paper for now.
 | Upcoming | Planned for |
 | --- | --- |
 | Promissory notes, and the Summary of Collection as a PDF | v0.2 |
-| Recording receipts, liquidation reports and cash returns | v0.3 |
-| Reimbursements and Petty Cash Vouchers | v0.3 |
+| Reimbursements, spending above the release and Petty Cash Vouchers | v0.3 |
 | Statement of Cash Flows and other reports | v0.3 |
 | Closing a semester and turning over to the next officers | v1.0 |
 | Import from a spreadsheet, clearances, a calendar of deadlines | v1.0 |
-| Automatic updates, macOS and Linux builds | v1.0 |
+| Updates that install themselves, macOS and Linux builds | v1.0 |
 
 Fines for missed sign-ins and sign-outs are upcoming as well. The Fines Fund exists, but no screen records events or fines. Encrypting the books on the computer is planned without a version.
 

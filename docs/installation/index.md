@@ -13,7 +13,7 @@ OrgFin has no published installer today. When there is one, it will be on the [r
 
 You don't need an administrator password. OrgFin installs for the current user only.
 
-An internet connection is needed only to download the installer, and during installation if the computer is missing Microsoft's WebView2 runtime. Up-to-date Windows computers already have it. After that OrgFin works offline and makes no network connections.
+An internet connection is needed only to download the installer, and during installation if the computer is missing Microsoft's WebView2 runtime. Up-to-date Windows computers already have it. After that OrgFin works offline. It connects to the internet only when you click **Check for updates**.
 
 ### macOS and Linux
 

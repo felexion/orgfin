@@ -470,13 +470,15 @@ fn numbering_pattern_must_stay_unique() {
         organization: s.organization.clone(),
         officers: vec![],
         page: s.page.clone(),
-        dv_pattern: "DV-{yyyy}".into(),
-        dv_reset: "calendar_year".into(),
+        number_pattern: "{doc}-{yyyy}".into(),
+        number_reset: "calendar_year".into(),
     };
     refused(settings::save_settings(a.db(), &input), "{seq}");
-    input.dv_pattern = "DV-{seq:3}".into();
+    input.number_pattern = "{doc}-{seq:3}".into();
     refused(settings::save_settings(a.db(), &input), "{yyyy}");
-    input.dv_pattern = "DV-{yyyy}-{seq:3}".into();
+    input.number_pattern = "DV-{yyyy}-{seq:3}".into();
+    refused(settings::save_settings(a.db(), &input), "{doc}");
+    input.number_pattern = "{doc}-{yyyy}-{seq:3}".into();
     settings::save_settings(a.db(), &input).unwrap();
 }
 
@@ -565,8 +567,8 @@ fn documents_render_on_every_paper() {
             organization: a.s.organization.clone(),
             officers: vec![],
             page,
-            dv_pattern: a.s.dv_pattern.clone(),
-            dv_reset: a.s.dv_reset.clone(),
+            number_pattern: a.s.number_pattern.clone(),
+            number_reset: a.s.number_reset.clone(),
         };
         settings::save_settings(a.db(), &s).unwrap();
         let pdf =
@@ -603,8 +605,8 @@ fn documents_render_on_every_paper() {
             margin_bottom_mm: 8,
             ..a.s.page.clone()
         },
-        dv_pattern: a.s.dv_pattern.clone(),
-        dv_reset: a.s.dv_reset.clone(),
+        number_pattern: a.s.number_pattern.clone(),
+        number_reset: a.s.number_reset.clone(),
     };
     settings::save_settings(a.db(), &half).unwrap();
     for slot in ["header", "footer", "background"] {

@@ -19,7 +19,7 @@ Everything is on your computer, in this folder:
 
 Don't edit these files or keep the folder in a synced drive. Use a backup to move the books.
 
-OrgFin makes no network connections. There is no account, no cloud copy and no usage reporting.
+OrgFin connects to the internet only when you click **Check for updates** on the Help page. It then asks GitHub for the newest version, and sends nothing about you or the organization. There is no account, no cloud copy and no usage reporting.
 
 ## What the password protects
 

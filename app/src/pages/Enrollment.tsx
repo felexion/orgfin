@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Enrollment days, the members, and the fees they pay.
 
-import { Alert, Button, Group, Stack, Table, Tabs, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Group, Stack, Table, Tabs, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { Go } from "../App";
-import { api, type Member, type Session } from "../api";
+import { api, type Member, type ReceiptRow, type Session, type SessionDetail } from "../api";
 import { php } from "../money";
 import {
   Chip,
@@ -19,18 +19,18 @@ import {
   showDate,
   type Tone,
   useAction,
+  useSettings,
 } from "../ui";
 import {
-  CollectModal,
   CorrectModal,
   EndModal,
   ExportModal,
-  MemberModal,
   StartModal,
   UndoReceiptModal,
   VoidModal,
 } from "./EnrollmentForms";
 import { Fees } from "./Fees";
+import { type Paid, PaymentDesk } from "./PaymentDesk";
 
 export const useMembers = () => useQuery({ queryKey: ["members"], queryFn: api.members });
 export const useSessions = () => useQuery({ queryKey: ["sessions"], queryFn: api.sessions });
@@ -54,88 +54,114 @@ const State = ({ state }: { state: Session["state"] }) => (
   <Chip tone={STATES[state][1]}>{STATES[state][0]}</Chip>
 );
 
-export function Enrollment({
-  session,
-  find,
-  go,
-}: {
-  session: number | undefined;
-  find: string | undefined;
-  go: Go;
-}) {
+export function Enrollment({ session, go }: { session: number | undefined; go: Go }) {
   if (session !== undefined) return <SessionPage id={session} go={go} />;
-  return <EnrollmentHome find={find} go={go} />;
+  return <EnrollmentHome go={go} />;
 }
 
-function EnrollmentHome({ find, go }: { find: string | undefined; go: Go }) {
+function EnrollmentHome({ go }: { go: Go }) {
   const sessions = useSessions();
   const fees = useFees();
-  const [dialog, setDialog] = useState<"start" | "export" | null>(null);
-  const [tab, setTab] = useState<string | null>(find ? "members" : "sessions");
+  const settings = useSettings();
+  const [starting, setStarting] = useState(false);
+  const [tab, setTab] = useState<string | null>("sessions");
   const open = sessions.data?.find((s) => s.state !== "ended");
-  const ready = fees.data?.items.some((i) => !i.optional);
+  const ready = fees.data?.items.some((i) => !i.optional) ?? false;
+  const missing = (settings.data?.officers ?? [])
+    .filter((o) => o.role !== "associate_treasurer" && !o.fullName.trim())
+    .map((o) => o.title);
   return (
     <>
       <PageTitle title="Enrollment">
-        <Button
-          variant="default"
-          disabled={!sessions.data?.some((s) => s.members > 0)}
-          onClick={() => setDialog("export")}
-        >
-          Export members
-        </Button>
         {open ? (
           <Button onClick={() => go("enrollment", open.id)}>Open the current session</Button>
         ) : (
-          <Button disabled={!ready} onClick={() => setDialog("start")}>
+          <Button disabled={!ready} onClick={() => setStarting(true)}>
             Start a session
           </Button>
         )}
       </PageTitle>
-      {fees.data && !ready && tab !== "fees" && (
-        <Alert mb="md" title="Set the fees first">
-          <Stack gap="xs" align="flex-start">
-            <Text size="sm">
-              Enter this semester's membership fee and the funds it goes to. Then the first
-              enrollment session can start.
-            </Text>
-            <Button size="xs" onClick={() => setTab("fees")}>
-              Set the fees
-            </Button>
-          </Stack>
-        </Alert>
+      {sessions.data?.length === 0 && fees.data && settings.data && tab === "sessions" && (
+        <Stack mb="md">
+          <Panel title="Before the first session">
+            <Ready
+              done={ready}
+              label="Fees"
+              note={
+                ready
+                  ? "This semester's fees are set."
+                  : "Enter the membership fee and the funds it goes to. A session can't start without it."
+              }
+              action={ready ? "See the fees" : "Set the fees"}
+              onClick={() => setTab("fees")}
+            />
+            <Ready
+              done={missing.length === 0}
+              label="Officers"
+              note={
+                missing.length
+                  ? `Not named yet: ${missing.join(", ")}. Documents print these names.`
+                  : "Every officer is named."
+              }
+              action={missing.length ? "Add the names" : "See the officers"}
+              onClick={() => go("settings", undefined, "officers")}
+            />
+          </Panel>
+        </Stack>
       )}
       <Tabs value={tab} onChange={setTab} keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="sessions">Sessions</Tabs.Tab>
-          <Tabs.Tab value="members">Members</Tabs.Tab>
           <Tabs.Tab value="fees">Fees</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="sessions">
           <Loaded query={sessions}>{(rows) => <SessionTable rows={rows} go={go} />}</Loaded>
         </Tabs.Panel>
-        <Tabs.Panel value="members">
-          <Members find={find ?? ""} />
-        </Tabs.Panel>
         <Tabs.Panel value="fees">
           <Loaded query={fees}>{(f) => <Fees schedule={f} />}</Loaded>
         </Tabs.Panel>
       </Tabs>
-      {dialog === "start" && (
+      {starting && (
         <StartModal
           sessions={sessions.data ?? []}
-          onClose={() => setDialog(null)}
+          onClose={() => setStarting(false)}
           onStarted={(id) => go("enrollment", id)}
         />
       )}
-      {dialog === "export" && (
-        <ExportModal
-          sessions={sessions.data ?? []}
-          session={null}
-          onClose={() => setDialog(null)}
-        />
-      )}
     </>
+  );
+}
+
+function Ready({
+  done,
+  label,
+  note,
+  action,
+  onClick,
+}: {
+  done: boolean;
+  label: string;
+  note: string;
+  action: string;
+  onClick: () => void;
+}) {
+  return (
+    <div className="fund">
+      <Group justify="space-between" wrap="nowrap">
+        <div>
+          <Group gap="xs">
+            <b>{label}</b>
+            <Chip tone={done ? "good" : "warn"}>{done ? "Ready" : "Missing"}</Chip>
+          </Group>
+          <Text size="sm" c="dimmed">
+            {note}
+          </Text>
+        </div>
+        <Button size="xs" variant={done ? "subtle" : "filled"} onClick={onClick}>
+          {action}
+        </Button>
+      </Group>
+    </div>
   );
 }
 
@@ -188,19 +214,19 @@ function SessionTable({ rows, go }: { rows: Session[]; go: Go }) {
   );
 }
 
-type SessionDialog = "collect" | "end" | "export" | "void" | null;
+type SessionDialog = "end" | "export" | "void" | null;
 
 function SessionPage({ id, go }: { id: number; go: Go }) {
   const query = useQuery({ queryKey: ["session", id], queryFn: () => api.session(id) });
   const sessions = useSessions();
   const [dialog, setDialog] = useState<SessionDialog>(null);
-  const [fixing, setFixing] = useState<{ is: "correct" | "undo"; entry: number } | null>(null);
+  const [fixing, setFixing] = useState<Fixing | null>(null);
+  const [last, setLast] = useState<Paid | null>(null);
   const { busy, error, run } = useAction();
   const s = query.data;
   const receipt = s?.receipts.find((r) => r.entryId === fixing?.entry);
-  const twice = [
-    ...new Set((s?.receipts ?? []).filter((r) => r.duplicate).map((r) => r.receiptNo)),
-  ];
+  const paid = s?.receipts.find((r) => r.entryId === last?.entry);
+  const twice = s ? usedTwice(s) : [];
   return (
     <>
       <PageTitle title="Enrollment">
@@ -216,7 +242,6 @@ function SessionPage({ id, go }: { id: number; go: Go }) {
             <Button variant="default" onClick={() => setDialog("end")}>
               End session
             </Button>
-            <Button onClick={() => setDialog("collect")}>Record a payment</Button>
           </>
         )}
         {s?.state === "paused" && (
@@ -272,101 +297,61 @@ function SessionPage({ id, go }: { id: number; go: Go }) {
             )}
             <Stats
               items={[
-                ["Members enrolled", s.members],
+                ["Paid in full", s.paidInFull],
+                ["Paid in part", s.members - s.paidInFull],
                 ["Collected", php(s.collected)],
                 [
                   s.countedCash === null ? "Cash that should be in the box" : "Cash expected",
                   php(s.expectedCash),
                 ],
-                s.countedCash === null
-                  ? ["Next receipt", s.nextReceiptNo ?? "Type it"]
+                ...(s.countedCash === null
+                  ? []
                   : [
-                      s.countedCash < s.expectedCash
-                        ? "Counted, short"
-                        : s.countedCash > s.expectedCash
-                          ? "Counted, over"
-                          : "Counted, exact",
-                      php(s.countedCash),
-                    ],
+                      [
+                        s.countedCash < s.expectedCash
+                          ? "Counted, short"
+                          : s.countedCash > s.expectedCash
+                            ? "Counted, over"
+                            : "Counted, exact",
+                        php(s.countedCash),
+                      ] as [string, string],
+                    ]),
               ]}
             />
-            <Panel
-              title="Receipts"
-              note={
-                s.state === "running" ? (
-                  <Button size="compact-sm" variant="subtle" onClick={() => setDialog("void")}>
-                    Record a spoiled receipt
-                  </Button>
-                ) : (
-                  "newest first"
-                )
-              }
-            >
-              <Table>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>No.</Table.Th>
-                    <Table.Th>Date</Table.Th>
-                    <Table.Th>Member</Table.Th>
-                    <Table.Th ta="right">Amount</Table.Th>
-                    <Table.Th />
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {s.receipts.length === 0 && <Empty columns={5}>No payment yet.</Empty>}
-                  {s.receipts.map((r, i) => {
-                    const live = r.status === "active" || r.status === "replacement";
-                    return (
-                      <Table.Tr key={r.entryId ?? `void${i}`}>
-                        <Table.Td className="num">{r.receiptNo}</Table.Td>
-                        <Table.Td style={{ whiteSpace: "nowrap" }}>{showDate(r.date)}</Table.Td>
-                        <Table.Td>
-                          <Group gap="xs">
-                            {r.payer}
-                            {r.duplicate && <Chip tone="bad">Number used twice</Chip>}
-                            {r.status === "reversed" && <Chip>Undone</Chip>}
-                            {r.status === "replacement" && <Chip>Corrected</Chip>}
-                          </Group>
-                        </Table.Td>
-                        <Table.Td
-                          ta="right"
-                          td={r.status === "reversed" ? "line-through" : undefined}
-                        >
-                          {r.entryId !== null && <Money value={r.amount} />}
-                        </Table.Td>
-                        <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                          {live && r.entryId !== null && (
-                            <>
-                              <Button
-                                size="compact-xs"
-                                variant="subtle"
-                                aria-label={`Correct receipt ${r.receiptNo}`}
-                                onClick={() => setFixing({ is: "correct", entry: r.entryId ?? 0 })}
-                              >
-                                Correct
-                              </Button>
-                              <Button
-                                size="compact-xs"
-                                variant="subtle"
-                                color="red"
-                                aria-label={`Undo receipt ${r.receiptNo}`}
-                                onClick={() => setFixing({ is: "undo", entry: r.entryId ?? 0 })}
-                              >
-                                Undo
-                              </Button>
-                            </>
-                          )}
-                        </Table.Td>
-                      </Table.Tr>
-                    );
-                  })}
-                </Table.Tbody>
-              </Table>
-            </Panel>
+            {s.state === "running" ? (
+              <div className="grid2 desk">
+                <Stack gap="md">
+                  <PaymentDesk session={s} onPaid={setLast} />
+                  {last && paid && live(paid) && (
+                    <Panel title="Last payment" pad>
+                      <Group justify="space-between">
+                        <Text size="sm" aria-live="polite">
+                          Receipt <b className="num">{paid.receiptNo}</b>: {paid.payer} paid{" "}
+                          {php(paid.amount)}.{" "}
+                          {last.balance ? `${php(last.balance)} still owed.` : "Paid in full."}
+                        </Text>
+                        <FixButtons receipt={paid} onFix={setFixing} />
+                      </Group>
+                    </Panel>
+                  )}
+                </Stack>
+                <Receipts
+                  rows={s.receipts}
+                  shown={6}
+                  onFix={setFixing}
+                  note={
+                    <Button size="compact-sm" variant="subtle" onClick={() => setDialog("void")}>
+                      Record a spoiled receipt
+                    </Button>
+                  }
+                />
+              </div>
+            ) : (
+              <Receipts rows={s.receipts} onFix={setFixing} note="newest first" />
+            )}
           </Stack>
         )}
       </Loaded>
-      {s && dialog === "collect" && <CollectModal session={s} onClose={() => setDialog(null)} />}
       {s && dialog === "end" && <EndModal session={s} onClose={() => setDialog(null)} />}
       {s && dialog === "void" && <VoidModal session={s} onClose={() => setDialog(null)} />}
       {dialog === "export" && (
@@ -392,99 +377,102 @@ function SessionPage({ id, go }: { id: number; go: Go }) {
   );
 }
 
+interface Fixing {
+  is: "correct" | "undo";
+  entry: number;
+}
+
+const live = (r: ReceiptRow) =>
+  r.entryId !== null && (r.status === "active" || r.status === "replacement");
+
+/** Receipt numbers that more than one record has. */
+export const usedTwice = (s: SessionDetail) => [
+  ...new Set(s.receipts.filter((r) => r.duplicate).map((r) => r.receiptNo)),
+];
+
+function FixButtons({ receipt: r, onFix }: { receipt: ReceiptRow; onFix: (f: Fixing) => void }) {
+  const entry = r.entryId ?? 0;
+  return (
+    <Group gap={0} wrap="nowrap" justify="flex-end">
+      <Button
+        size="compact-xs"
+        variant="subtle"
+        aria-label={`Correct receipt ${r.receiptNo}`}
+        onClick={() => onFix({ is: "correct", entry })}
+      >
+        Correct
+      </Button>
+      <Button
+        size="compact-xs"
+        variant="subtle"
+        color="red"
+        aria-label={`Undo receipt ${r.receiptNo}`}
+        onClick={() => onFix({ is: "undo", entry })}
+      >
+        Undo
+      </Button>
+    </Group>
+  );
+}
+
+function Receipts({
+  rows,
+  shown,
+  note,
+  onFix,
+}: {
+  rows: ReceiptRow[];
+  /** Only this many, until someone asks for the rest. */
+  shown?: number;
+  note: ReactNode;
+  onFix: (f: Fixing) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const listed = shown && !all ? rows.slice(0, shown) : rows;
+  return (
+    <Panel title={shown ? "Latest receipts" : "Receipts"} note={note}>
+      <Table>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>No.</Table.Th>
+            <Table.Th>Member</Table.Th>
+            <Table.Th ta="right">Amount</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {rows.length === 0 && <Empty columns={3}>No payment yet.</Empty>}
+          {listed.map((r, i) => (
+            <Table.Tr key={r.entryId ?? `void${i}`}>
+              <Table.Td className="num">{r.receiptNo}</Table.Td>
+              <Table.Td>
+                <Group gap={6}>
+                  {r.payer}
+                  {r.duplicate && <Chip tone="bad">Number used twice</Chip>}
+                  {r.status === "reversed" && <Chip>Undone</Chip>}
+                  {r.status === "replacement" && <Chip>Corrected</Chip>}
+                </Group>
+                <Text size="xs" c="dimmed">
+                  {showDate(r.date)}
+                </Text>
+              </Table.Td>
+              <Table.Td ta="right" td={r.status === "reversed" ? "line-through" : undefined}>
+                {r.entryId !== null && <Money value={r.amount} />}
+                {live(r) && <FixButtons receipt={r} onFix={onFix} />}
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+      {shown && rows.length > shown && (
+        <Button fullWidth variant="subtle" size="xs" onClick={() => setAll(!all)}>
+          {all ? "Show only the latest" : `Show all ${rows.length}`}
+        </Button>
+      )}
+    </Panel>
+  );
+}
+
 export function standing(m: Member): [string, Tone?] {
   if (!m.paid) return ["Not enrolled"];
   return m.paid >= (m.charged ?? 0) ? ["Paid in full", "good"] : ["Partly paid", "warn"];
-}
-
-function Members({ find }: { find: string }) {
-  const members = useMembers();
-  const [filter, setFilter] = useState(find);
-  const [editing, setEditing] = useState<Member | "new" | null>(null);
-  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = (m: Member) => {
-    const text = [m.name, m.studentId, YEARS[m.yearLevel ?? ""], m.track, standing(m)[0]]
-      .join(" ")
-      .toLowerCase();
-    return words.every((w) => text.includes(w));
-  };
-  return (
-    <Stack gap="sm">
-      <Group>
-        <TextInput
-          style={{ flex: 1 }}
-          placeholder="Find by name, student ID, year or status"
-          aria-label="Find members"
-          value={filter}
-          onChange={(e) => setFilter(e.currentTarget.value)}
-        />
-        <Button variant="default" onClick={() => setEditing("new")}>
-          Add a member
-        </Button>
-      </Group>
-      <Loaded query={members}>
-        {(all) => {
-          const rows = all.filter(matches);
-          return (
-            <Panel title="Members" note={`${rows.length} of ${all.length}`}>
-              <Table>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>Student ID</Table.Th>
-                    <Table.Th>Name</Table.Th>
-                    <Table.Th>Year</Table.Th>
-                    <Table.Th>Track</Table.Th>
-                    <Table.Th>Status</Table.Th>
-                    <Table.Th ta="right">Still owed</Table.Th>
-                    <Table.Th />
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {rows.length === 0 && (
-                    <Empty columns={7}>
-                      {all.length ? "No member matches." : "No member yet."}
-                    </Empty>
-                  )}
-                  {rows.map((m) => {
-                    const [label, tone] = standing(m);
-                    return (
-                      <Table.Tr key={m.id}>
-                        <Table.Td className="num">{m.studentId}</Table.Td>
-                        <Table.Td>{m.name}</Table.Td>
-                        <Table.Td>{YEARS[m.yearLevel ?? ""]}</Table.Td>
-                        <Table.Td>{m.track}</Table.Td>
-                        <Table.Td>
-                          <Chip tone={tone}>{label}</Chip>
-                        </Table.Td>
-                        <Table.Td ta="right">
-                          {m.paid ? <Money value={(m.charged ?? 0) - m.paid} /> : null}
-                        </Table.Td>
-                        <Table.Td ta="right">
-                          <Button
-                            size="compact-xs"
-                            variant="subtle"
-                            aria-label={`Edit ${m.name}`}
-                            onClick={() => setEditing(m)}
-                          >
-                            Edit
-                          </Button>
-                        </Table.Td>
-                      </Table.Tr>
-                    );
-                  })}
-                </Table.Tbody>
-              </Table>
-            </Panel>
-          );
-        }}
-      </Loaded>
-      {editing && (
-        <MemberModal
-          edit={editing === "new" ? null : editing}
-          year="1"
-          onClose={() => setEditing(null)}
-        />
-      )}
-    </Stack>
-  );
 }

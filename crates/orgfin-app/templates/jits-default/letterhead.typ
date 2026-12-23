@@ -7,8 +7,12 @@
   long: (8.5in, 13in),
 )
 
+// Printed at the bottom of every page.
+#let credit = text(size: 7pt, fill: luma(90))[Generated with OrgFin]
+
 // Applies the organization's page setup. The body always stays clear of the
-// header and footer images.
+// header and footer images. The credit line sits under the footer image, in the
+// bottom margin.
 #let page-setup(letterhead, draft: false, body) = {
   let p = letterhead.page
   let img = letterhead.images
@@ -20,6 +24,8 @@
   let bottom = p.marginBottomMm * 1mm
   let inner = width - left - right
   let banner(i) = if i == none { 0mm } else { inner * i.ratio }
+  // Room for the credit line, clear of the edge that printers can't reach.
+  let reserve = calc.max(0mm, 9mm - bottom)
   let gap(i) = if i == none { 0mm } else { 4mm }
 
   set page(
@@ -29,12 +35,18 @@
       left: left,
       right: right,
       top: top + banner(img.header) + gap(img.header),
-      bottom: bottom + banner(img.footer) + gap(img.footer),
+      bottom: bottom + reserve + banner(img.footer) + gap(img.footer),
     ),
     header-ascent: gap(img.header),
-    footer-descent: gap(img.footer),
+    footer-descent: if img.footer == none { 2mm } else { gap(img.footer) },
     header: if img.header != none { align(std.bottom, image(img.header.file, width: 100%)) },
-    footer: if img.footer != none { align(std.top, image(img.footer.file, width: 100%)) },
+    footer: align(std.top + center, {
+      if img.footer != none {
+        block(spacing: 0pt, image(img.footer.file, width: 100%))
+        v(1.5mm, weak: true)
+      }
+      block(spacing: 0pt, credit)
+    }),
     background: {
       if img.background != none { place(center + horizon, image(img.background.file, width: width, height: height, fit: "contain")) }
       if draft { place(center + horizon, rotate(-35deg, text(size: 110pt, fill: luma(225), weight: "bold")[DRAFT])) }
@@ -43,3 +55,47 @@
   set text(font: "Arimo", size: 10pt, lang: "en")
   body
 }
+
+// The organization on the left, the document's title and its facts on the
+// right. An uploaded header image replaces the organization's typed lines.
+#let masthead(lh, title, facts) = {
+  let rule = 0.6pt
+  let facts-table = table(
+    columns: (auto, 1fr),
+    align: (left, center),
+    table.cell(colspan: 2, align: center, text(size: 12pt, weight: "bold", title)),
+    ..facts,
+  )
+  if lh.images.header != none { return facts-table }
+  let org = lh.org
+  let lines = {
+    if org.institution != none [#text(weight: "bold")[#upper(org.institution)] \ ]
+    if org.unit != none [#text(size: 8.5pt)[#upper(org.unit)] \ ]
+    text(weight: "bold", size: 9pt)[#upper(org.name)]
+    if org.contact != none [ \ #text(size: 8.5pt)[#org.contact]]
+  }
+  grid(
+    columns: (1.15fr, 1fr),
+    stroke: rule,
+    grid.cell(
+      inset: 6pt,
+      align: horizon,
+      if lh.images.logo != none {
+        grid(
+          columns: (15mm, 1fr),
+          column-gutter: 7pt,
+          align: horizon,
+          image(lh.images.logo.file, width: 15mm, height: 15mm, fit: "contain"), lines,
+        )
+      } else { lines },
+    ),
+    facts-table,
+  )
+}
+
+// Room to sign above a printed name.
+#let signature(s) = align(center)[
+  #v(24pt)
+  *#upper(s.name)* \
+  _#(s.title)_
+]

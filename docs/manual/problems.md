@@ -25,6 +25,7 @@ If the passphrase is lost and you can no longer open the books, the backups cann
 | An enrollment payment | [Correct or undo it](/manual/enrollment#fix-a-payment) |
 | A budget | [Undo it](/manual/budgets#fix-a-budget) |
 | A DV that was issued | [Cancel it](/manual/expenses#cancel-an-expense) and make a corrected copy |
+| Receipts or a liquidation report | [Open the receipts again](/manual/liquidation#fix-a-mistake) |
 | Opening balances | [Undo them](/manual/setup#enter-the-opening-balances) before recording anything else |
 
 ## I can't issue a DV
@@ -34,6 +35,10 @@ The expense page lists what is missing. See [the list of reasons](/manual/expens
 ## The books will not open
 
 OrgFin shows a page where you can restore a backup, and tells you the folder it uses. Files that would not open are kept in the backups folder. Do not delete anything there until the books are working again.
+
+## Checking for updates does not work
+
+The computer may be offline, or GitHub may be blocked on that network. Nothing else in OrgFin needs the internet, so you can keep working and try again later.
 
 ## Report a problem
 

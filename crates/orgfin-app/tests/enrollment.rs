@@ -280,7 +280,7 @@ fn the_membership_list_exports() {
     let (mut a, s) = day_one();
     let store = Store::new(a.store.dir.clone());
     refused(
-        membership::export(a.db(), &store, Some(s), FileKind::Pdf, TODAY),
+        membership::export(a.db(), &store, Some(s), FileKind::Pdf, TODAY, |_| Ok(())),
         "No member",
     );
     for i in 0..70 {
@@ -295,10 +295,28 @@ fn the_membership_list_exports() {
         let amount = if i % 7 == 0 { 300_00 } else { 650_00 };
         enrollment::collect(a.db(), &pay(s, m, amount, &format!("{:04}", 101 + i))).unwrap();
     }
-    let pdf = membership::export(a.db(), &store, None, FileKind::Pdf, TODAY).unwrap();
+    let mut pdf = Vec::new();
+    // A file that can't be saved takes no number.
+    assert!(
+        membership::export(a.db(), &store, None, FileKind::Pdf, TODAY, |_| Err(
+            orgfin_app::common::rule("The disk is full.")
+        ))
+        .is_err()
+    );
+    let first = membership::export(a.db(), &store, None, FileKind::Pdf, TODAY, |b| {
+        pdf = b.to_vec();
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(first, "ORGFIN-JITS-ML-AY2627-001");
     keep("members.pdf", &pdf);
     assert!(pages(&pdf) > 1);
-    let xlsx = membership::export(a.db(), &store, Some(s), FileKind::Xlsx, TODAY).unwrap();
+    let mut xlsx = Vec::new();
+    membership::export(a.db(), &store, Some(s), FileKind::Xlsx, TODAY, |b| {
+        xlsx = b.to_vec();
+        Ok(())
+    })
+    .unwrap();
     assert!(xlsx.starts_with(b"PK"));
     if let Ok(dir) = std::env::var("ORGFIN_PDF_DIR") {
         fs::write(std::path::Path::new(&dir).join("members.xlsx"), &xlsx).unwrap();

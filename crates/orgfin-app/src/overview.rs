@@ -6,7 +6,8 @@ use serde::Serialize;
 
 use crate::common::{open_semester, Res};
 use crate::expenses::{list_expenses, ExpenseRow};
-use crate::text::php;
+use crate::liquidation;
+use crate::text::{long_date, php};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -79,10 +80,10 @@ pub fn overview(conn: &Connection, today: &str) -> Res<Overview> {
     let expenses = list_expenses(conn)?;
 
     let mut reminders = Vec::new();
-    let (enrollment_ends, receipt_days): (Option<String>, i64) = conn.query_row(
-        "SELECT s.enrollment_ends_on, o.receipt_due_days FROM semester s, org o WHERE s.id = ?1",
+    let enrollment_ends: Option<String> = conn.query_row(
+        "SELECT enrollment_ends_on FROM semester WHERE id = ?1",
         [sem.id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
+        |r| r.get(0),
     )?;
     // Cash waiting for a release is not idle.
     let withdrawn: i64 = expenses
@@ -102,25 +103,26 @@ pub fn overview(conn: &Connection, today: &str) -> Res<Overview> {
             php(idle)
         ));
     }
-    for x in expenses.iter().filter(|x| x.stage == "released") {
-        let from = x.activity_ends_on.as_deref().or(x.released_on.as_deref());
-        let Some(due) = from
-            .and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
-            .and_then(|d| d.checked_add_signed(chrono::Duration::days(receipt_days)))
-        else {
-            continue;
+    for x in liquidation::list(conn, today)? {
+        let (what, due) = match x.stage.as_str() {
+            "released" => (
+                format!("Receipts for {} from {}", x.project, x.payee),
+                &x.receipts_due,
+            ),
+            "receipts_in" => (
+                format!("The liquidation report for {}", x.project),
+                &x.report_due,
+            ),
+            _ => continue,
         };
-        // Receipts are kept on paper until the app can record them, so this
-        // can only remind while the date is near, never say "overdue".
-        let due = due.format("%Y-%m-%d").to_string();
-        if today <= due.as_str() {
-            reminders.push(format!(
-                "Receipts for {} are due from {} by {}.",
-                x.project,
-                x.payee,
-                crate::text::long_date(&due)
-            ));
-        }
+        let verb = match (x.stage.as_str(), x.overdue) {
+            ("released", true) => "were due on",
+            ("released", false) => "are due by",
+            (_, true) => "was due on",
+            (_, false) => "is due by",
+        };
+        let late = if x.overdue { " This is overdue." } else { "" };
+        reminders.push(format!("{what} {verb} {}.{late}", long_date(due)));
     }
 
     let (has_opening_balances, started): (bool, bool) = conn.query_row(

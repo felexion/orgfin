@@ -17,7 +17,7 @@ Then choose **Set up a new organization**. If you are moving from another comput
 
 ### 1. Organization
 
-Enter the name and a short code. The code has 1 to 16 capital letters or digits, such as `JITS`, and appears in DV numbers. The contact line is printed under the organization's name.
+Enter the name and a short code. The code has 1 to 16 capital letters or digits, such as `JITS`, and appears in document numbers. The contact line is printed under the organization's name.
 
 The usual contingency is 10%, receipts are due after 7 days, and liquidation is due after 15 days. Change them if your rules differ.
 
@@ -31,7 +31,7 @@ This version cannot change the school year or the semester dates after setup.
 
 ### 3. Officers
 
-The Treasurer, the President and the Adviser are required, because they sign the DV. The Associate Treasurer and the Auditor are optional.
+The Treasurer, the President and the Adviser are required, because they sign the DV. The Associate Treasurer and the Auditor are optional here, but the Auditor signs liquidation reports, so add that name when you have it.
 
 ### 4. Funds
 
@@ -58,7 +58,7 @@ Do this before recording anything else. OrgFin accepts opening balances only whi
 3. For each fund, type how much of it is in each place.
 4. Check that each column equals the real cash count or bank balance, then save.
 
-If you made a mistake, undo the opening entry on the **Income** page and enter the balances again. Do this before recording anything else.
+If you made a mistake, undo the opening entry on the **Income and deposits** page and enter the balances again. Do this before recording anything else.
 
 ![The Funds page with the balance of each fund](/screens/funds.png)
 

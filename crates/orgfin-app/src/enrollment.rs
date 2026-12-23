@@ -397,6 +397,8 @@ pub struct Session {
     pub counted_cash: Option<i64>,
     /// Members whose enrollment belongs to this session and who have paid.
     pub members: i64,
+    /// How many of them have paid in full.
+    pub paid_in_full: i64,
     pub collectors: Vec<String>,
 }
 
@@ -439,7 +441,9 @@ fn session_columns() -> String {
                 CASE WHEN s.closed_at IS NOT NULL THEN 2 WHEN s.paused_at IS NOT NULL THEN 1 ELSE 0 END,
                 s.first_receipt_no, s.opening_cash, ({COLLECTED}), s.expected_cash, s.counted_cash,
                 (SELECT COUNT(*) FROM enrollment e JOIN enrollment_balance b ON b.enrollment_id = e.id
-                  WHERE e.session_id = s.id AND b.paid > 0)
+                  WHERE e.session_id = s.id AND b.paid > 0),
+                (SELECT COUNT(*) FROM enrollment e JOIN enrollment_balance b ON b.enrollment_id = e.id
+                  WHERE e.session_id = s.id AND b.paid > 0 AND b.paid >= b.charged)
            FROM enrollment_session s"
     )
 }
@@ -459,6 +463,7 @@ fn read_session(r: &Row) -> rusqlite::Result<Session> {
         expected_cash: r.get::<_, Option<i64>>(7)?.unwrap_or(opening + collected),
         counted_cash: r.get(8)?,
         members: r.get(9)?,
+        paid_in_full: r.get(10)?,
         collectors: Vec::new(),
     })
 }

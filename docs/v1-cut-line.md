@@ -23,7 +23,7 @@ In:
 
 Out of the alpha, on purpose: receipts and liquidation, cash returns, everything in Enrollment Mode, promissory notes, reports, semester close, macOS and Linux builds, the updater, the docs site.
 
-Known gap: an expense can be released but not yet liquidated in the app, so receipts and the liquidation report stay on paper until v0.3.
+Known gap: an expense can be released but not yet liquidated in the app, so receipts and the liquidation report stay on paper until v0.3. (Built in v0.2.0-alpha.)
 
 ## v0.2.0-alpha: enrollment days, files and the new look
 
@@ -35,6 +35,14 @@ Known gap: an expense can be released but not yet liquidated in the app, so rece
 - **Sign-in** at every launch and a splash window. The database is not encrypted yet.
 - **New look**: neutral light and dark themes, its own title bar, sidebar, search, and each organization's logo and accent color.
 
+Added to v0.2.0-alpha later, some of it brought forward from v0.3 and v1.0:
+
+- **Sidebar in parts**, with Members, Disbursement Vouchers, Liquidation Reports and Help as pages.
+- **Liquidation**: receipts with quantity, cost and date checks, cash returns with a Cash Return Receipt, the Liquidation Report, adoption and closing.
+- **Payment desk** on the session page, a checklist before the first session, and a count by bill and coin at the end.
+- **One numbering pattern** for every document, and a small "Generated with OrgFin" line on each page.
+- **The manual under Help**, and a manual check for updates.
+
 ## v0.2: the rest of Enrollment Mode
 
 Needed before the next enrollment opens. This is the busiest day of the treasurer's semester, so it ships on its own once it has been tried on a full mock session.
@@ -43,10 +51,9 @@ Needed before the next enrollment opens. This is the busiest day of the treasure
 - Summary of Collection PDF at session close.
 - Deposit reminder after the enrollment period.
 
-## v0.3: Liquidation and reports
+## v0.3: Reimbursements and reports
 
-- Expense receipts as records, quantity times unit cost check, date range check.
-- Liquidation report, Cash Return Receipt, Reimbursement Expense Receipt, Acknowledgement Receipt, closeout of the allocation.
+- Reimbursement Expense Receipt, Acknowledgement Receipt, closeout of the allocation.
 - Reimbursement-first and supplemental expenses.
 - Petty cash: funding by resolution, Petty Cash Vouchers.
 - Development plan entry and PDF, budget against actual per project.
@@ -63,7 +70,6 @@ Needed before the next enrollment opens. This is the busiest day of the treasure
 - Privacy tools: per-member data export, anonymization after the retention period.
 - Tauri updater (opt-in) with Philip's signing key; offline WebView2 installer.
 - macOS and Linux builds from CI, best effort.
-- The offline manual under Help. The VitePress docs site was brought forward and grows with each release.
 - Fund transfers by resolution with exact per-fund amounts.
 
 ## After v1.0
