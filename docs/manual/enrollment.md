@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Enrollment
 
-Use the **Enrollment** page to take membership payments and to print the member list.
+Use the **Enrollment** page to take membership payments, and the **Members** page to see everyone on record and to print the member list.
 
 ## Set the fees first
+
+Before the first session, the Enrollment page lists what is still missing, such as the fees or an officer's name. Each line has a button that takes you there.
 
 Open the **Fees** tab. Enter the mandatory fee, then add optional items such as a shirt. Choose the fund that each one goes to. Restricted funds cannot be used here.
 
@@ -29,13 +31,20 @@ Only one session can be open at a time.
 
 ## Record a payment
 
-1. Click **Record a payment**.
-2. Search for the student. If they are not listed, click **New member** and enter the student ID, the name and the year level.
-3. Tick the optional items they want.
-4. Enter the amount and check the receipt number against the booklet.
-5. Click **Save and go to the next**.
+The payment form stays on the page of the running session, and gets ready for the next student after each payment.
 
-![The form for recording a payment](/screens/payment.png)
+1. Type the student's name or ID and press **Enter**. The list shows the year level, and who is not enrolled, partly paid or paid in full.
+2. If the student is not listed, choose **Add as a new student** at the end of the list. What you typed is already filled in. Complete the student ID, the name and the year level.
+3. Tick the optional items they want. The bill and its total follow.
+4. Check the amount. The buttons below it fill in the full amount or the minimum.
+5. If you like, enter the **Cash handed over** to see the change to give. This is not recorded.
+6. Check the receipt number against the booklet, then press **Enter** or click **Save the payment**.
+
+![The payment form in a running session](/screens/payment.png)
+
+The payment you just saved stays below the form with its receipt number and what is still owed. **Correct** and **Undo** are beside it.
+
+The line at the bottom says who receives the money and the date. Click **Change** when someone else takes over.
 
 - The first payment must be at least 40% of the total. The rest can be paid later.
 - A payment cannot be more than what the student still owes.
@@ -55,9 +64,11 @@ Both need a reason, and both also work after the session ends. The original stay
 
 ## Pause or end the session
 
+The top of the page counts who paid in full and in part, what was collected, and the cash that should be in the box.
+
 Use **Pause** for a break and **Resume** to continue.
 
-At the end of the day, count the cash and click **End session**. Type the amount you counted. OrgFin compares it with what should be there.
+At the end of the day, click **End session**. Skipped and repeated receipt numbers are listed first, so look for them in the booklet. Then count the cash and type how many pieces you have of each bill and coin. OrgFin adds them and compares the sum with what should be in the box. You can also type only the total.
 
 ![The window for ending a session](/screens/session-end.png)
 
@@ -67,11 +78,13 @@ If the backup passphrase is set, OrgFin also makes an automatic backup. Afterwar
 
 ## Print the member list
 
-![The Members tab](/screens/members.png)
+![The Members page](/screens/members.png)
 
-Click **Export members**. Choose an Excel file or a **PDF to sign**, and choose one session or all of them.
+Open the **Members** page and click **Export members**. Choose an Excel file or a **PDF to sign**, and choose one session or all of them.
 
 ![The window for exporting members](/screens/export.png)
+
+Each list you save gets its own number, such as `ORGFIN-JITS-ML-AY2627-001`.
 
 The list never shows peso amounts. A student who has paid only part of the fee is included as a confirmed member.
 

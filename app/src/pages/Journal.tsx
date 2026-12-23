@@ -32,6 +32,7 @@ export const KINDS: Record<string, string> = {
   income: "Income",
   location_transfer: "Deposit or withdrawal",
   disbursement: "Cash released",
+  cash_return: "Cash returned",
   reversal: "Undone entry",
 };
 
@@ -64,7 +65,7 @@ export function Journal({ go }: { go: Go }) {
   };
   return (
     <>
-      <PageTitle title="Income">
+      <PageTitle title="Income and deposits">
         {overview.data?.canOpenBalances && (
           <Button variant="default" onClick={() => setDialog("opening")}>
             Opening balances

@@ -49,10 +49,11 @@ export default defineConfig({
         items: [
           { text: "Start here", link: "/manual/" },
           { text: "Set up the books", link: "/manual/setup" },
+          { text: "Enrollment", link: "/manual/enrollment" },
           { text: "Income and deposits", link: "/manual/income" },
           { text: "Resolutions and budgets", link: "/manual/budgets" },
           { text: "Expenses and the DV", link: "/manual/expenses" },
-          { text: "Enrollment", link: "/manual/enrollment" },
+          { text: "Liquidation", link: "/manual/liquidation" },
           { text: "Backup and restore", link: "/manual/backup" },
           { text: "Settings", link: "/manual/settings" },
           { text: "Fix a problem", link: "/manual/problems" },

@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The User Manual, and whether a newer OrgFin is out.
+
+import { Button, Group, Stack, Text } from "@mantine/core";
+import { useEffect, useRef, useState } from "react";
+import { api, type Update } from "../api";
+import { PageTitle, Panel, Problem, showDate, useAction } from "../ui";
+import { Blocks, MANUAL, target } from "./manual";
+
+const DOWNLOADS = "https://github.com/felexion/orgfin/releases";
+
+export function Help({ version, page }: { version: string; page: string | undefined }) {
+  const [at, setAt] = useState({ slug: page ?? "index", id: "" });
+  const { error, run } = useAction();
+  const text = useRef<HTMLElement>(null);
+  const was = useRef(at);
+  const shown = MANUAL.find((m) => m.slug === at.slug) ?? MANUAL[0];
+  useEffect(() => {
+    // Opening Help starts at its top; following a link goes to its place.
+    if (was.current !== at)
+      (at.id ? document.getElementById(at.id) : text.current)?.scrollIntoView({ block: "start" });
+    was.current = at;
+  }, [at]);
+  const follow = (href: string) => {
+    const to = target(href);
+    if ("url" in to) run(() => api.openWeb(to.url));
+    else setAt(to);
+  };
+  return (
+    <>
+      <PageTitle title="Help" />
+      <Stack gap="md">
+        <Updates version={version} />
+        <Problem text={error} />
+        <div className="manual">
+          <nav aria-label="User Manual">
+            <h2>User Manual</h2>
+            {MANUAL.map((m) => (
+              <button
+                type="button"
+                key={m.slug}
+                aria-current={m === shown ? "page" : undefined}
+                onClick={() => setAt({ slug: m.slug, id: "" })}
+              >
+                {m.title}
+              </button>
+            ))}
+          </nav>
+          <article ref={text}>
+            <h2>{shown?.title}</h2>
+            <Blocks blocks={shown?.blocks ?? []} follow={follow} />
+          </article>
+        </div>
+      </Stack>
+    </>
+  );
+}
+
+function Updates({ version }: { version: string }) {
+  const [found, setFound] = useState<Update | null>(null);
+  const { busy, error, run } = useAction();
+  return (
+    <Panel
+      title={`OrgFin ${version}`}
+      note={
+        <Button
+          size="xs"
+          variant="default"
+          loading={busy}
+          onClick={() =>
+            run(async () => {
+              setFound(null);
+              setFound(await api.checkUpdates());
+            })
+          }
+        >
+          Check for updates
+        </Button>
+      }
+      pad
+    >
+      <Stack gap="sm" align="flex-start" aria-live="polite">
+        {!found && !error && (
+          <Text size="sm" c="dimmed">
+            OrgFin works without the internet. It connects to GitHub only when you click Check for
+            updates, and sends nothing about your organization.
+          </Text>
+        )}
+        <Problem text={error} />
+        {found && !found.latest && (
+          <Text size="sm">No version is published yet, so there is nothing to update to.</Text>
+        )}
+        {found?.latest && !found.newer && (
+          <Text size="sm">
+            You have the newest version. The latest published is {found.latest}.
+          </Text>
+        )}
+        {found?.newer && (
+          <>
+            <Text size="sm">
+              <b>OrgFin {found.latest}</b> was published on {showDate(found.publishedOn)}.
+            </Text>
+            {found.notes && (
+              <Text size="sm" style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>
+                {found.notes}
+              </Text>
+            )}
+            <Group gap="sm">
+              <Button size="xs" onClick={() => run(() => api.openWeb(DOWNLOADS))}>
+                Open the download page
+              </Button>
+              <Text size="xs" c="dimmed">
+                Save a backup before you install it.
+              </Text>
+            </Group>
+          </>
+        )}
+      </Stack>
+    </Panel>
+  );
+}

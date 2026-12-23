@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Disbursement Voucher.
 
-#import "letterhead.typ": page-setup
+#import "letterhead.typ": masthead, page-setup, signature
 
 #let d = json("data.json")
 #let lh = d.letterhead
@@ -13,47 +13,11 @@
 #set table(stroke: rule, inset: (x: 5pt, y: 4.5pt))
 #set par(leading: 0.5em)
 
-// Letterhead and voucher number. An uploaded header banner replaces the
-// organization's typed lines.
-#{
-  let title = table.cell(colspan: 2, align: center)[
-    #text(size: 12pt, weight: "bold")[DISBURSEMENT VOUCHER]
-  ]
-  let facts = (
-    title,
-    strong[DV No.], [#d.number],
-    strong[Date], [#d.date],
-    strong[Fund Source], [#d.fundSource],
-  )
-  if lh.images.header != none {
-    table(columns: (auto, 1fr), align: (left, center), ..facts)
-  } else {
-    let org = lh.org
-    let lines = {
-      if org.institution != none [#text(weight: "bold")[#upper(org.institution)] \ ]
-      if org.unit != none [#text(size: 8.5pt)[#upper(org.unit)] \ ]
-      text(weight: "bold", size: 9pt)[#upper(org.name)]
-      if org.contact != none [ \ #text(size: 8.5pt)[#org.contact]]
-    }
-    grid(
-      columns: (1.15fr, 1fr),
-      stroke: rule,
-      grid.cell(
-        inset: 6pt,
-        align: horizon,
-        if lh.images.logo != none {
-          grid(
-            columns: (15mm, 1fr),
-            column-gutter: 7pt,
-            align: horizon,
-            image(lh.images.logo.file, width: 15mm, height: 15mm, fit: "contain"), lines,
-          )
-        } else { lines },
-      ),
-      table(columns: (auto, 1fr), align: (left, center), ..facts),
-    )
-  }
-}
+#masthead(lh, "DISBURSEMENT VOUCHER", (
+  strong[DV No.], [#d.number],
+  strong[Date], [#d.date],
+  strong[Fund Source], [#d.fundSource],
+))
 
 #v(4pt)
 #table(
@@ -89,11 +53,6 @@
 )
 
 #v(4pt)
-#let signature(s) = align(center)[
-  #v(24pt)
-  *#upper(s.name)* \
-  _#(s.title)_
-]
 #block(breakable: false, table(
   columns: (1fr, 1fr, 1fr),
   [*AMOUNT IN WORDS*], table.cell(colspan: 2)[#d.words],

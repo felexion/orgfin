@@ -16,25 +16,27 @@
 
 OrgFin is a free, open-source, offline desktop app for a student organization's treasurer. It keeps the books with strict fund accounting, prints the financial documents, and runs the enrollment collection table. It ships with the JITS (MSU-General Santos) workflow as its default and is configurable for other organizations.
 
-> **Early test version.** `v0.2.0-alpha` is in development and runs on Windows only. Liquidation and promissory notes are not in it yet, so keep paper records beside it.
+> **Early test version.** `v0.2.0-alpha` is in development and runs on Windows only. Reimbursements, promissory notes and financial statements are not in it yet, so keep paper records beside it.
 
 ## What it does
 
 - **Expenses:** takes one expense from resolution to released cash, with a printed Disbursement Voucher.
+- **Liquidation:** records the receipts, takes back unspent cash, and prints the liquidation report.
 - **Strict funds:** computes every split and fund routing, and checks each entry again before it is saved.
 - **Enrollment days:** runs collection sessions, with expected against counted cash at the end of each.
 - **Member list:** exports who enrolled for the Secretary General, as Excel or PDF, without amounts.
 - **Attached files:** keeps scans with resolutions and expenses.
+- **Help:** has the user manual inside the app, without the internet.
 - **Encrypted backups:** saves the books to one file that only the backup passphrase opens.
 - **Your organization's look:** its own logo and accent color, on light or dark.
 
 The installation guide, the documentation and the user manual are at <https://felexion.github.io/orgfin/>.
 
-Liquidation reports, receipts and financial statements come in later releases. [`docs/v1-cut-line.md`](docs/v1-cut-line.md) lists what ships when.
+Reimbursements, promissory notes and financial statements come in later releases. [`docs/v1-cut-line.md`](docs/v1-cut-line.md) lists what ships when.
 
 ## Installing the alpha
 
-The installer is not signed, so Windows SmartScreen warns about an unknown publisher. Choose **More info**, then **Run anyway**, only if you got the file from this repository's releases page. It installs for the current user and needs no administrator password. It downloads Microsoft's WebView2 runtime if the computer doesn't have it; OrgFin itself makes no network connections.
+The installer is not signed, so Windows SmartScreen warns about an unknown publisher. Choose **More info**, then **Run anyway**, only if you got the file from this repository's releases page. It installs for the current user and needs no administrator password. It downloads Microsoft's WebView2 runtime if the computer doesn't have it; OrgFin itself connects to the internet only when you click **Check for updates**, to ask GitHub for the newest version.
 
 ## Signing in
 

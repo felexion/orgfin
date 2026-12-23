@@ -58,11 +58,7 @@ If the money is in the bank, withdraw it, then click **Record the withdrawal** a
 
 Give the cash to the payee, then click **Record the release**.
 
-After this, attach photos or scans of the receipts as they come in. OrgFin shows when they are due.
-
-::: info Liquidation
-Prepare the liquidation report on paper for now. Liquidation in OrgFin is upcoming.
-:::
+The expense then appears on the [Liquidation Reports](/manual/liquidation) page, with the date its receipts are due.
 
 ## Cancel an expense
 
@@ -70,3 +66,17 @@ Click **Cancel this expense**, or **Cancel this DV** once a DV is issued, and en
 
 - If the cash was already withdrawn, it stays in Cash on Hand. [Deposit it](/manual/income#deposit-or-withdraw) if you will not use it.
 - If the cash was already released, cancel only when all of it has been given back.
+- Once the receipts are marked complete, [open the receipts again](/manual/liquidation#fix-a-mistake) first.
+
+## Find a DV
+
+The **Disbursement Vouchers** page lists every DV, void ones included. Search by number, payee, project, resolution, date or amount, or choose a status:
+
+- **To sign:** issued, and waiting for signatures
+- **To release:** signed, and the cash is not yet given
+- **Released:** the payee has the cash
+- **Void:** cancelled, with the reason
+
+![The Disbursement Vouchers page](/screens/vouchers.png)
+
+**Open** and **Save** give you the paper again. **Issue a DV** starts from an approved expense, with the same checks as above.

@@ -12,10 +12,12 @@ use crate::common::{internal, Res};
 use crate::store::Store;
 
 pub const PACK: &str = "jits-default";
-pub const PACK_VERSION: &str = "0.1.0";
+pub const PACK_VERSION: &str = "0.2.0";
 
 const LETTERHEAD: &str = include_str!("../templates/jits-default/letterhead.typ");
 const DV: &str = include_str!("../templates/jits-default/dv.typ");
+const LR: &str = include_str!("../templates/jits-default/lr.typ");
+const CRR: &str = include_str!("../templates/jits-default/crr.typ");
 const MEMBERS: &str = include_str!("../templates/jits-default/members.typ");
 const RECOVERY: &str = include_str!("../templates/jits-default/recovery.typ");
 
@@ -60,6 +62,8 @@ pub fn render_plain(template: &str, data: &Value) -> Res<Vec<u8>> {
 fn compile(template: &str, data: &Value, mut files: Vec<(String, Vec<u8>)>) -> Res<Vec<u8>> {
     let main = match template {
         "dv" => DV,
+        "lr" => LR,
+        "crr" => CRR,
         "members" => MEMBERS,
         "recovery" => RECOVERY,
         other => return Err(internal(format!("no template named {other}"))),

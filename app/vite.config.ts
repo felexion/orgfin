@@ -6,7 +6,13 @@ export default defineConfig({
   plugins: [react()],
   clearScreen: false,
   // The port tauri.conf.json expects.
-  server: { port: 1420, strictPort: true, watch: { ignored: ["**/src-tauri/**"] } },
+  server: {
+    port: 1420,
+    strictPort: true,
+    watch: { ignored: ["**/src-tauri/**"] },
+    // The Help page reads the User Manual from docs/.
+    fs: { allow: [".", "../docs"] },
+  },
   // WebView2 is evergreen Chromium.
   build: { target: "chrome120", chunkSizeWarningLimit: 1500 },
 });

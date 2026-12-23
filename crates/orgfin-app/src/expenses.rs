@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The expense workflow up to release: proposed, approved, DV issued, DV
-//! signed, cash withdrawn (or N/A), released. Plus cancel and replace.
+//! signed, cash withdrawn (or N/A), released. Plus cancel and replace. What
+//! comes after is in [`crate::liquidation`].
 
 use std::collections::BTreeSet;
 
@@ -606,6 +607,11 @@ pub fn cancel(
     let by = required("Who recorded it", by)?;
     let tx = conn.transaction()?;
     let x = load(&tx, id)?;
+    if ["receipts_in", "liquidated", "closed"].contains(&x.stage.as_str()) {
+        return Err(rule(
+            "This expense is being liquidated. Open its receipts again first, on the Liquidation Reports page.",
+        ));
+    }
     let last = [
         &x.released_on,
         &x.withdrawn_on,

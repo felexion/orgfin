@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Recovery sheet: the backup passphrase, for the Adviser to keep sealed.
 
+#import "letterhead.typ": credit
+
 #let d = json("data.json")
 
 #set document(title: "OrgFin recovery sheet")
-#set page(paper: "a4", margin: 25mm)
+#set page(paper: "a4", margin: 25mm, footer: align(center, credit))
 #set text(font: "Arimo", size: 11pt, lang: "en")
 #set par(leading: 0.7em, spacing: 1.2em)
 

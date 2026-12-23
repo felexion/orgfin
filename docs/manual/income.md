@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Income and deposits
 
-Use the **Income** page for money that does not come from enrollment, such as shirt collections, fines and income-generating projects. Enrollment payments belong on the [Enrollment](/manual/enrollment) page.
+Use the **Income and deposits** page for money that does not come from enrollment, such as shirt collections, fines and income-generating projects. Enrollment payments belong on the [Enrollment](/manual/enrollment) page.
 
-![The Income page](/screens/income.png)
+![The Income and deposits page](/screens/income.png)
 
 ## Record income
 

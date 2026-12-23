@@ -11,20 +11,24 @@ import {
   useMantineColorScheme,
 } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useEffect, useState } from "react";
 import { type Appearance, api, type Opened } from "./api";
 import { php } from "./money";
 import { Backup, RestoreModal } from "./pages/Backup";
 import { Enrollment } from "./pages/Enrollment";
 import { ExpensePage, Expenses } from "./pages/Expenses";
 import { Funds } from "./pages/Funds";
+import { Help } from "./pages/Help";
 import { Journal } from "./pages/Journal";
+import { LiquidationPage, Liquidations } from "./pages/Liquidation";
 import { Login } from "./pages/Login";
+import { Members } from "./pages/Members";
 import { Overview } from "./pages/Overview";
 import { Resolutions } from "./pages/Resolutions";
 import { Search } from "./pages/Search";
 import { Settings } from "./pages/Settings";
 import { Setup } from "./pages/Setup";
+import { Vouchers } from "./pages/Vouchers";
 import { TitleBar } from "./TitleBar";
 import { shades } from "./theme";
 import { Frame, Loaded, OrgLogo, semesterName, today, useSettings } from "./ui";
@@ -33,27 +37,70 @@ export type Page =
   | "overview"
   | "funds"
   | "enrollment"
+  | "members"
   | "resolutions"
   | "expenses"
+  | "vouchers"
+  | "liquidation"
   | "journal"
   | "backup"
-  | "settings";
+  | "settings"
+  | "help";
 /** Where to go, which record to open there, and what to look for. */
 export type Go = (page: Page, id?: number, find?: string) => void;
 
-export const PAGES: [Page, string, icon: string][] = [
-  ["overview", "Overview", "M3 11l9-8 9 8M5 10v10h14V10"],
-  ["funds", "Funds", "M3 6h18v13H3zM3 10h18M7 15h3"],
-  ["enrollment", "Enrollment", "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21v-3l3-3h8l3 3v3M18 8v6M15 11h6"],
-  ["resolutions", "Resolutions", "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"],
-  ["expenses", "Expenses", "M3 12h4l3-8 4 16 3-8h4"],
-  ["journal", "Income", "M12 3v14M6 11l6 6 6-6M4 21h16"],
-  ["backup", "Backup", "M12 3l8 4v6c0 4-3.5 7-8 8-4.5-1-8-4-8-8V7z"],
-  [
-    "settings",
-    "Settings",
-    "M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",
-  ],
+type Item = [page: Page, label: string, icon: string];
+
+/** The sidebar, part by part. The Overview stands alone on top. */
+export const NAV: { part: string | null; items: Item[] }[] = [
+  { part: null, items: [["overview", "Overview", "M3 11l9-8 9 8M5 10v10h14V10"]] },
+  {
+    part: "Collections",
+    items: [
+      [
+        "enrollment",
+        "Enrollment",
+        "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21v-3l3-3h8l3 3v3M18 8v6M15 11h6",
+      ],
+      [
+        "members",
+        "Members",
+        "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21v-3l3-3h8l3 3v3M16 3.5a4 4 0 010 7M19 15l3 3v3",
+      ],
+    ],
+  },
+  {
+    part: "Spending",
+    items: [
+      ["resolutions", "Resolutions", "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"],
+      ["expenses", "Expenses", "M3 12h4l3-8 4 16 3-8h4"],
+      ["vouchers", "Disbursement Vouchers", "M3 6h18v12H3zM7 10h6M7 14h4M16 14h2"],
+      ["liquidation", "Liquidation Reports", "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6"],
+    ],
+  },
+  {
+    part: "Books",
+    items: [
+      ["funds", "Funds", "M3 6h18v13H3zM3 10h18M7 15h3"],
+      ["journal", "Income and deposits", "M12 3v14M6 11l6 6 6-6M4 21h16"],
+    ],
+  },
+  {
+    part: "Organization",
+    items: [
+      ["backup", "Backup", "M12 3l8 4v6c0 4-3.5 7-8 8-4.5-1-8-4-8-8V7z"],
+      [
+        "settings",
+        "Settings",
+        "M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",
+      ],
+      [
+        "help",
+        "Help",
+        "M12 3a9 9 0 100 18 9 9 0 000-18zM9.5 9.5a2.5 2.5 0 115 0c0 2-2.5 2-2.5 4M12 17v.5",
+      ],
+    ],
+  },
 ];
 
 export function App() {
@@ -137,7 +184,7 @@ function FirstRun() {
           disbursement vouchers. Everything stays on this computer.
         </Text>
         <Alert color="yellow" title="This is an early test version">
-          Keep your paper records beside it. Liquidation stays on paper for now.
+          Keep your paper records beside it.
         </Alert>
         <Group>
           <Button onClick={() => setStep("new")}>Set up a new organization</Button>
@@ -160,20 +207,14 @@ function Main({ start, version }: { start: Opened; version: string }) {
   }>({ page: "overview", id: undefined, find: undefined, visit: 0 });
   const [searching, setSearching] = useState(false);
   const client = useQueryClient();
-  const frame = useMemo(
-    () => ({
-      go: ((to, record, text) =>
-        setPlace((o) => ({ page: to, id: record, find: text, visit: o.visit + 1 }))) as Go,
-      lock: async () => {
-        await api.lock();
-        // Nothing of the books stays in the window's memory.
-        client.removeQueries({ predicate: (q) => q.queryKey[0] !== "start" });
-        await client.invalidateQueries({ queryKey: ["start"] });
-      },
-    }),
-    [client],
-  );
-  const { go } = frame;
+  const go: Go = (to, record, text) =>
+    setPlace((o) => ({ page: to, id: record, find: text, visit: o.visit + 1 }));
+  const lock = useCallback(async () => {
+    await api.lock();
+    // Nothing of the books stays in the window's memory.
+    client.removeQueries({ predicate: (q) => q.queryKey[0] !== "start" });
+    await client.invalidateQueries({ queryKey: ["start"] });
+  }, [client]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -188,15 +229,20 @@ function Main({ start, version }: { start: Opened; version: string }) {
   const pages: Record<Page, () => ReactNode> = {
     overview: () => <Overview go={go} hasPassphrase={start.hasPassphrase} />,
     funds: () => <Funds />,
-    enrollment: () => <Enrollment session={id} find={find} go={go} />,
+    enrollment: () => <Enrollment session={id} go={go} />,
+    members: () => <Members find={find ?? ""} />,
     resolutions: () => <Resolutions />,
     expenses: () => (id === undefined ? <Expenses go={go} /> : <ExpensePage id={id} go={go} />),
+    vouchers: () => <Vouchers go={go} />,
+    liquidation: () =>
+      id === undefined ? <Liquidations go={go} /> : <LiquidationPage id={id} go={go} />,
     journal: () => <Journal go={go} />,
     backup: () => <Backup hasPassphrase={start.hasPassphrase} />,
-    settings: () => <Settings username={start.username} />,
+    settings: () => <Settings username={start.username} tab={find} />,
+    help: () => <Help version={version} page={find} />,
   };
   return (
-    <Frame.Provider value={frame}>
+    <Frame.Provider value={lock}>
       <div className="app">
         <Side
           page={page}
@@ -250,18 +296,23 @@ function Side({
         Search <kbd>Ctrl+K</kbd>
       </button>
       <nav aria-label="Pages">
-        {PAGES.map(([key, label, icon]) => (
-          <button
-            type="button"
-            key={key}
-            aria-current={page === key ? "page" : undefined}
-            onClick={() => go(key)}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d={icon} />
-            </svg>
-            {label}
-          </button>
+        {NAV.map(({ part, items }) => (
+          <Fragment key={part}>
+            {part && <h2>{part}</h2>}
+            {items.map(([key, label, icon]) => (
+              <button
+                type="button"
+                key={key}
+                aria-current={page === key ? "page" : undefined}
+                onClick={() => go(key)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={icon} />
+                </svg>
+                {label}
+              </button>
+            ))}
+          </Fragment>
         ))}
       </nav>
       {overview && (

@@ -13,6 +13,7 @@ All names, numbers and amounts in the pictures are invented.
 4. [Record other income](/manual/income) and deposit the cash in the bank.
 5. [Record resolutions, projects and budgets](/manual/budgets).
 6. [Spend money](/manual/expenses): prepare the expense, issue the Disbursement Voucher (DV), and release the cash.
+7. [Liquidate it](/manual/liquidation): enter the receipts, take back the unspent cash, and issue the report.
 
 ## The Overview page
 
@@ -25,13 +26,19 @@ OrgFin reminds you when:
 - there are no opening balances yet
 - there is no backup yet
 - enrollment has ended and money is still in Cash on Hand
-- receipts for a released expense are due
+- receipts or a liquidation report are due, or overdue
 
 ## Finding things
 
 Press **Ctrl+K** or click **Search** in the sidebar. Type a name, a number or a title. Use the arrow keys to choose a result and press **Enter** to open it.
 
 ![Search results for the word tech](/screens/search.png)
+
+## Help inside OrgFin
+
+The **Help** page has this manual, and it works without the internet.
+
+**Check for updates** on the same page tells you if a newer version is out. OrgFin connects to GitHub only when you click it, and never installs anything by itself. See [how to update](/installation/update).
 
 ## Leaving the computer
 
@@ -51,5 +58,8 @@ The sign-in keeps other people out of the app window. It does not encrypt the bo
 | Restricted fund | A fund that can be spent only when a resolution authorizes it |
 | Resolution | The decision that authorizes a budget or an expense |
 | DV | Disbursement Voucher, the numbered paper that is signed before money is released |
+| LR | Liquidation Report, which shows how the released cash was spent |
+| CRR | Cash Return Receipt, for unspent cash that came back |
+| ML | A numbered member list |
 | Contingency | An extra percentage added to an expense for small surprises |
 | Undo | A second entry that reverses the first. Both stay in the records |

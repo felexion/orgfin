@@ -4,10 +4,12 @@
 import { Modal, Text, TextInput } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { type Go, PAGES } from "../App";
+import { type Go, NAV } from "../App";
 import { api } from "../api";
 import { showDate } from "../ui";
 import { useMembers, useSessions } from "./Enrollment";
+import { useLiquidations } from "./Liquidation";
+import { MANUAL } from "./manual";
 import { useResolutions } from "./Resolutions";
 
 interface Hit {
@@ -24,11 +26,12 @@ export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
   const resolutions = useResolutions();
   const members = useMembers();
   const sessions = useSessions();
+  const liquidations = useLiquidations();
   const [text, setText] = useState("");
   const [at, setAt] = useState(0);
 
   const all: Hit[] = [
-    ...PAGES.map(([page, label]) => ({
+    ...NAV.flatMap((n) => n.items).map(([page, label]) => ({
       key: page,
       label,
       kind: "Page",
@@ -56,7 +59,19 @@ export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
       key: `m${m.id}`,
       label: [m.name, m.studentId].filter(Boolean).join(", "),
       kind: "Member",
-      open: () => go("enrollment", undefined, m.studentId ?? m.name),
+      open: () => go("members", undefined, m.studentId ?? m.name),
+    })),
+    ...(liquidations.data ?? []).map((l) => ({
+      key: `l${l.expenseId}`,
+      label: [l.lrNumber, l.project, l.payee].filter(Boolean).join(", "),
+      kind: "Liquidation",
+      open: () => go("liquidation", l.expenseId),
+    })),
+    ...MANUAL.map((m) => ({
+      key: `h${m.slug}`,
+      label: m.title,
+      kind: "User Manual",
+      open: () => go("help", undefined, m.slug),
     })),
   ];
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
@@ -73,7 +88,7 @@ export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
       <TextInput
         data-autofocus
         aria-label="Search"
-        placeholder="Page, member, student ID, DV number, resolution"
+        placeholder="Page, member, student ID, document number, resolution"
         value={text}
         onChange={(e) => {
           setText(e.currentTarget.value);
