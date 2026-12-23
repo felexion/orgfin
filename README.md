@@ -115,7 +115,9 @@ To change the app icon, replace `app/icon.png`, run `pnpm tauri icon icon.png -o
 
 ## Contributing
 
-Pull requests go to the `develop` branch. `main` holds reviewed releases.
+Pull requests go to the `develop` branch, where `.github/workflows/checks.yml` tests them. `main` holds reviewed releases. Report a vulnerability as [`SECURITY.md`](SECURITY.md) says, not as an issue.
+
+A version tag on `main`, such as `v0.3.0-alpha.1`, builds the installer and its checksum into a draft release. The maintainer tries it, then publishes it.
 
 ## Use of AI
 
@@ -127,7 +129,7 @@ OrgFin is written with heavy AI assistance, and this section says how.
 - **How to tell:** commits written with AI carry a `Co-Authored-By: Claude` trailer, and pull requests opened by the AI say so in their description.
 - **Responsibility:** the maintainer is responsible for what ships. Report bugs through GitHub issues as you would for any project.
 
-Real people's names, signatures and records from the organizations OrgFin was modeled on are never used in this repository. Sample data uses invented people.
+Real people's names, signatures and records from the organizations OrgFin was modeled on are never used in this repository. Sample data uses an invented organization, people and amounts.
 
 ## License
 
@@ -135,4 +137,4 @@ Copyright (C) 2026 OrgFin contributors.
 
 OrgFin is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See `LICENSE`. Documentation under `docs/` is licensed CC BY-SA 4.0.
 
-Every source file carries `SPDX-License-Identifier: GPL-3.0-or-later`. The bundled Arimo font is under the SIL Open Font License 1.1 (`crates/orgfin-app/fonts/OFL.txt`), and so are the bundled Geist fonts (`app/public/licenses/geist-OFL.txt`).
+Every source file carries `SPDX-License-Identifier: GPL-3.0-or-later`. The bundled Arimo font is under the SIL Open Font License 1.1 (`crates/orgfin-app/fonts/OFL.txt`), and so are the bundled Geist fonts (`app/public/licenses/geist-OFL.txt`). The installer puts these, and the licenses of every other package in the app, in a `licenses` folder beside OrgFin.

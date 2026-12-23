@@ -346,7 +346,7 @@ function ResolutionModal({
       <Group align="flex-start">
         <TextField
           label="Number"
-          placeholder="47"
+          placeholder="12"
           required
           data-autofocus
           w={110}

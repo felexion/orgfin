@@ -490,7 +490,7 @@ pub fn replace_expense(tx: &Transaction, cancelled_expense: i64, now: &str) -> R
     Ok(new)
 }
 
-/// Moves money between funds as a resolution states it (Res. 47 style: exact
+/// Moves money between funds as a resolution states it (exact
 /// amount per fund). `moves` lists (fund, signed amount) and must net to zero.
 pub fn fund_transfer(
     tx: &Transaction,
@@ -761,7 +761,7 @@ pub fn enroll_member(
     Ok(enrollment)
 }
 
-/// A fee promissory note under the semester's policy (JITS Res. 25-11).
+/// A fee promissory note under the semester's policy (40% minimum, one month).
 #[derive(Debug, Clone)]
 pub struct FeeNote<'a> {
     pub enrollment_id: i64,

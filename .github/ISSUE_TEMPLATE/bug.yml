@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Report a problem
+description: Something in OrgFin is wrong, confusing or broken.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public.** Leave out real names, student IDs, balances and receipts. Never attach your books, a backup, a member list, a printed document or the recovery sheet. Use invented data in pictures.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what OrgFin did instead. Copy any error message exactly.
+      placeholder: |
+        1. I opened ...
+        2. I clicked ...
+        3. I expected ... but ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OrgFin version
+      description: It is at the bottom of the sidebar.
+      placeholder: 0.2.0-alpha
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows version
+      options: [Windows 11, Windows 10, Something else]
+    validations:
+      required: true
+  - type: dropdown
+    id: money
+    attributes:
+      label: Is an amount or a balance wrong?
+      options: ["No", "Yes", "Not sure"]
+    validations:
+      required: true
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Private information
+      options:
+        - label: This report has no real names, student IDs, amounts from real books, or files from them.
+          required: true

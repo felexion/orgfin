@@ -56,8 +56,8 @@ pub fn setup_input() -> SetupInput {
     };
     SetupInput {
         organization: Organization {
-            name: "Junior Information Technology Society (sample)".into(),
-            short_code: "JITS".into(),
+            name: "Sample Computing Society".into(),
+            short_code: "SCS".into(),
             parent_unit: Some("Department of Samples".into()),
             institution: Some("Sample State University".into()),
             contact: Some("sample@example.org".into()),

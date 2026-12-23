@@ -22,9 +22,10 @@ There is no version for them. Builds are planned for v1.0 on a best-effort basis
 ## Install it
 
 1. Download the installer from the [releases page](https://github.com/felexion/orgfin/releases). Its name ends in `-setup.exe`. Don't use a copy from a chat or another site.
-2. Open the file. Windows shows a blue **Windows protected your PC** message. See below before you go on.
-3. Read and accept the license, choose the folder, and finish the installer.
-4. Open **OrgFin** from the Start menu.
+2. If you like, check the file: run `Get-FileHash` on it in PowerShell and compare the result with `SHA256SUMS.txt` on the releases page.
+3. Open the file. Windows shows a blue **Windows protected your PC** message. See below before you go on.
+4. Read and accept the license, choose the folder, and finish the installer.
+5. Open **OrgFin** from the Start menu.
 
 ## The SmartScreen warning
 

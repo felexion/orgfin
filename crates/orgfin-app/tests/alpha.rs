@@ -23,9 +23,9 @@ fn open_books(a: &mut App) {
     let bank = a.place("bank");
     let lines = [
         ("PREV_ADMIN", 100_000_00),
-        ("MF", 9_950_00),
-        ("SA", 85_570_00),
-        ("PP", 29_850_00),
+        ("MF", 10_800_00),
+        ("SA", 73_800_00),
+        ("PP", 28_800_00),
     ]
     .map(|(f, amount)| OpeningLine {
         fund_id: a.fund(f),
@@ -81,11 +81,11 @@ fn line(text: &str, qty: i64, unit: i64) -> LineInput {
     }
 }
 
-/// Resolution 47: 11,421.00 plus 10% contingency from three funds.
-fn res47(a: &mut App) -> ExpenseInput {
-    let project_id = project(a, "Student Community Day");
-    let res = resolution(a, "47", &[]);
-    let shares = [("MF", 4_920_00), ("SA", 3_934_70), ("PP", 3_708_40)].map(|(f, amount)| Share {
+/// Resolution 21: 8,438.00 plus 10% contingency from three funds.
+fn multi_fund(a: &mut App) -> ExpenseInput {
+    let project_id = project(a, "Sample Tech Day");
+    let res = resolution(a, "21", &[]);
+    let shares = [("MF", 3_150_00), ("SA", 3_415_30), ("PP", 2_716_50)].map(|(f, amount)| Share {
         fund_id: a.fund(f),
         amount,
     });
@@ -115,13 +115,13 @@ fn res47(a: &mut App) -> ExpenseInput {
         resolution_id: Some(res),
         payee_name: "Fin Proponent".into(),
         payee_position: Some("Councilor".into()),
-        purpose: "Participation in the Student Community Day".into(),
+        purpose: "Participation in the Sample Tech Day".into(),
         activity_starts_on: Some("2026-11-07".into()),
         activity_ends_on: Some("2026-11-07".into()),
         lines: vec![
-            line("Delegate registration", 10, 450_00),
-            line("Van rental", 1, 4_800_00),
-            line("Meals", 10, 212_10),
+            line("Delegate registration", 8, 380_00),
+            line("Van rental", 1, 3_900_00),
+            line("Meals", 8, 187_25),
         ],
         contingency: true,
         shares: shares.to_vec(),
@@ -132,13 +132,13 @@ fn res47(a: &mut App) -> ExpenseInput {
 fn from_resolution_to_released_cash() {
     let mut a = app();
     open_books(&mut a);
-    let input = res47(&mut a);
-    assert_eq!(a.balance("MF"), (9_950_00, 5_030_00));
+    let input = multi_fund(&mut a);
+    assert_eq!(a.balance("MF"), (10_800_00, 7_650_00));
     let x = expenses::save_expense(a.db(), &input).unwrap();
     let e = expenses::get_expense(a.db(), x).unwrap();
-    assert_eq!((e.stage.as_str(), e.total), ("approved", 12_563_10));
+    assert_eq!((e.stage.as_str(), e.total), ("approved", 9_281_80));
     assert_eq!(e.lines[3].particulars, "Contingency (10%)");
-    assert_eq!(e.lines[3].amount, 1_142_10);
+    assert_eq!(e.lines[3].amount, 843_80);
     assert!(
         e.readiness.blocks.is_empty() && e.readiness.warnings.is_empty(),
         "{:?}",
@@ -152,7 +152,7 @@ fn from_resolution_to_released_cash() {
         "can't be before",
     );
     let dv = documents::issue_dv(a.db(), &store, x, "2026-10-21", &ic).unwrap();
-    assert_eq!(dv.number, "ORGFIN-JITS-DV-AY2627-001");
+    assert_eq!(dv.number, "ORGFIN-SCS-DV-AY2627-001");
     let (_, path, pdf) = documents::document_pdf(a.db(), &store, dv.document_id).unwrap();
     assert!(path.unwrap().exists());
     assert_eq!(pages(&pdf), 1);
@@ -174,19 +174,19 @@ fn from_resolution_to_released_cash() {
     // Nothing in Cash on Hand yet, so a release without a withdrawal fails.
     refused(
         expenses::release(a.db(), x, "2026-10-23"),
-        "Cash on Hand is short by PHP 12,563.10",
+        "Cash on Hand is short by PHP 9,281.80",
     );
     let bank = a.place("bank");
     expenses::withdraw(a.db(), x, bank, "2026-11-03", "WS-000123").unwrap();
-    assert_eq!(a.cash_in("cash_on_hand"), 12_563_10);
+    assert_eq!(a.cash_in("cash_on_hand"), 9_281_80);
     refused(
         expenses::release(a.db(), x, "2026-11-02"),
         "can't be before",
     );
     expenses::release(a.db(), x, "2026-11-04").unwrap();
     assert_eq!(a.cash_in("cash_on_hand"), 0);
-    assert_eq!(a.balance("MF"), (5_030_00, 5_030_00));
-    assert_eq!(a.balance("SA").0, 81_635_30);
+    assert_eq!(a.balance("MF"), (7_650_00, 7_650_00));
+    assert_eq!(a.balance("SA").0, 70_384_70);
     assert_eq!(expenses::get_expense(a.db(), x).unwrap().stage, "released");
     // The journal shows it, and its entries are undone only by cancelling.
     let j = cash::journal(a.db()).unwrap();
@@ -204,7 +204,7 @@ fn dv_is_blocked_when_a_fund_is_short() {
     let mut a = app();
     let bank = a.place("bank");
     let lines =
-        [("MF", 9_950_00), ("SA", 3_000_00), ("PP", 29_850_00)].map(|(f, amount)| OpeningLine {
+        [("MF", 10_800_00), ("SA", 3_000_00), ("PP", 28_800_00)].map(|(f, amount)| OpeningLine {
             fund_id: a.fund(f),
             location_id: bank,
             amount,
@@ -218,8 +218,8 @@ fn dv_is_blocked_when_a_fund_is_short() {
     )
     .unwrap();
     // Allocating beyond the fund's cash warns, as the body adopted it.
-    let project_id = project(&mut a, "Student Community Day");
-    let res = resolution(&mut a, "47", &[]);
+    let project_id = project(&mut a, "Sample Tech Day");
+    let res = resolution(&mut a, "21", &[]);
     let sa = a.fund("SA");
     let alloc = AllocationInput {
         kind: "allocate".into(),
@@ -229,11 +229,11 @@ fn dv_is_blocked_when_a_fund_is_short() {
         lines: vec![AllocationLine {
             project_id,
             fund_id: sa,
-            amount: 3_934_70,
+            amount: 3_415_30,
         }],
     };
     let w = resolutions::allocate(a.db(), &alloc, false).unwrap();
-    assert!(w[0].contains("PHP 934.70 more than its cash"), "{w:?}");
+    assert!(w[0].contains("PHP 415.30 more than its cash"), "{w:?}");
     assert!(
         resolutions::list_allocations(a.db()).unwrap().is_empty(),
         "a preview saves nothing"
@@ -255,12 +255,12 @@ fn dv_is_blocked_when_a_fund_is_short() {
                 particulars: "Supplies".into(),
                 quantity_milli: None,
                 unit_cost: None,
-                amount: 3_934_70,
+                amount: 3_415_30,
             }],
             contingency: false,
             shares: vec![Share {
                 fund_id: sa,
-                amount: 3_934_70,
+                amount: 3_415_30,
             }],
         },
     )
@@ -268,7 +268,7 @@ fn dv_is_blocked_when_a_fund_is_short() {
     let store = a.store.clone();
     refused(
         documents::issue_dv(a.db(), &store, x, "2026-10-21", &InCharge::default()),
-        "Student Activities Fund holds PHP 3,000.00, short by PHP 934.70",
+        "Student Activities Fund holds PHP 3,000.00, short by PHP 415.30",
     );
     // The refusal used up no number.
     let used: i64 = a
@@ -327,7 +327,7 @@ fn a_restricted_fund_needs_an_authorizing_resolution() {
 fn cancel_and_redo_a_released_dv() {
     let mut a = app();
     open_books(&mut a);
-    let input = res47(&mut a);
+    let input = multi_fund(&mut a);
     let store = a.store.clone();
     let x = expenses::save_expense(a.db(), &input).unwrap();
     let ic = InCharge {
@@ -350,7 +350,7 @@ fn cancel_and_redo_a_released_dv() {
     let old = expenses::get_expense(a.db(), x).unwrap();
     assert_eq!(old.stage, "cancelled");
     assert_eq!(old.replaced_by, Some(y));
-    assert_eq!(a.balance("MF").0, 9_950_00);
+    assert_eq!(a.balance("MF").0, 10_800_00);
 
     // The copy can be corrected, gets the next number, and points back.
     let fixed = ExpenseInput {
@@ -360,7 +360,7 @@ fn cancel_and_redo_a_released_dv() {
     };
     expenses::save_expense(a.db(), &fixed).unwrap();
     let dv2 = documents::issue_dv(a.db(), &store, y, "2026-11-05", &InCharge::default()).unwrap();
-    assert_eq!(dv2.number, "ORGFIN-JITS-DV-AY2627-002");
+    assert_eq!(dv2.number, "ORGFIN-SCS-DV-AY2627-002");
     let replaces: Option<i64> = a
         .db()
         .query_row(
@@ -387,7 +387,7 @@ fn income_deposits_and_undo() {
         amount: 650_00,
         date: "2026-08-12".into(),
         reference: "0001".into(),
-        shares: [("MF", 25_00), ("SA", 215_00), ("PP", 400_00)]
+        shares: [("MF", 30_00), ("SA", 205_00), ("PP", 405_00)]
             .map(|(f, amount)| Share {
                 fund_id: a.fund(f),
                 amount,
@@ -398,7 +398,7 @@ fn income_deposits_and_undo() {
         cash::record_income(a.db(), &income),
         "adds up to PHP 640.00, not PHP 650.00",
     );
-    income.shares[2].amount = 410_00;
+    income.shares[2].amount = 415_00;
     let entry = cash::record_income(a.db(), &income).unwrap();
     let mut t = TransferInput {
         from_location: cash_id,
@@ -441,7 +441,7 @@ fn setup_refuses_bad_input_and_saves_nothing() {
     let mut conn = Store::new(dir.path()).open().unwrap();
     type Edit = fn(&mut SetupInput);
     let cases: [(Edit, &str); 7] = [
-        (|i| i.organization.short_code = "jits".into(), "short code"),
+        (|i| i.organization.short_code = "scs".into(), "short code"),
         (|i| i.academic_year.label = "2026-2028".into(), "2026-2027"),
         (|i| i.semester.ends_on = "2026-02-30".into(), "valid date"),
         (|i| i.officers.truncate(1), "president"),
@@ -486,7 +486,7 @@ fn numbering_pattern_must_stay_unique() {
 fn backup_and_restore_round_trip() {
     let mut a = app();
     open_books(&mut a);
-    let input = res47(&mut a);
+    let input = multi_fund(&mut a);
     let store = a.store.clone();
     let x = expenses::save_expense(a.db(), &input).unwrap();
     let dv = documents::issue_dv(a.db(), &store, x, "2026-10-21", &InCharge::default()).unwrap();
@@ -523,7 +523,7 @@ fn backup_and_restore_round_trip() {
     let r = backup::restore(&mut conn, &fresh, &file, PASS, None).unwrap();
     assert!(r.safety_backup.is_none());
     let c = conn.as_mut().unwrap();
-    assert_eq!(expenses::get_expense(c, x).unwrap().total, 12_563_10);
+    assert_eq!(expenses::get_expense(c, x).unwrap().total, 9_281_80);
     let (_, path, _) = documents::document_pdf(c, &fresh, dv.document_id).unwrap();
     assert!(path.is_some(), "the issued PDF came along");
 
@@ -555,7 +555,7 @@ fn backup_and_restore_round_trip() {
 fn documents_render_on_every_paper() {
     let mut a = app();
     open_books(&mut a);
-    let input = res47(&mut a);
+    let input = multi_fund(&mut a);
     let store = a.store.clone();
     let x = expenses::save_expense(a.db(), &input).unwrap();
     for paper in ["a4", "letter", "long"] {

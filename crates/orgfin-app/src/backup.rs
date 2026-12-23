@@ -97,7 +97,7 @@ pub fn recovery_sheet(conn: &Connection, passphrase: &str, today: &str) -> Res<V
     )
 }
 
-/// A suggested file name, such as `orgfin-JITS-20261222-0830.orgfin`.
+/// A suggested file name, such as `orgfin-SCS-20261222-0830.orgfin`.
 pub fn file_name(conn: &Connection, kind: &str) -> Res<String> {
     let org: Option<String> = conn
         .query_row("SELECT short_code FROM org", [], |r| r.get(0))
@@ -293,7 +293,7 @@ fn unpack(plain: Vec<u8>) -> Res<(Manifest, NamedFiles)> {
     let mut budget = MAX_UNPACKED;
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i).map_err(damaged)?;
-        let name = entry.name().to_owned();
+        let name = entry.name().map_err(damaged)?.into_owned();
         let mut bytes = Vec::new();
         entry.by_ref().take(budget + 1).read_to_end(&mut bytes)?;
         budget = budget

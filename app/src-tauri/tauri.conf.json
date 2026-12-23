@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm notices && pnpm build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -47,6 +47,12 @@
     "publisher": "OrgFin contributors",
     "license": "GPL-3.0-or-later",
     "licenseFile": "../../LICENSE",
+    "resources": {
+      "licenses/": "licenses/",
+      "../../LICENSE": "licenses/OrgFin-GPL-3.0.txt",
+      "../../crates/orgfin-app/fonts/OFL.txt": "licenses/Arimo-OFL.txt",
+      "../public/licenses/geist-OFL.txt": "licenses/Geist-OFL.txt"
+    },
     "category": "Finance",
     "shortDescription": "Books for a student organization's treasurer",
     "windows": {

@@ -332,9 +332,9 @@ pub struct AllocationLine {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AllocationInput {
-    /// `allocate`: from the funds' unallocated balance to projects (Res. 46,
-    /// or Res. 47 with several funds). `reallocate`: from projects back to
-    /// unallocated (Res. 45).
+    /// `allocate`: from the funds' unallocated balance to projects (one
+    /// fund or several). `reallocate`: from projects back to
+    /// unallocated.
     pub kind: String,
     pub date: String,
     pub resolution_id: i64,

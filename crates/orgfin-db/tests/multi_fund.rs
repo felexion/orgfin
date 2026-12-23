@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Pressure test: JITS Resolution No. 47, s. 2026-2027.
+//! Pressure test: a resolution that draws on three funds.
 //!
-//! One unplanned activity (AWS Student Community Day Mindanao 2026) funded
+//! One unplanned activity (Sample Tech Day 2026) funded
 //! from three funds with exact per-fund amounts:
-//!   Membership Fee 4,920.00 + Student Activities 3,934.70
-//!   + Programs and Projects 3,708.40 = 12,563.10
+//!   Membership Fee 3,150.00 + Student Activities 3,415.30
+//!   + Programs and Projects 2,716.50 = 9,281.80
 //!
 //! It walks the expense from allocation to DV, bank withdrawal, release,
 //! receipts and cash return, and checks every balance along the way.
 
-// Amounts are written as pesos_centavos, e.g. 4_920_00 = PHP 4,920.00.
+// Amounts are written as pesos_centavos, e.g. 3_150_00 = PHP 3,150.00.
 #![allow(clippy::inconsistent_digit_grouping)]
 
 mod common;
@@ -20,10 +20,10 @@ use orgfin_db::numbering;
 use orgfin_db::postings::{self, Opening};
 use rusqlite::{params, Connection};
 
-const MF_SHARE: i64 = 4_920_00;
-const SA_SHARE: i64 = 3_934_70;
-const PP_SHARE: i64 = 3_708_40;
-const TOTAL: i64 = 12_563_10;
+const MF_SHARE: i64 = 3_150_00;
+const SA_SHARE: i64 = 3_415_30;
+const PP_SHARE: i64 = 2_716_50;
+const TOTAL: i64 = 9_281_80;
 
 fn opening_balances(conn: &mut Connection, o: &Org, sa_opening: i64) {
     let tx = conn.transaction().unwrap();
@@ -38,9 +38,9 @@ fn opening_balances(conn: &mut Connection, o: &Org, sa_opening: i64) {
         "2026-08-10",
         &[
             at_bank(o.prev_admin, 100_000_00),
-            at_bank(o.mf, 9_950_00), // 25.00 x 398
+            at_bank(o.mf, 10_800_00), // 30.00 x 360
             at_bank(o.sa, sa_opening),
-            at_bank(o.pp, 29_850_00), // 75.00 x 398
+            at_bank(o.pp, 28_800_00), // 80.00 x 360
         ],
         NOW,
     )
@@ -48,27 +48,27 @@ fn opening_balances(conn: &mut Connection, o: &Org, sa_opening: i64) {
     tx.commit().unwrap();
 }
 
-struct Aws {
+struct Activity {
     res: i64,
     project: i64,
     expense: i64,
 }
 
-/// Resolution 47, the unplanned project, its multi-fund allocation and the
+/// Resolution 21, the unplanned project, its multi-fund allocation and the
 /// expense with DV lines and fund shares.
-fn adopt_res47(conn: &mut Connection, o: &Org) -> Aws {
+fn adopt_multi_fund(conn: &mut Connection, o: &Org) -> Activity {
     let tx = conn.transaction().unwrap();
     let res = resolution(
         &tx,
         o.ay,
-        "47",
-        "A Resolution Allocating and Authorizing the Budget Release for AWS Student Community Day Mindanao 2026",
+        "21",
+        "A Resolution Allocating and Authorizing the Budget Release for Sample Tech Day 2026",
         "2026-10-20",
     );
     tx.execute(
         "INSERT INTO project (semester_id, name, planned, proposal_no, proponent_name, proponent_position,
                               starts_on, ends_on, created_at)
-         VALUES (?1, 'AWS Student Community Day Mindanao 2026', 0, 'PRJ-09-SAMPLE', 'Fin Proponent',
+         VALUES (?1, 'Sample Tech Day 2026', 0, 'PRJ-09-SAMPLE', 'Fin Proponent',
                  'Councilor', '2026-11-07', '2026-11-07', ?2)",
         params![o.sem, NOW],
     )
@@ -94,26 +94,21 @@ fn adopt_res47(conn: &mut Connection, o: &Org) -> Aws {
         "INSERT INTO expense (project_id, resolution_id, payee_name, payee_position,
                               purpose, activity_starts_on, activity_ends_on, created_at)
          VALUES (?1, ?2, 'Fin Proponent', 'Councilor',
-                 'Participation in AWS Student Community Day Mindanao 2026', '2026-11-07', '2026-11-07', ?3)",
+                 'Participation in Sample Tech Day 2026', '2026-11-07', '2026-11-07', ?3)",
         params![project, res, NOW],
     )
     .unwrap();
     let expense = tx.last_insert_rowid();
     assert_eq!(stage(&tx, expense), "approved");
 
-    // Budget lines (invented) that sum to 11,421.00; contingency is computed.
+    // Budget lines that sum to 8,438.00; contingency is computed.
     let lines = [
-        (
-            "Delegate registration",
-            Some(10_000),
-            Some(450_00),
-            4_500_00,
-        ),
-        ("Van rental", Some(1_000), Some(4_800_00), 4_800_00),
-        ("Meals", Some(10_000), Some(212_10), 2_121_00),
+        ("Delegate registration", Some(8_000), Some(380_00), 3_040_00),
+        ("Van rental", Some(1_000), Some(3_900_00), 3_900_00),
+        ("Meals", Some(8_000), Some(187_25), 1_498_00),
     ];
     let budget: i64 = lines.iter().map(|l| l.3).sum();
-    assert_eq!(budget, 11_421_00);
+    assert_eq!(budget, 8_438_00);
     for (i, (part, qty, unit, amount)) in lines.iter().enumerate() {
         tx.execute(
             "INSERT INTO expense_line (expense_id, line_no, particulars, quantity_milli, unit_cost, amount)
@@ -126,7 +121,7 @@ fn adopt_res47(conn: &mut Connection, o: &Org) -> Aws {
         .query_row("SELECT contingency_bp FROM org", [], |r| r.get(0))
         .unwrap();
     let cont = contingency(budget, bp);
-    assert_eq!(cont, 1_142_10);
+    assert_eq!(cont, 843_80);
     tx.execute(
         "INSERT INTO expense_line (expense_id, line_no, particulars, amount, is_contingency)
          VALUES (?1, 4, 'Contingency (10%)', ?2, 1)",
@@ -154,7 +149,7 @@ fn adopt_res47(conn: &mut Connection, o: &Org) -> Aws {
     );
     assert_eq!(shares_total, TOTAL, "fund shares = resolution amount");
     tx.commit().unwrap();
-    Aws {
+    Activity {
         res,
         project,
         expense,
@@ -162,11 +157,11 @@ fn adopt_res47(conn: &mut Connection, o: &Org) -> Aws {
 }
 
 #[test]
-fn res47_multi_fund_lifecycle() {
+fn multi_fund_lifecycle() {
     let mut conn = orgfin_db::open_in_memory().unwrap();
     let o = seed(&conn);
-    opening_balances(&mut conn, &o, 85_570_00); // 215.00 x 398
-    let a = adopt_res47(&mut conn, &o);
+    opening_balances(&mut conn, &o, 73_800_00); // 205.00 x 360
+    let a = adopt_multi_fund(&mut conn, &o);
 
     // Allocation leaves the rest of each fund unallocated.
     let unalloc = |conn: &Connection, fund: i64| -> i64 {
@@ -177,9 +172,9 @@ fn res47_multi_fund_lifecycle() {
         )
         .unwrap()
     };
-    assert_eq!(unalloc(&conn, o.mf), 9_950_00 - MF_SHARE);
-    assert_eq!(unalloc(&conn, o.sa), 85_570_00 - SA_SHARE);
-    assert_eq!(unalloc(&conn, o.pp), 29_850_00 - PP_SHARE);
+    assert_eq!(unalloc(&conn, o.mf), 10_800_00 - MF_SHARE);
+    assert_eq!(unalloc(&conn, o.sa), 73_800_00 - SA_SHARE);
+    assert_eq!(unalloc(&conn, o.pp), 28_800_00 - PP_SHARE);
 
     // DV: cash check passes, no allocation warnings, number issued.
     let tx = conn.transaction().unwrap();
@@ -188,7 +183,7 @@ fn res47_multi_fund_lifecycle() {
         .unwrap()
         .is_empty());
     let n = numbering::next_number(&tx, "DV", "2627", "2026-10-21").unwrap();
-    assert_eq!(n.number, "ORGFIN-JITS-DV-AY2627-001");
+    assert_eq!(n.number, "ORGFIN-SCS-DV-AY2627-001");
     tx.execute(
         "INSERT INTO document (doc_type, number, period_key, seq, issued_on, data_json, template_pack,
                                template_version, created_at)
@@ -197,7 +192,7 @@ fn res47_multi_fund_lifecycle() {
             n.number,
             n.period_key,
             n.seq,
-            r#"{"fund_shares":[{"fund":"MF","amount":492000},{"fund":"SA","amount":393470},{"fund":"PP","amount":370840}],"signatories":{"prepared":"Alex Sample","recommending":"Cris Example","approved":"Prof. Eli Fixture"}}"#,
+            r#"{"fund_shares":[{"fund":"MF","amount":315000},{"fund":"SA","amount":341530},{"fund":"PP","amount":271650}],"signatories":{"prepared":"Alex Sample","recommending":"Cris Example","approved":"Prof. Eli Fixture"}}"#,
             NOW
         ],
     )
@@ -235,7 +230,7 @@ fn res47_multi_fund_lifecycle() {
         "already been withdrawn",
     );
     tx.commit().unwrap();
-    assert_eq!(fund_balance(&conn, o.mf), 9_950_00);
+    assert_eq!(fund_balance(&conn, o.mf), 10_800_00);
     assert_eq!(location_balance(&conn, o.cash), TOTAL);
 
     // Release charges each fund its share.
@@ -257,28 +252,28 @@ fn res47_multi_fund_lifecycle() {
             |r| r.get(0),
         )
         .unwrap();
-    assert_eq!(cited, Some(a.res), "the release cites Res. 47");
+    assert_eq!(cited, Some(a.res), "the release cites Res. 21");
     expect_err(
         postings::release_expense(&tx, a.expense, "2026-11-05", NOW),
         "already released",
     );
     tx.commit().unwrap();
-    assert_eq!(fund_balance(&conn, o.mf), 9_950_00 - MF_SHARE);
-    assert_eq!(fund_balance(&conn, o.sa), 85_570_00 - SA_SHARE);
-    assert_eq!(fund_balance(&conn, o.pp), 29_850_00 - PP_SHARE);
+    assert_eq!(fund_balance(&conn, o.mf), 10_800_00 - MF_SHARE);
+    assert_eq!(fund_balance(&conn, o.sa), 73_800_00 - SA_SHARE);
+    assert_eq!(fund_balance(&conn, o.pp), 28_800_00 - PP_SHARE);
     assert_eq!(location_balance(&conn, o.cash), 0);
 
-    // Receipts: 11,800.00 spent, 763.10 comes back.
+    // Receipts: 8,690.00 spent, 591.80 comes back.
     let tx = conn.transaction().unwrap();
     for (date, reference, part, amount) in [
         (
             "2026-11-07",
             "OR-5521",
-            "Registration, 10 delegates",
-            4_500_00,
+            "Registration, 8 delegates",
+            3_040_00,
         ),
-        ("2026-11-07", "OR-0912", "Van rental", 4_800_00),
-        ("2026-11-07", "OR-3310", "Meals, 10 pax", 2_500_00),
+        ("2026-11-07", "OR-0912", "Van rental", 3_900_00),
+        ("2026-11-07", "OR-3310", "Meals, 8 pax", 1_750_00),
     ] {
         tx.execute(
             "INSERT INTO expense_receipt (expense_id, receipt_date, reference, particulars, amount, created_at)
@@ -295,11 +290,11 @@ fn res47_multi_fund_lifecycle() {
         )
         .unwrap();
     let returned = TOTAL - spent;
-    assert_eq!(returned, 763_10);
+    assert_eq!(returned, 591_80);
 
     // The return goes back to each fund in proportion to what it put in.
     let split = pro_rata(returned, &[MF_SHARE, SA_SHARE, PP_SHARE]);
-    assert_eq!(split, vec![298_85, 239_00, 225_25]);
+    assert_eq!(split, vec![200_84, 217_76, 173_20]);
     let crr = postings::complete_receipts(&tx, a.expense, "2026-11-12", NOW)
         .unwrap()
         .expect("unspent cash comes back");
@@ -327,14 +322,14 @@ fn res47_multi_fund_lifecycle() {
     assert_eq!(
         spent_by_fund,
         vec![
-            (o.mf, MF_SHARE - 298_85),
-            (o.sa, SA_SHARE - 239_00),
-            (o.pp, PP_SHARE - 225_25)
+            (o.mf, MF_SHARE - 200_84),
+            (o.sa, SA_SHARE - 217_76),
+            (o.pp, PP_SHARE - 173_20)
         ]
     );
     assert_eq!(spent_by_fund.iter().map(|x| x.1).sum::<i64>(), spent);
 
-    // The project still holds 763.10 allocated until the expense closes; the
+    // The project still holds 591.80 allocated until the expense closes; the
     // automatic closeout entry returns it to unallocated.
     let tx = conn.transaction().unwrap();
     tx.execute(
@@ -376,10 +371,10 @@ fn res47_multi_fund_lifecycle() {
     .unwrap();
     assert_eq!(stage(&tx, a.expense), "closed");
     tx.commit().unwrap();
-    assert_eq!(unalloc(&conn, o.mf), 9_950_00 - MF_SHARE + split[0]);
+    assert_eq!(unalloc(&conn, o.mf), 10_800_00 - MF_SHARE + split[0]);
     assert_eq!(unalloc(&conn, o.mf), fund_balance(&conn, o.mf));
 
-    assert_eq!(location_balance(&conn, o.bank), 225_370_00 - TOTAL);
+    assert_eq!(location_balance(&conn, o.bank), 213_400_00 - TOTAL);
     assert_eq!(location_balance(&conn, o.cash), returned);
     assert_eq!(ledger::books_difference(&conn).unwrap(), 0);
 }
@@ -388,8 +383,8 @@ fn res47_multi_fund_lifecycle() {
 fn dv_blocked_when_one_fund_is_short() {
     let mut conn = orgfin_db::open_in_memory().unwrap();
     let o = seed(&conn);
-    opening_balances(&mut conn, &o, 3_000_00); // SA holds less than its 3,934.70 share
-    let a = adopt_res47(&mut conn, &o);
+    opening_balances(&mut conn, &o, 3_000_00); // SA holds less than its 3,415.30 share
+    let a = adopt_multi_fund(&mut conn, &o);
 
     let tx = conn.transaction().unwrap();
     match ledger::check_dv_cash(&tx, a.expense) {
@@ -418,9 +413,9 @@ fn dv_blocked_when_one_fund_is_short() {
 fn restricted_fund_needs_an_authorizing_resolution() {
     let mut conn = orgfin_db::open_in_memory().unwrap();
     let o = seed(&conn);
-    opening_balances(&mut conn, &o, 85_570_00);
+    opening_balances(&mut conn, &o, 73_800_00);
 
-    // Project Print: no proposal, so the resolution's sponsor is the payee.
+    // No proposal, so the resolution's sponsor is the payee.
     let tx = conn.transaction().unwrap();
     let (res, expense) = simple_expense(&tx, &o, "12", &[(o.prev_admin, 2_000_00)]);
     postings::withdraw_for_expense(&tx, expense, o.bank, "2026-09-04", None, NOW).unwrap();
@@ -444,7 +439,7 @@ fn restricted_fund_needs_an_authorizing_resolution() {
 fn semester_close_rolls_leftovers_and_locks_the_semester() {
     let mut conn = orgfin_db::open_in_memory().unwrap();
     let o = seed(&conn);
-    opening_balances(&mut conn, &o, 85_570_00);
+    opening_balances(&mut conn, &o, 73_800_00);
 
     let tx = conn.transaction().unwrap();
     let (sem2, prev_sem) = next_semester(&tx, &o);
@@ -453,12 +448,12 @@ fn semester_close_rolls_leftovers_and_locks_the_semester() {
         .expect("leftovers to roll");
     tx.commit().unwrap();
 
-    assert_eq!(fund_balance(&conn, prev_sem), 225_370_00);
+    assert_eq!(fund_balance(&conn, prev_sem), 213_400_00);
     assert_eq!(fund_balance(&conn, o.mf), 0);
     assert_eq!(fund_balance(&conn, o.prev_admin), 0);
     assert_eq!(
         location_balance(&conn, o.bank),
-        225_370_00,
+        213_400_00,
         "cash by location carries over untouched"
     );
     let status: String = conn
@@ -488,7 +483,7 @@ fn semester_close_rolls_leftovers_and_locks_the_semester() {
 fn journal_and_issued_documents_are_locked() {
     let mut conn = orgfin_db::open_in_memory().unwrap();
     let o = seed(&conn);
-    opening_balances(&mut conn, &o, 85_570_00);
+    opening_balances(&mut conn, &o, 73_800_00);
     assert!(conn
         .execute("UPDATE journal_line SET amount = amount + 1", [])
         .is_err());
@@ -530,5 +525,5 @@ fn journal_and_issued_documents_are_locked() {
     // The next number continues; the voided one keeps its number.
     let tx = conn.transaction().unwrap();
     let n2 = numbering::next_number(&tx, "CRR", "2627", "2026-11-13").unwrap();
-    assert_eq!(n2.number, "ORGFIN-JITS-CRR-AY2627-002");
+    assert_eq!(n2.number, "ORGFIN-SCS-CRR-AY2627-002");
 }
