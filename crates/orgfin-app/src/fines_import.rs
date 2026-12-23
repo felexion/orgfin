@@ -7,11 +7,9 @@
 //! erases anything, and a fine that is paid, promised or waived is left alone.
 
 use std::collections::{HashMap, HashSet};
-use std::fs;
-use std::io::Cursor;
 use std::path::Path;
 
-use calamine::{open_workbook_auto_from_rs, Data, Range, Reader};
+use calamine::{Data, Range, Reader};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -20,10 +18,11 @@ use crate::common::{audit, open_semester, rule, Res};
 use crate::fines::{
     event_named, find_event, member_name, put_mark, write_event, EventInput, MarkInput, Put,
 };
-use crate::store::sha256;
 use crate::text::php;
+use crate::workbook::{
+    amount, column_label, members, name_key, open, squash, text, unreadable, Cell, Column, Members,
+};
 
-const MAX_BYTES: u64 = 10 * 1024 * 1024;
 /// The fine for an event whose cells are all 0 or blank.
 const USUAL_RATE: i64 = 50_00;
 
@@ -39,14 +38,6 @@ pub struct Layout {
     /// The three columns are the treasurer's choice, so none is guessed.
     #[serde(default)]
     pub chosen: bool,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Column {
-    pub index: u32,
-    /// `B: Student ID`
-    pub label: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -123,77 +114,6 @@ struct Parsed {
     lines: Vec<Line>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Cell {
-    Blank,
-    /// Centavos, 0 or more.
-    Amount(i64),
-    Unreadable(String),
-}
-
-fn text(range: &Range<Data>, row: u32, col: u32) -> String {
-    match range.get_value((row, col)) {
-        None | Some(Data::Empty) => String::new(),
-        // An ID typed as a number: 20260001, not 20260001.0.
-        Some(Data::Float(n)) if n.fract() == 0.0 && n.abs() < 1e15 => format!("{n:.0}"),
-        Some(v) => v
-            .to_string()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" "),
-    }
-}
-
-fn amount(range: &Range<Data>, row: u32, col: u32) -> Cell {
-    let shown = text(range, row, col);
-    if shown.is_empty() {
-        return Cell::Blank;
-    }
-    let plain: String = shown
-        .trim_start_matches(['₱', 'P'])
-        .chars()
-        .filter(|c| *c != ',' && *c != ' ')
-        .collect();
-    match plain.parse::<f64>() {
-        Ok(n) if (0.0..1e9).contains(&n) => Cell::Amount((n * 100.0).round() as i64),
-        _ => Cell::Unreadable(shown),
-    }
-}
-
-/// `0` to `A`, `26` to `AA`.
-fn letters(mut col: u32) -> String {
-    let mut out = Vec::new();
-    loop {
-        out.push(b'A' + (col % 26) as u8);
-        if col < 26 {
-            break;
-        }
-        col = col / 26 - 1;
-    }
-    out.reverse();
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// Lowercase letters and digits only.
-fn squash(s: &str) -> String {
-    s.chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
-/// A name without its order, initials, suffix, or the tilde of an ñ:
-/// `Cruz, Ana M. Jr.` and `Ana Cruz` are both `ana cruz`.
-fn name_key(name: &str) -> String {
-    let plain = name.to_lowercase().replace('ñ', "n");
-    let mut words: Vec<&str> = plain
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| w.chars().count() > 1 && !["jr", "sr", "ii", "iii", "iv"].contains(w))
-        .collect();
-    words.sort_unstable();
-    words.join(" ")
-}
-
 fn is_in(s: &str) -> bool {
     matches!(squash(s).as_str(), "in" | "signin" | "timein")
 }
@@ -203,17 +123,7 @@ fn is_out(s: &str) -> bool {
 }
 
 fn parse(path: &Path, wanted: &Layout, members: &Members) -> Res<Parsed> {
-    if fs::metadata(path)?.len() > MAX_BYTES {
-        return Err(rule("The file is larger than 10 MB."));
-    }
-    let bytes = fs::read(path)?;
-    let hash = sha256(&bytes);
-    let unreadable = |e: calamine::Error| {
-        rule(format!(
-            "This file can't be read as a spreadsheet. Save it as an Excel workbook (.xlsx) first. ({e})"
-        ))
-    };
-    let mut book = open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(unreadable)?;
+    let (hash, mut book) = open(path)?;
     let sheets = book.sheet_names();
     // Without a choice, the first sheet that looks like a fines sheet.
     let tried: Vec<String> = match &wanted.sheet {
@@ -347,10 +257,7 @@ fn read(
             .iter()
             .map(|&c| Column {
                 index: c,
-                label: match title(c) {
-                    t if t.is_empty() => format!("Column {}", letters(c)),
-                    t => format!("{}: {t}", letters(c)),
-                },
+                label: column_label(c, &title(c)),
             })
             .collect(),
         layout,
@@ -400,73 +307,6 @@ fn guess(
                 Some(c) != layout.first_name_column && title(c).to_lowercase().contains("name")
             })
         });
-    }
-}
-
-// ---------------------------------------------------------------------------
-// The members
-// ---------------------------------------------------------------------------
-
-/// Members by squashed ID and by name. `None` when two share it.
-struct Members {
-    by_id: HashMap<String, Option<i64>>,
-    by_name: HashMap<String, Option<i64>>,
-}
-
-fn members(conn: &Connection) -> Res<Members> {
-    let mut m = Members {
-        by_id: HashMap::new(),
-        by_name: HashMap::new(),
-    };
-    fn add(map: &mut HashMap<String, Option<i64>>, key: String, id: i64) {
-        if !key.is_empty() {
-            map.entry(key)
-                .and_modify(|e| {
-                    if *e != Some(id) {
-                        *e = None;
-                    }
-                })
-                .or_insert(Some(id));
-        }
-    }
-    let mut stmt = conn.prepare(
-        "SELECT id, COALESCE(student_id, ''), last_name, first_name, COALESCE(middle_name, '')
-           FROM member WHERE anonymized_at IS NULL",
-    )?;
-    let rows = stmt.query_map([], |r| {
-        Ok((
-            r.get::<_, i64>(0)?,
-            r.get::<_, String>(1)?,
-            r.get::<_, String>(2)?,
-            r.get::<_, String>(3)?,
-            r.get::<_, String>(4)?,
-        ))
-    })?;
-    for row in rows {
-        let (id, student, last, first, middle) = row?;
-        add(&mut m.by_id, squash(&student), id);
-        add(&mut m.by_name, name_key(&format!("{last} {first}")), id);
-        add(
-            &mut m.by_name,
-            name_key(&format!("{last} {first} {middle}")),
-            id,
-        );
-    }
-    Ok(m)
-}
-
-impl Members {
-    fn find(&self, id: &str, name: &str) -> Option<(i64, &'static str)> {
-        if let Some(Some(m)) = self.by_id.get(&squash(id)) {
-            return Some((*m, "id"));
-        }
-        // An ID that OrgFin does not know may be mistyped in either place, so
-        // the name still counts, and the preview says it was the name.
-        self.by_name
-            .get(&name_key(name))
-            .copied()
-            .flatten()
-            .map(|m| (m, "name"))
     }
 }
 
@@ -747,26 +587,4 @@ pub fn import(conn: &mut Connection, path: &Path, input: &ImportInput) -> Res<Im
     )?;
     tx.commit()?;
     Ok(out)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn columns_are_lettered_as_in_excel() {
-        assert_eq!(letters(0), "A");
-        assert_eq!(letters(25), "Z");
-        assert_eq!(letters(26), "AA");
-        assert_eq!(letters(701), "ZZ");
-        assert_eq!(letters(702), "AAA");
-    }
-
-    #[test]
-    fn names_match_in_any_order() {
-        for n in ["Cruz, Ana M. Jr.", "Ana Cruz", "CRUZ ANA", "Ana  M  Cruz"] {
-            assert_eq!(name_key(n), "ana cruz", "{n}");
-        }
-        assert_eq!(name_key("Peña, Jo"), name_key("PENA JO"));
-    }
 }

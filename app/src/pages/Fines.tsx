@@ -16,14 +16,22 @@ import { useViewportSize } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Fragment, useDeferredValue, useState } from "react";
-import { api, type FineEvent, type FineMark, type FinesRow, type FinesSheet } from "../api";
+import {
+  api,
+  type FineEvent,
+  type FineMark,
+  type FinesRow,
+  type FinesSheet,
+  type ReceiptRow,
+} from "../api";
 import { php, sum } from "../money";
 import { Chip, Empty, Loaded, Money, PageTitle, Panel, Stats, showDate } from "../ui";
 import { cell, matching, windowOf } from "./attendance";
 import { YEARS } from "./Enrollment";
 import { Attendance } from "./FinesAttendance";
-import { EventModal, MemberFinesModal, UndoFinesModal } from "./FinesForms";
+import { EventModal, MemberFinesModal, UndoPaymentModal } from "./FinesForms";
 import { FinesImport } from "./FinesImport";
+import { WriteModal } from "./NotesForms";
 
 export const useFines = () => useQuery({ queryKey: ["fines"], queryFn: api.fines });
 
@@ -74,6 +82,7 @@ export function Fines() {
 function Home({ sheet, onEvent }: { sheet: FinesSheet; onEvent: (id: number) => void }) {
   const [member, setMember] = useState<number | null>(null);
   const [undoing, setUndoing] = useState<number | null>(null);
+  const [promise, setPromise] = useState<{ member: number; fines: number[] } | null>(null);
   const charged = sum(sheet.rows.map((r) => r.charged));
   const paid = sum(sheet.rows.map((r) => r.paid));
   const row = sheet.rows.find((r) => r.memberId === member);
@@ -106,7 +115,12 @@ function Home({ sheet, onEvent }: { sheet: FinesSheet; onEvent: (id: number) => 
           )}
         </Tabs.Panel>
         <Tabs.Panel value="receipts">
-          <Receipts sheet={sheet} onUndo={setUndoing} />
+          <FinesReceipts
+            title="Receipts for fines"
+            empty="No fine has been paid yet."
+            rows={sheet.receipts}
+            onUndo={setUndoing}
+          />
         </Tabs.Panel>
       </Tabs>
       {row && (
@@ -114,10 +128,22 @@ function Home({ sheet, onEvent }: { sheet: FinesSheet; onEvent: (id: number) => 
           row={row}
           events={sheet.events}
           nextReceiptNo={sheet.nextReceiptNo}
+          onNote={(fines) => {
+            setPromise({ member: row.memberId, fines });
+            setMember(null);
+          }}
           onClose={() => setMember(null)}
         />
       )}
-      {receipt && <UndoFinesModal receipt={receipt} onClose={() => setUndoing(null)} />}
+      {promise && <WriteModal {...promise} onClose={() => setPromise(null)} />}
+      {receipt && (
+        <UndoPaymentModal
+          receipt={receipt}
+          undo={api.undoFines}
+          result="Receipt undone. The fines are owed again."
+          onClose={() => setUndoing(null)}
+        />
+      )}
     </Stack>
   );
 }
@@ -263,11 +289,11 @@ function Sheet({
                   {r.marks.some((m) => m.amount > 0 || m.waivedReason) && (
                     <Button
                       size="compact-xs"
-                      variant={r.charged > r.paid ? "default" : "subtle"}
+                      variant={collectable(r) ? "default" : "subtle"}
                       aria-label={`Fines of ${r.name}`}
                       onClick={() => onMember(r.memberId)}
                     >
-                      {r.charged > r.paid ? "Collect" : "See"}
+                      {collectable(r) ? "Collect" : "See"}
                     </Button>
                   )}
                 </Table.Td>
@@ -283,11 +309,14 @@ function Sheet({
       </Panel>
       <Text size="xs" c="dimmed">
         0 means present, and a blank cell means nothing is recorded, which adds no fine. A crossed
-        out fine is waived, and a green one is paid.
+        out fine is waived, a green one is paid, and an orange one is on a promissory note.
       </Text>
     </Stack>
   );
 }
+
+/** Has a fine that is neither paid nor promised. */
+const collectable = (r: FinesRow) => r.marks.some((m) => m.amount > m.paid && m.note === null);
 
 function cells(e: FineEvent, r: FinesRow) {
   const m = r.marks.find((x) => x.eventId === e.id);
@@ -323,17 +352,33 @@ function Shown({
         {text}
       </Text>
     );
-  const paid = mark && mark.paid >= mark.amount;
+  const [tone, title] =
+    mark && mark.paid >= mark.amount
+      ? ["good", "Paid"]
+      : mark?.note
+        ? ["warn", "On a promissory note"]
+        : ["bad", ""];
   return (
-    <Text span inherit fw={600} c={paid ? "var(--good)" : "var(--bad)"} title={paid ? "Paid" : ""}>
+    <Text span inherit fw={600} c={`var(--${tone})`} title={title}>
       {text}
     </Text>
   );
 }
 
-function Receipts({ sheet, onUndo }: { sheet: FinesSheet; onUndo: (entry: number) => void }) {
+/** Receipts that can be undone, for fines and for notes. */
+export function FinesReceipts({
+  title,
+  empty,
+  rows,
+  onUndo,
+}: {
+  title: string;
+  empty: string;
+  rows: ReceiptRow[];
+  onUndo: (entry: number) => void;
+}) {
   return (
-    <Panel title="Receipts for fines" note="newest first">
+    <Panel title={title} note="newest first">
       <Table>
         <Table.Thead>
           <Table.Tr>
@@ -345,8 +390,8 @@ function Receipts({ sheet, onUndo }: { sheet: FinesSheet; onUndo: (entry: number
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {sheet.receipts.length === 0 && <Empty columns={5}>No fine has been paid yet.</Empty>}
-          {sheet.receipts.map((r) => (
+          {rows.length === 0 && <Empty columns={5}>{empty}</Empty>}
+          {rows.map((r) => (
             <Table.Tr key={r.entryId}>
               <Table.Td className="num">{r.receiptNo}</Table.Td>
               <Table.Td style={{ whiteSpace: "nowrap" }}>{showDate(r.date)}</Table.Td>

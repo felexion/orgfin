@@ -11,6 +11,7 @@ The schema lives in `crates/orgfin-db/migrations/` as ordered SQL scripts. The `
 | `0004_neutral_accent.sql` | moves books opened with an early 0.2.0-alpha build from its green accent to the neutral default |
 | `0005_liquidation.sql` | one number pattern for every document type, the member list as a numbered document, the Cash Return Receipt on an expense |
 | `0006_fines.sql` | attendance on `fine`: present, missed, or NULL for a blank cell; the date of a waiver; a paid or promised fine can't change; the income category of fines |
+| `0007_notes.sql` | the income category of notes; the Statement of Account and Outstanding Balances documents; when and why a note was voided; one unpaid new note per kind, old notes aside; a fine is on one note in force; the pieces of each bill and coin at session end |
 
 ## The model in five rules
 
@@ -187,7 +188,7 @@ Every payment goes through `postings::record_collection`; the test compares the 
 
 ## Calls I made that you may want to overrule
 
-- **One open note per member per kind.** A member can hold one fee note and one fines note at the same time, since they are separate forms. Enforced by the unique index `promissory_one_open`. If the rule should be one open note of any kind, the index drops `kind`.
+- **One open note per member per kind.** A member can hold one fee note and one fines note at the same time, since they are separate forms. Enforced by the unique index `promissory_one_open` and the trigger `promissory_settle_first`. Imported notes may be more than one, as the paper has them, but a new note waits until all of that kind are paid. If the rule should be one open note of any kind, the index drops `kind`.
 - **Imported notes route by component.** Spreadsheet notes have no fee-part detail. A late payment goes to the Overdue fund as usual. An on-time payment splits by the sheet's own columns: the fee portion to Funds from the Previous Semester, the shirt portion to the T-Shirt Fund, the fines portion to the Fines Fund.
 - **An on-time payment on a note from a closed semester** (possible with a custom scholarship due date) goes to the current semester's fund made from the same fund template.
 - **The fee schedule locks** once any enrollment uses it, so payments already split never shift. Enforced by triggers.

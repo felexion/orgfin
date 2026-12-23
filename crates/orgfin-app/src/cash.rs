@@ -9,6 +9,7 @@ use serde_json::json;
 use crate::common::{
     audit, check_order, clean, now, open_semester, parse_date, required, rule, total, Res,
 };
+use crate::notes::check_no_note_after;
 use crate::text::php;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -183,6 +184,7 @@ pub fn reverse(
         return Err(rule("This kind of entry can't be undone here."));
     }
     check_order("The entry", &entry_date, "The date", date)?;
+    check_no_note_after(&tx, entry_id)?;
     let id = postings::reverse_entry(&tx, entry_id, date, &reason, &by, &now())?;
     audit(
         &tx,

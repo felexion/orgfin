@@ -55,6 +55,7 @@ fn pay(fines: Vec<i64>, amount: i64, receipt: &str) -> FinesPayment {
         receipt_no: receipt.into(),
         date: "2026-09-25".into(),
         received_by: Some("Alex Sample".into()),
+        session_id: None,
     }
 }
 

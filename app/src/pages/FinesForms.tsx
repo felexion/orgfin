@@ -18,8 +18,8 @@ import {
   TextField,
   today,
   useAction,
-  useSettings,
 } from "../ui";
+import { useBox, useOfficer } from "./NotesForms";
 
 export function EventModal({
   edit,
@@ -75,28 +75,34 @@ export function EventModal({
 const missedWhat = (m: FineMark) =>
   m.missedIn && m.missedOut ? "sign-in and sign-out" : m.missedIn ? "sign-in" : "sign-out";
 
-/** One student's fines: collect them, waive them, or take a waiver back. */
+/** One student's fines: collect, waive or promise them, or take a waiver back. */
 export function MemberFinesModal({
   row,
   events,
   nextReceiptNo,
+  onNote,
   onClose,
 }: {
   row: FinesRow;
   events: FineEvent[];
   nextReceiptNo: string | null;
+  /** Writes a promissory note for these fines instead. */
+  onNote: (fines: number[]) => void;
   onClose: () => void;
 }) {
-  const settings = useSettings();
-  const treasurer = settings.data?.officers.find((o) => o.role === "treasurer")?.fullName ?? "";
+  const treasurer = useOfficer("treasurer");
+  const box = useBox();
   const lines = events.flatMap((event) => {
     const mark = row.marks.find((m) => m.eventId === event.id);
     return mark && (mark.missedIn || mark.missedOut) ? [{ event, mark }] : [];
   });
-  const owed = lines.filter((l) => l.mark.amount > l.mark.paid);
+  const unpaid = (m: FineMark) => m.amount > m.paid && m.note === null;
+  const owed = lines.filter((l) => unpaid(l.mark));
+  const promised = row.marks.some((m) => m.note === "open");
   const [left, setLeft] = useState<number[]>([]);
   const [way, setWay] = useState("collect");
-  const [receipt, setReceipt] = useState(nextReceiptNo ?? "");
+  const [receipt, setReceipt] = useState<string | null>(null);
+  const number = receipt ?? box.next ?? nextReceiptNo ?? "";
   const [by, setBy] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const chosen = owed.filter((l) => !left.includes(l.mark.fineId));
@@ -117,6 +123,18 @@ export function MemberFinesModal({
       }
       size="lg"
       disabled={busy || chosen.length === 0}
+      extra={
+        owed.length > 0 &&
+        !promised && (
+          <Button
+            variant="light"
+            disabled={busy || chosen.length === 0}
+            onClick={() => onNote(chosen.map((l) => l.mark.fineId))}
+          >
+            Write a promissory note
+          </Button>
+        )
+      }
       onClose={onClose}
       onSubmit={async () => {
         const fines = chosen.map((l) => l.mark.fineId);
@@ -124,11 +142,12 @@ export function MemberFinesModal({
           await api.collectFines({
             fines,
             amount: total,
-            receiptNo: receipt,
+            receiptNo: number,
             date,
             receivedBy: by ?? treasurer,
+            sessionId: box.id,
           });
-          done(`Receipt ${receipt}: ${php(total)} is in the Fines Fund.`);
+          done(`Receipt ${number}: ${php(total)} is in the Fines Fund.`);
         } else {
           await api.waiveFines(fines, date, reason);
           done("Fines waived.");
@@ -137,7 +156,7 @@ export function MemberFinesModal({
     >
       <div className="bill">
         {lines.map(({ event, mark }) => {
-          const open = mark.amount > mark.paid;
+          const open = unpaid(mark);
           return (
             <div className="row" key={mark.fineId}>
               <div>
@@ -173,7 +192,12 @@ export function MemberFinesModal({
                     Take back the waiver
                   </Button>
                 ) : (
-                  !open && <Chip tone="good">Paid</Chip>
+                  !open &&
+                  (mark.note === "open" ? (
+                    <Chip tone="warn">On a promissory note</Chip>
+                  ) : (
+                    <Chip tone="good">Paid</Chip>
+                  ))
                 )}
                 <Money value={mark.amount} />
               </Group>
@@ -205,7 +229,7 @@ export function MemberFinesModal({
                 label="Receipt number"
                 required
                 data-autofocus
-                value={receipt}
+                value={number}
                 onChange={setReceipt}
                 styles={{ input: { fontFamily: "var(--mono)" } }}
               />
@@ -224,6 +248,7 @@ export function MemberFinesModal({
               <DateField label="Date" required value={date} onChange={setDate} />
             </Group>
           )}
+          {collecting && box.field}
           <Text size="xs" c="dimmed">
             {collecting
               ? "The cash goes to Cash on Hand and the Fines Fund. Each fine is paid in full."
@@ -235,15 +260,20 @@ export function MemberFinesModal({
   );
 }
 
-export function UndoFinesModal({
+/** Takes back a receipt for fines or for a note. */
+export function UndoPaymentModal({
   receipt: r,
+  undo,
+  result,
   onClose,
 }: {
   receipt: ReceiptRow;
+  undo: (entry: number, date: string, reason: string, by: string) => Promise<unknown>;
+  /** What to say once it is undone. */
+  result: string;
   onClose: () => void;
 }) {
-  const settings = useSettings();
-  const treasurer = settings.data?.officers.find((o) => o.role === "treasurer")?.fullName ?? "";
+  const treasurer = useOfficer("treasurer");
   const [reason, setReason] = useState("");
   const [by, setBy] = useState<string | null>(null);
   return (
@@ -253,8 +283,8 @@ export function UndoFinesModal({
       danger
       onClose={onClose}
       onSubmit={async () => {
-        await api.undoFines(r.entryId ?? 0, later(r.date, today()), reason, by ?? treasurer);
-        done("Receipt undone. The fines are owed again.");
+        await undo(r.entryId ?? 0, later(r.date, today()), reason, by ?? treasurer);
+        done(result);
       }}
     >
       <Text size="sm">

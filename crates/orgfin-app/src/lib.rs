@@ -9,6 +9,7 @@
 
 pub mod backup;
 pub mod cash;
+pub mod clearance;
 pub mod common;
 pub mod documents;
 pub mod enrollment;
@@ -19,12 +20,16 @@ pub mod fines_import;
 pub mod liquidation;
 pub mod lock;
 pub mod membership;
+pub mod notes;
+pub mod notes_import;
 pub mod overview;
 pub mod render;
 pub mod resolutions;
 pub mod settings;
+pub mod soc;
 pub mod store;
 pub mod text;
+mod workbook;
 
 pub use common::{AppError, Res};
 pub use store::Store;

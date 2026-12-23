@@ -777,11 +777,11 @@ pub struct FeeNote<'a> {
 /// Issues a fee note for what the member still owes. Refused when the member
 /// has not paid the policy minimum or the semester's cap is reached.
 pub fn issue_fee_note(tx: &Transaction, n: &FeeNote, now: &str) -> R<i64> {
-    type Row = (i64, i64, i64, i64, Option<i64>, i64, i64, i64);
-    let (semester, member, charged, paid, expected, cap_bp, min_bp, months): Row = tx
+    type Row = (i64, i64, i64, i64, Option<i64>, i64, i64);
+    let (semester, member, charged, paid, expected, cap_bp, min_bp): Row = tx
         .query_row(
             "SELECT b.semester_id, b.member_id, b.charged, b.paid, s.expected_members,
-                    s.pn_cap_bp, s.pn_min_payment_bp, s.pn_term_months
+                    s.pn_cap_bp, s.pn_min_payment_bp
                FROM enrollment_balance b JOIN semester s ON s.id = b.semester_id
               WHERE b.enrollment_id = ?1",
             [n.enrollment_id],
@@ -794,7 +794,6 @@ pub fn issue_fee_note(tx: &Transaction, n: &FeeNote, now: &str) -> R<i64> {
                     r.get(4)?,
                     r.get(5)?,
                     r.get(6)?,
-                    r.get(7)?,
                 ))
             },
         )
@@ -823,14 +822,7 @@ pub fn issue_fee_note(tx: &Transaction, n: &FeeNote, now: &str) -> R<i64> {
             "the promissory note cap for this semester ({cap}) is reached"
         )));
     }
-    let due_on: String = match n.due_on {
-        Some(d) => d.to_owned(),
-        None => tx.query_row(
-            "SELECT date(?1, '+' || ?2 || ' months')",
-            params![n.issued_on, months],
-            |r| r.get(0),
-        )?,
-    };
+    let due_on = note_due(tx, semester, n.issued_on, n.due_on)?;
     tx.execute(
         "INSERT INTO promissory_note (member_id, semester_id, kind, enrollment_id, amount, issued_on, due_on,
                                       reason, explanation, documents_verified, approved_by, created_at)
@@ -850,6 +842,140 @@ pub fn issue_fee_note(tx: &Transaction, n: &FeeNote, now: &str) -> R<i64> {
         ],
     )?;
     Ok(tx.last_insert_rowid())
+}
+
+/// A promissory note for fines, under the semester's policy.
+#[derive(Debug, Clone)]
+pub struct FinesNote<'a> {
+    pub semester_id: i64,
+    /// Fines of one member, all still owed.
+    pub fines: &'a [i64],
+    pub issued_on: &'a str,
+    /// Defaults to `issued_on` plus the policy term.
+    pub due_on: Option<&'a str>,
+    pub reason: &'a str,
+    pub explanation: Option<&'a str>,
+    pub documents_verified: bool,
+    pub approved_by: &'a str,
+}
+
+/// Issues a note for what is still owed on some of a member's fines. The
+/// minimum payment and the cap are about the fee, so neither applies here.
+pub fn issue_fines_note(tx: &Transaction, n: &FinesNote, now: &str) -> R<i64> {
+    let mut member = None;
+    let mut amount = 0i64;
+    for fine in n.fines {
+        // Refuses a fine that is paid, waived or already on a note.
+        let (owed, _) = derive::fine_lines(tx, *fine, n.semester_id)?;
+        let whose: i64 = tx.query_row("SELECT member_id FROM fine WHERE id = ?1", [fine], |r| {
+            r.get(0)
+        })?;
+        if *member.get_or_insert(whose) != whose {
+            return Err(rule("a note covers the fines of one member"));
+        }
+        amount += owed;
+    }
+    let member = member.ok_or_else(|| rule("choose at least one fine"))?;
+    let due_on = note_due(tx, n.semester_id, n.issued_on, n.due_on)?;
+    tx.execute(
+        "INSERT INTO promissory_note (member_id, semester_id, kind, amount, issued_on, due_on, reason,
+                                      explanation, documents_verified, approved_by, created_at)
+         VALUES (?1, ?2, 'fines', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![
+            member,
+            n.semester_id,
+            amount,
+            n.issued_on,
+            due_on,
+            n.reason,
+            n.explanation,
+            n.documents_verified,
+            n.approved_by,
+            now
+        ],
+    )?;
+    let note = tx.last_insert_rowid();
+    for fine in n.fines {
+        tx.execute(
+            "INSERT INTO promissory_note_fine (promissory_note_id, fine_id) VALUES (?1, ?2)",
+            [note, *fine],
+        )?;
+    }
+    Ok(note)
+}
+
+/// The day a note falls due: the one given, or the policy term after issuing.
+fn note_due(tx: &Transaction, semester: i64, issued_on: &str, due_on: Option<&str>) -> R<String> {
+    if let Some(d) = due_on {
+        return Ok(d.to_owned());
+    }
+    Ok(tx.query_row(
+        "SELECT date(?1, '+' || pn_term_months || ' months', 'floor') FROM semester WHERE id = ?2",
+        params![issued_on, semester],
+        |r| r.get(0),
+    )?)
+}
+
+/// A note from the books kept before OrgFin. Its parts say which funds an
+/// on-time payment goes to, and must add up to what is still owed.
+#[derive(Debug, Clone)]
+pub struct OldNote<'a> {
+    pub member_id: i64,
+    pub semester_id: i64,
+    pub fee: i64,
+    pub shirt: i64,
+    pub fines: i64,
+    pub issued_on: &'a str,
+    pub due_on: &'a str,
+    pub reference: Option<&'a str>,
+}
+
+/// Records an old note as still open. It is a promise, so no money moves.
+pub fn import_note(tx: &Transaction, n: &OldNote, now: &str) -> R<i64> {
+    if n.fee < 0 || n.shirt < 0 || n.fines < 0 {
+        return Err(rule("a part of a note can't be negative"));
+    }
+    let kind = if n.fee + n.shirt > 0 { "fee" } else { "fines" };
+    tx.execute(
+        "INSERT INTO promissory_note (member_id, semester_id, kind, amount, issued_on, due_on, imported,
+                                      import_fee_amount, import_shirt_amount, import_fines_amount,
+                                      import_reference, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, ?8, ?9, ?10, ?11)",
+        params![
+            n.member_id,
+            n.semester_id,
+            kind,
+            n.fee + n.shirt + n.fines,
+            n.issued_on,
+            n.due_on,
+            n.fee,
+            n.shirt,
+            n.fines,
+            n.reference,
+            now
+        ],
+    )?;
+    Ok(tx.last_insert_rowid())
+}
+
+/// Where the money of a note goes if it is paid on `paid_on`: funds and
+/// amounts, before anything is posted.
+pub fn note_route(
+    tx: &Transaction,
+    note_id: i64,
+    paid_on: &str,
+    semester_id: i64,
+) -> R<Vec<(i64, i64)>> {
+    let (_, lines) = derive::note_lines(tx, note_id, paid_on, semester_id)?;
+    let mut out: Vec<(i64, i64)> = Vec::new();
+    for l in lines {
+        let Some(fund) = l.fund_id else { continue };
+        match out.iter_mut().find(|(f, _)| *f == fund) {
+            Some((_, sum)) => *sum += l.amount,
+            None => out.push((fund, l.amount)),
+        }
+    }
+    Ok(out)
 }
 
 /// Changes which optional items an enrollment is charged. Allowed only while

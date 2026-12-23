@@ -22,6 +22,7 @@ const ORDER = [
   "setup",
   "enrollment",
   "fines",
+  "notes",
   "income",
   "budgets",
   "expenses",

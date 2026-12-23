@@ -46,9 +46,10 @@ The payment you just saved stays below the form with its receipt number and what
 
 The line at the bottom says who receives the money and the date. Click **Change** when someone else takes over.
 
-- The first payment must be at least 40% of the total. The rest can be paid later.
+- The first payment must be at least 40% of the total. The rest can be paid later, or promised in a [promissory note](/manual/notes).
 - A payment cannot be more than what the student still owes.
 - The optional items cannot be changed after the first payment.
+- A student with a promissory note pays the rest through the note. The form has a button for it.
 - If a student comes on another year's day, OrgFin mentions it but still accepts the payment.
 
 ## Receipts
@@ -61,6 +62,8 @@ OrgFin points out receipt numbers that were skipped or repeated. If you spoiled 
 - **Undo** removes a payment that was recorded for the wrong student.
 
 Both need a reason, and both also work after the session ends. The original stays in the records.
+
+Receipts for fines and promissory notes are fixed on their own pages.
 
 ## Pause or end the session
 
@@ -75,6 +78,14 @@ At the end of the day, click **End session**. Skipped and repeated receipt numbe
 If the amounts differ, OrgFin records the difference but does not change the balances. Look for the cause first: a wrong amount, a missing payment or a skipped receipt. An ended session cannot be opened again.
 
 If the backup passphrase is set, OrgFin also makes an automatic backup. Afterwards, [deposit the cash](/manual/income#deposit-or-withdraw).
+
+## Print the Summary of Collection
+
+Open the ended session and click **Summary of Collection**. The PDF shows what was collected in fees and fines, the bills and coins you counted, and whether the cash was over or short. The collectors sign it, and the President notes it.
+
+![The window for the Summary of Collection](/screens/summary.png)
+
+If you correct a receipt later, make a new summary. It takes the next number, and the old one is marked void.
 
 ## Print the member list
 

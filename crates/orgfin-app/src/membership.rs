@@ -10,9 +10,9 @@ use rust_xlsxwriter::{Format, FormatBorder, Workbook, XlsxError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::common::{audit, internal, open_semester, rule, AppError, Res};
-use crate::documents::letterhead;
+use crate::common::{audit, internal, open_semester, rule, semester_label, AppError, Res};
 use crate::enrollment::{day_label, full_name, year_label};
+use crate::notes::full_page;
 use crate::render;
 use crate::store::Store;
 use crate::text::long_date;
@@ -62,16 +62,7 @@ impl From<XlsxError> for AppError {
 /// confirmed once something is paid that was not reversed, in full or in part.
 pub fn member_list(conn: &Connection, session: Option<i64>) -> Res<MemberList> {
     let sem = open_semester(conn)?;
-    let (organization, term): (String, String) = conn.query_row(
-        "SELECT o.name, s.term FROM org o, semester s WHERE s.id = ?1",
-        [sem.id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
-    let term = match term.as_str() {
-        "1" => "1st Semester",
-        "2" => "2nd Semester",
-        _ => "Summer",
-    };
+    let organization: String = conn.query_row("SELECT name FROM org", [], |r| r.get(0))?;
     let scope = match session {
         None => "All enrollment sessions".to_owned(),
         Some(id) => {
@@ -134,7 +125,7 @@ pub fn member_list(conn: &Connection, session: Option<i64>) -> Res<MemberList> {
     }
     Ok(MemberList {
         organization,
-        semester: format!("{term}, AY {}", sem.ay_label),
+        semester: semester_label(conn, &sem)?,
         scope,
         rows,
         summary,
@@ -272,13 +263,10 @@ fn pdf(
         )
         .optional()?;
     let (name, title) = treasurer.unwrap_or_default();
-    let mut head = letterhead(conn)?;
-    // A list never fits the half page some vouchers are printed on.
-    head["page"]["halfPage"] = json!(false);
     let mut data = serde_json::to_value(list)?;
     data["number"] = json!(number);
     data["date"] = json!(long_date(today));
     data["treasurer"] = json!({ "name": name, "title": title });
-    data["letterhead"] = head;
+    data["letterhead"] = full_page(conn)?;
     render::render(conn, store, "members", &data)
 }

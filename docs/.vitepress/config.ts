@@ -51,6 +51,7 @@ export default defineConfig({
           { text: "Set up the books", link: "/manual/setup" },
           { text: "Enrollment", link: "/manual/enrollment" },
           { text: "Events and fines", link: "/manual/fines" },
+          { text: "Promissory notes and clearance", link: "/manual/notes" },
           { text: "Income and deposits", link: "/manual/income" },
           { text: "Resolutions and budgets", link: "/manual/budgets" },
           { text: "Expenses and the DV", link: "/manual/expenses" },

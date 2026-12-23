@@ -172,6 +172,23 @@ pub fn open_semester(conn: &Connection) -> Res<Semester> {
     .ok_or_else(|| rule("No semester is open."))
 }
 
+pub(crate) fn term_label(term: &str) -> &'static str {
+    match term {
+        "1" => "1st Semester",
+        "2" => "2nd Semester",
+        _ => "Summer",
+    }
+}
+
+/// `1st Semester, AY 2026-2027`
+pub fn semester_label(conn: &Connection, sem: &Semester) -> Res<String> {
+    let term: String =
+        conn.query_row("SELECT term FROM semester WHERE id = ?1", [sem.id], |r| {
+            r.get(0)
+        })?;
+    Ok(format!("{}, AY {}", term_label(&term), sem.ay_label))
+}
+
 /// Records one action. Called inside the transaction that makes the change.
 pub fn audit(
     conn: &Connection,

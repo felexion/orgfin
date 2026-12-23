@@ -11,7 +11,7 @@ The **Events and fines** page works like a fines sheet: IN and OUT under each ev
 | 50, or the event's own fine | The student missed it |
 | Blank | Nothing is recorded, so there is no fine |
 
-A green fine is paid. A crossed out fine is waived. When there are more events than fit, use **Earlier events** and **Later events**. The total always counts every event.
+A green fine is paid. A crossed out fine is waived. An orange one is on a [promissory note](/manual/notes) that is not paid yet. When there are more events than fit, use **Earlier events** and **Later events**. The total always counts every event.
 
 ## Add an event
 
@@ -61,7 +61,9 @@ Imported fines are all owed. If some were paid before you started using OrgFin, 
 
 ![Collecting a student's fines](/screens/fines-collect.png)
 
-The money goes to Cash on Hand and the Fines Fund.
+The money goes to Cash on Hand and the Fines Fund. If an enrollment session is running, choose whether the cash goes in its box.
+
+A student who can't pay yet can sign a note instead. Click **Write a promissory note** in the same window.
 
 ## Waive a fine
 
@@ -73,4 +75,4 @@ Click **Collect** beside the student, choose **Waive**, and enter the reason. Th
 - **Wrong receipt:** open the **Receipts** tab, click **Undo**, and collect again. Both entries stay in the books.
 - **An event that should not be there:** open it and click **Delete the event**. An event with a collected fine can't be deleted.
 
-A paid or waived fine can't change on the sheet. Undo the receipt or take back the waiver first.
+A fine that is paid, waived or on a promissory note can't change on the sheet. Undo the receipt, take back the waiver or void the note first.

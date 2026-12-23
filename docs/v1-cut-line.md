@@ -64,9 +64,9 @@ Needed before the next enrollment opens. This is the busiest day of the treasure
 ## v1.0
 
 - Semester close and the turnover export (rolls into Funds from the Previous Administration, handover PDF with unpaid notes, unliquidated expenses and booklet status, new backup passphrase).
-- Spreadsheet import with the JITS promissory sheet preset.
-- Fines notes: a promissory note for fines. (The rest of fines was built in v0.2.0-alpha.)
-- Clearance check, numbered Financial Clearance, outstanding-balances list for the President.
+- Spreadsheet import with the JITS promissory sheet preset. (Built early, in v0.2.0-alpha.)
+- Fines notes: a promissory note for fines. (Built early, in v0.2.0-alpha, like the rest of fines.)
+- Clearance check, numbered Financial Clearance, outstanding-balances list for the President. (Built early, in v0.2.0-alpha.)
 - Calendar of financial deadlines with `.ics` export.
 - Privacy tools: per-member data export, anonymization after the retention period.
 - Tauri updater (opt-in) with Philip's signing key; offline WebView2 installer.

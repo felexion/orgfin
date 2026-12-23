@@ -16,7 +16,7 @@ use serde_json::json;
 use crate::common::{
     audit, check_order, clean, now, open_semester, parse_date, required, rule, total, Res,
 };
-use crate::enrollment::{following, full_name, receipt_rows, ReceiptRow};
+use crate::enrollment::{following, full_name, receipt_rows, running, ReceiptRow};
 use crate::text::php;
 
 // ---------------------------------------------------------------------------
@@ -47,6 +47,9 @@ pub struct Mark {
     pub amount: i64,
     pub paid: i64,
     pub waived_reason: Option<String>,
+    /// `open` or `paid` when it is on a promissory note. Paying the note pays
+    /// the fine.
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -99,11 +102,14 @@ pub fn sheet(conn: &Connection) -> Res<FinesSheet> {
     let mut marks: HashMap<i64, Vec<Mark>> = HashMap::new();
     let mut stmt = conn.prepare(
         "SELECT f.member_id, f.id, f.fine_event_id, f.missed_sign_in, f.missed_sign_out, d.amount,
-                (SELECT COALESCE(SUM(p.amount), 0) FROM payment p WHERE p.fine_id = f.id), f.waived_reason
+                (SELECT COALESCE(SUM(p.amount), 0) FROM payment p WHERE p.fine_id = f.id), f.waived_reason,
+                (SELECT n.status FROM promissory_note_fine pf JOIN promissory_note n ON n.id = pf.promissory_note_id
+                  WHERE pf.fine_id = f.id AND n.status <> 'void')
            FROM fine f JOIN fine_due d ON d.fine_id = f.id
           WHERE d.semester_id = ?1 ORDER BY f.id",
     )?;
     for row in stmt.query_map([sem.id], |r| {
+        let (amount, note): (i64, Option<String>) = (r.get(5)?, r.get(8)?);
         Ok((
             r.get::<_, i64>(0)?,
             Mark {
@@ -111,9 +117,14 @@ pub fn sheet(conn: &Connection) -> Res<FinesSheet> {
                 event_id: r.get(2)?,
                 missed_in: r.get(3)?,
                 missed_out: r.get(4)?,
-                amount: r.get(5)?,
-                paid: r.get(6)?,
+                amount,
+                paid: if note.as_deref() == Some("paid") {
+                    amount
+                } else {
+                    r.get(6)?
+                },
                 waived_reason: r.get(7)?,
+                note,
             },
         ))
     })? {
@@ -210,14 +221,19 @@ pub(crate) fn write_event(tx: &Transaction, e: &EventInput) -> Res<i64> {
             }
             // A receipt can't be older than what it pays for.
             let paid: Option<String> = tx.query_row(
-                "SELECT MIN(c.receipt_date) FROM collection_receipt_audit c
-                   JOIN payment p ON p.entry_id = c.entry_id JOIN fine f ON f.id = p.fine_id
-                  WHERE f.fine_event_id = ?1 AND c.status <> 'reversed'",
+                "SELECT MIN(day) FROM (
+                     SELECT c.receipt_date AS day FROM collection_receipt_audit c
+                       JOIN payment p ON p.entry_id = c.entry_id JOIN fine f ON f.id = p.fine_id
+                      WHERE f.fine_event_id = ?1 AND c.status <> 'reversed'
+                     UNION ALL
+                     SELECT n.issued_on FROM promissory_note n
+                       JOIN promissory_note_fine pf ON pf.promissory_note_id = n.id JOIN fine f ON f.id = pf.fine_id
+                      WHERE f.fine_event_id = ?1 AND n.status <> 'void')",
                 [id],
                 |r| r.get(0),
             )?;
             if let Some(paid) = paid {
-                check_order("The event", &e.date, "Its first receipt", &paid)?;
+                check_order("The event", &e.date, "Its first receipt or note", &paid)?;
             }
             tx.execute(
                 "UPDATE fine_event SET name = ?1, held_on = ?2 WHERE id = ?3",
@@ -272,7 +288,7 @@ pub fn delete_event(conn: &mut Connection, id: i64) -> Res<()> {
     )?;
     if used {
         return Err(rule(format!(
-            "A fine from {} was already collected, so the event stays on record.",
+            "A fine from {} was already collected or promised, so the event stays on record.",
             event.name
         )));
     }
@@ -318,7 +334,8 @@ pub(crate) fn put_mark(tx: &Transaction, event: i64, m: &MarkInput) -> Res<Put> 
             "SELECT id, missed_sign_in, missed_sign_out, waived_reason IS NOT NULL,
                     (SELECT COALESCE(SUM(amount), 0) FROM payment WHERE fine_id = fine.id),
                     EXISTS (SELECT 1 FROM payment WHERE fine_id = fine.id),
-                    EXISTS (SELECT 1 FROM promissory_note_fine WHERE fine_id = fine.id)
+                    (SELECT MAX(n.status <> 'void') FROM promissory_note_fine pf
+                       JOIN promissory_note n ON n.id = pf.promissory_note_id WHERE pf.fine_id = fine.id)
                FROM fine WHERE fine_event_id = ?1 AND member_id = ?2",
             params![event, m.member_id],
             |r| {
@@ -328,7 +345,7 @@ pub(crate) fn put_mark(tx: &Transaction, event: i64, m: &MarkInput) -> Res<Put> 
                     r.get::<_, bool>(3)?,
                     r.get::<_, i64>(4)?,
                     r.get::<_, bool>(5)?,
-                    r.get::<_, bool>(6)?,
+                    r.get::<_, Option<bool>>(6)?,
                 ))
             },
         )
@@ -352,7 +369,7 @@ pub(crate) fn put_mark(tx: &Transaction, event: i64, m: &MarkInput) -> Res<Put> 
     if paid != 0 {
         return Ok(Put::Kept("already paid"));
     }
-    if noted {
+    if noted == Some(true) {
         return Ok(Put::Kept("on a promissory note"));
     }
     if waived {
@@ -361,6 +378,9 @@ pub(crate) fn put_mark(tx: &Transaction, event: i64, m: &MarkInput) -> Res<Put> 
     if blank {
         if receipts {
             return Ok(Put::Kept("on a receipt that was undone"));
+        }
+        if noted.is_some() {
+            return Ok(Put::Kept("on a promissory note that was voided"));
         }
         tx.execute("DELETE FROM fine WHERE id = ?1", [id])?;
     } else {
@@ -430,12 +450,13 @@ pub(crate) fn member_name(conn: &Connection, id: i64) -> Res<String> {
 // Collecting and waiving
 // ---------------------------------------------------------------------------
 
-struct Owed {
-    member: i64,
-    event: String,
-    date: String,
-    amount: i64,
+pub(crate) struct Owed {
+    pub(crate) member: i64,
+    pub(crate) event: String,
+    pub(crate) date: String,
+    pub(crate) amount: i64,
     waived: bool,
+    noted: bool,
 }
 
 /// The chosen fines, checked to be one member's and each named once.
@@ -446,7 +467,9 @@ fn chosen(conn: &Connection, fines: &[i64]) -> Res<Vec<Owed>> {
     let mut stmt = conn.prepare(
         "SELECT f.member_id, e.name, e.held_on,
                 d.amount - (SELECT COALESCE(SUM(p.amount), 0) FROM payment p WHERE p.fine_id = f.id),
-                f.waived_reason IS NOT NULL
+                f.waived_reason IS NOT NULL,
+                EXISTS (SELECT 1 FROM promissory_note_fine pf JOIN promissory_note n ON n.id = pf.promissory_note_id
+                         WHERE pf.fine_id = f.id AND n.status <> 'void')
            FROM fine f JOIN fine_event e ON e.id = f.fine_event_id JOIN fine_due d ON d.fine_id = f.id
           WHERE f.id = ?1",
     )?;
@@ -460,6 +483,7 @@ fn chosen(conn: &Connection, fines: &[i64]) -> Res<Vec<Owed>> {
                     date: r.get(2)?,
                     amount: r.get(3)?,
                     waived: r.get(4)?,
+                    noted: r.get(5)?,
                 })
             })
             .optional()?
@@ -472,9 +496,15 @@ fn chosen(conn: &Connection, fines: &[i64]) -> Res<Vec<Owed>> {
     Ok(out)
 }
 
-/// The chosen fines, all still owed.
-fn owed(conn: &Connection, fines: &[i64]) -> Res<Vec<Owed>> {
+/// The chosen fines, all still owed and not on a promissory note.
+pub(crate) fn owed(conn: &Connection, fines: &[i64]) -> Res<Vec<Owed>> {
     let list = chosen(conn, fines)?;
+    if let Some(o) = list.iter().find(|o| o.noted) {
+        return Err(rule(format!(
+            "The fine for {} is on a promissory note. Pay or void the note instead.",
+            o.event
+        )));
+    }
     if let Some(o) = list.iter().find(|o| o.amount <= 0) {
         return Err(rule(format!(
             "Nothing is owed for {}. It is {}.",
@@ -499,6 +529,9 @@ pub struct FinesPayment {
     pub receipt_no: String,
     pub date: String,
     pub received_by: Option<String>,
+    /// The running session whose cash box the money went into.
+    #[serde(default)]
+    pub session_id: Option<i64>,
 }
 
 /// Records fines paid with one booklet receipt. The cash goes to Cash on Hand
@@ -520,6 +553,9 @@ pub fn collect(conn: &mut Connection, input: &FinesPayment) -> Res<i64> {
             php(input.amount)
         )));
     }
+    if let Some(s) = input.session_id {
+        running(&tx, s, &input.date)?;
+    }
     let member = list[0].member;
     let category = tx
         .query_row(
@@ -537,7 +573,7 @@ pub fn collect(conn: &mut Connection, input: &FinesPayment) -> Res<i64> {
             payer_member_id: Some(member),
             payer_name: &member_name(&tx, member)?,
             received_by: clean(&input.received_by).as_deref(),
-            session_id: None,
+            session_id: input.session_id,
             category_id: category,
             items: input.fines.iter().map(|&f| Pay::Fine(f)).collect(),
         },

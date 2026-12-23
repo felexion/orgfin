@@ -162,7 +162,7 @@ fn an_enrollment_day() {
     refused(enrollment::resume_session(a.db(), day1), "already running");
 
     // The box is 10 pesos short. It is recorded and nothing is posted.
-    let end = enrollment::end_session(a.db(), day1, 1_750_00).unwrap();
+    let end = enrollment::end_session(a.db(), day1, 1_750_00, &[]).unwrap();
     assert_eq!(
         (end.state, end.expected_cash, end.counted_cash),
         ("ended", 1_760_00, Some(1_750_00))
@@ -172,7 +172,10 @@ fn an_enrollment_day() {
         enrollment::resume_session(a.db(), day1),
         "can't be reopened",
     );
-    refused(enrollment::end_session(a.db(), day1, 0), "already ended");
+    refused(
+        enrollment::end_session(a.db(), day1, 0, &[]),
+        "already ended",
+    );
     refused(
         enrollment::collect(a.db(), &pay(day1, ben, 390_00, "0104")),
         "ended",
@@ -199,7 +202,7 @@ fn a_wrong_receipt_is_corrected_after_the_day_ended() {
     let e = enrollment::collect(a.db(), &pay(s, ana, 650_00, "0110"))
         .unwrap()
         .entry_id;
-    enrollment::end_session(a.db(), s, 800_00).unwrap();
+    enrollment::end_session(a.db(), s, 800_00, &[]).unwrap();
     let mut fix = CorrectionInput {
         entry_id: e,
         amount: 100_00,

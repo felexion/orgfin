@@ -212,6 +212,7 @@ kbd {
   /* On a short window only the pages scroll; the cash stays in view. */
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
 }
 .side nav > * {
   flex: none;
@@ -660,6 +661,13 @@ kbd {
   .grid2.desk {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* The columns of a sheet to import */
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
 }
 
 /* Events and fines */

@@ -12,7 +12,7 @@ publish = false
 [dependencies]
 age = "0.12"
 argon2 = "0.6"
-calamine = "0.40.0"
+calamine = { version = "0.40.0", features = ["chrono"] }
 chrono = "0.4"
 getrandom = "0.3"
 hex = "0.4"
