@@ -4,7 +4,7 @@
 -- journal, resolutions and allocations, expenses and documents.
 --
 -- Conventions
---   * Money is INTEGER centavos. PHP 12,563.10 is 1256310.
+--   * Money is INTEGER centavos. PHP 9,281.80 is 928180.
 --   * Dates are TEXT 'YYYY-MM-DD'; timestamps are TEXT ISO-8601 UTC.
 --   * Booleans are INTEGER 0/1.
 --   * Balances are never stored. They are sums over journal_line.
@@ -270,7 +270,7 @@ CREATE UNIQUE INDEX page_setup_one_per_type ON page_setup (ifnull(doc_type, ''))
 -- Resolutions, development plan, projects, allocations
 -- ---------------------------------------------------------------------------
 
--- Entered by hand (OrgSec is a separate app). Number as printed: '47', '25-11'.
+-- Entered by hand (OrgSec is a separate app). Number as printed: '12', '26-03'.
 CREATE TABLE resolution (
     id                INTEGER PRIMARY KEY,
     academic_year_id  INTEGER NOT NULL REFERENCES academic_year(id),
@@ -361,7 +361,7 @@ CREATE TABLE allocation_entry (
 ) STRICT;
 
 -- Positive = allocate to the project, negative = return to unallocated.
--- A multi-fund allocation (Res. 47) is one entry with one line per fund.
+-- A multi-fund allocation is one entry with one line per fund.
 CREATE TABLE allocation_line (
     id          INTEGER PRIMARY KEY,
     entry_id    INTEGER NOT NULL REFERENCES allocation_entry(id),

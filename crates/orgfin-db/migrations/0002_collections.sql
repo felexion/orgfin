@@ -8,7 +8,7 @@
 -- each payment sum exactly to the payment and that every entry balances.
 
 -- Promissory note policy is a per-semester snapshot, copied forward when a
--- semester is created. JITS default: Res. No. 25-11, s. 2025-2026.
+-- semester is created. pn_policy_ref names the resolution behind it.
 ALTER TABLE semester ADD COLUMN expected_members INTEGER
     CHECK (expected_members IS NULL OR expected_members > 0);
 ALTER TABLE semester ADD COLUMN pn_cap_bp INTEGER NOT NULL DEFAULT 1000
@@ -95,8 +95,8 @@ CREATE TABLE fee_part (
     UNIQUE (fee_item_id, fund_id)
 ) STRICT;
 
--- Inside a fund part, the per-member amount for each activity (PHP 150 of the
--- Student Activities PHP 215 for the Acquaintance Party). Informational: the
+-- Inside a fund part, the per-member amount for each activity (PHP 140 of a
+-- Student Activities PHP 205 for a welcome party). Informational: the
 -- development plan is what allocates spending.
 CREATE TABLE fee_activity (
     id           INTEGER PRIMARY KEY,

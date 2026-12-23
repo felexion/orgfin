@@ -12,9 +12,9 @@ In:
 - **Setup wizard**: organization profile and short code, letterhead images, paper size and margins, academic year and current semester, officer roster, funds created from the JITS fund templates, locations (bank accounts, cash on hand, petty cash).
 - **Opening balances** by fund and location, so a treasurer starting mid-year can enter what they inherited (for example Funds from the Previous Administration in the bank).
 - **Resolutions** entered by hand, including which restricted funds a resolution authorizes.
-- **Allocations by resolution**: allocate, reallocate and multi-fund (Res. 45, 46 and 47 patterns), with the over-allocation warning.
+- **Allocations by resolution**: allocate, reallocate and multi-fund, with the over-allocation warning.
 - **Expense workflow up to release**: proposed, approved, DV issued, DV signed, cash withdrawn (or N/A for cash on hand), released. Contingency computed at 10%. DV blocked when any charged fund is short; warning when the project's allocation is short.
-- **DV PDF through Typst**, with document numbering (`ORGFIN-JITS-DV-AY2627-001`), the data snapshot, void and reissue.
+- **DV PDF through Typst**, with document numbering (`ORGFIN-SCS-DV-AY2627-001`), the data snapshot, void and reissue.
 - **Simple income entry**: an amount, a category, a fund split typed by the treasurer, and a reference. This is a stopgap so funds can grow before Enrollment Mode exists.
 - **Deposits and withdrawals** between locations.
 - **Fund balances screen**: cash, allocated and unallocated per fund, and the balance of each location.

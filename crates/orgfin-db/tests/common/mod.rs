@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Shared fixture: a JITS-style organization in 1st semester 2026-2027.
+//! Shared fixture: an invented organization in 1st semester 2026-2027.
 //! Officers and members are invented; fund names follow the JITS defaults.
 //!
 //! Uses rusqlite only (no orgfin_db items), so the crate's own unit tests can
@@ -32,7 +32,7 @@ pub struct Org {
 pub fn seed(conn: &Connection) -> Org {
     conn.execute_batch(
         "INSERT INTO org (id, name, short_code, institution, created_at)
-         VALUES (1, 'Junior Information Technology Society (sample)', 'JITS',
+         VALUES (1, 'Sample Computing Society', 'SCS',
                  'Sample State University', '2026-12-21T00:00:00Z');
          INSERT INTO academic_year (code, label, starts_on, ends_on)
          VALUES ('2627', '2026-2027', '2026-08-01', '2027-07-31');",
@@ -42,8 +42,8 @@ pub fn seed(conn: &Connection) -> Org {
     conn.execute(
         "INSERT INTO semester (academic_year_id, term, starts_on, ends_on, enrollment_ends_on, status,
                                expected_members, pn_policy_ref)
-         VALUES (?1, '1', '2026-08-10', '2026-12-18', '2026-08-31', 'open', 398,
-                 'Res. No. 25-11, s. 2025-2026')",
+         VALUES (?1, '1', '2026-08-10', '2026-12-18', '2026-08-31', 'open', 360,
+                 'Sample policy')",
         [ay],
     )
     .unwrap();
@@ -219,9 +219,8 @@ pub struct Schedule {
     pub category_igp: i64,
 }
 
-/// Fee schedule (only SA 215, MF 25 and P&P 75 are from the real JITS
-/// schedule; the other two parts are illustrative):
-///   Department Fee 650.00 = MF 25 + P&P 75 + SA 215 + STD 200 + MISC 135
+/// Fee schedule (invented):
+///   Department Fee 650.00 = MF 30 + P&P 80 + SA 205 + STD 200 + MISC 135
 ///   Department T-Shirt 350.00 (optional) = SHIRT 350
 /// plus income categories, IGP split 100% to the Income Fund.
 pub fn schedule(conn: &Connection, o: &Org) -> Schedule {
@@ -246,15 +245,15 @@ pub fn schedule(conn: &Connection, o: &Org) -> Schedule {
         (conn.last_insert_rowid(), fund, amount)
     };
     let fee_parts = vec![
-        part(fee, o.mf, 2500, 1),
-        part(fee, o.pp, 7500, 2),
-        part(fee, o.sa, 21500, 3),
+        part(fee, o.mf, 3000, 1),
+        part(fee, o.pp, 8000, 2),
+        part(fee, o.sa, 20500, 3),
         part(fee, o.std, 20000, 4),
         part(fee, o.misc, 13500, 5),
     ];
     let shirt_part = part(shirt, o.shirt, 35000, 1);
     conn.execute(
-        "INSERT INTO fee_activity (fee_part_id, name, rate) VALUES (?1, 'Acquaintance Party', 15000)",
+        "INSERT INTO fee_activity (fee_part_id, name, rate) VALUES (?1, 'Welcome Party', 14000)",
         [fee_parts[2].0],
     )
     .unwrap();

@@ -22,7 +22,7 @@ describe("pesos", () => {
       ["5.05", 505],
       ["1234.5", 123450],
       ["1,234.50", 123450],
-      ["₱12,563.10", 1256310],
+      ["₱9,281.80", 928180],
       ["PHP 1,000,000", 100000000],
       [" 0.29 ", 29],
     ] as const)
@@ -45,8 +45,8 @@ describe("pesos", () => {
   });
 
   it("shows negatives and separators", () => {
-    expect(php(-93470)).toBe("-₱934.70");
-    expect(php(8557000)).toBe("₱85,570.00");
+    expect(php(-41530)).toBe("-₱415.30");
+    expect(php(7380000)).toBe("₱73,800.00");
     expect(plain(7)).toBe("0.07");
   });
 });
@@ -60,8 +60,8 @@ describe("budget lines", () => {
     expect(lineAmount(999_999_999, 100_000_001)).toBe(100_000_000_900_000);
   });
 
-  it("matches the contingency of Resolution 47", () => {
-    expect(contingency(1_142_100, 1000)).toBe(114_210);
+  it("matches the contingency of a typical budget", () => {
+    expect(contingency(843_800, 1000)).toBe(84_380);
     expect(contingency(5, 1000)).toBe(1);
     expect(contingency(4, 1000)).toBe(0);
   });

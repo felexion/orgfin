@@ -103,35 +103,35 @@ mod tests {
     fn default_pattern() {
         let n = render(
             "ORGFIN-{org}-{doc}-AY{ay}-{seq:3}",
-            "JITS",
+            "SCS",
             "DV",
             "2627",
             "2026",
             1,
         )
         .unwrap();
-        assert_eq!(n, "ORGFIN-JITS-DV-AY2627-001");
+        assert_eq!(n, "ORGFIN-SCS-DV-AY2627-001");
     }
 
     #[test]
     fn legacy_jits_patterns() {
         assert_eq!(
-            render("DV-{yyyy}-{seq:3}", "JITS", "DV", "2627", "2026", 12).unwrap(),
+            render("DV-{yyyy}-{seq:3}", "SCS", "DV", "2627", "2026", 12).unwrap(),
             "DV-2026-012"
         );
         assert_eq!(
-            render("LR{ay}-{seq:2}", "JITS", "LR", "2627", "2026", 1).unwrap(),
+            render("LR{ay}-{seq:2}", "SCS", "LR", "2627", "2026", 1).unwrap(),
             "LR2627-01"
         );
         assert_eq!(
-            render("CRR-{yy}-{seq:2}", "JITS", "CRR", "2627", "2026", 1).unwrap(),
+            render("CRR-{yy}-{seq:2}", "SCS", "CRR", "2627", "2026", 1).unwrap(),
             "CRR-26-01"
         );
     }
 
     #[test]
     fn rejects_unknown_tokens() {
-        assert!(render("{nope}-{seq}", "JITS", "DV", "2627", "2026", 1).is_err());
-        assert!(render("{seq", "JITS", "DV", "2627", "2026", 1).is_err());
+        assert!(render("{nope}-{seq}", "SCS", "DV", "2627", "2026", 1).is_err());
+        assert!(render("{seq", "SCS", "DV", "2627", "2026", 1).is_err());
     }
 }

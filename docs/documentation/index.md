@@ -78,7 +78,7 @@ Nothing in the journal is edited or deleted. Undoing an entry adds a second one 
 
 ## Document numbers
 
-DVs are numbered automatically, for example `ORGFIN-JITS-DV-AY2627-001`. The parts are the organization's short code, the academic year and a number that restarts every academic year. [Settings](/manual/settings#documents) can change the pattern. A number is never used twice.
+DVs are numbered automatically, for example `ORGFIN-SCS-DV-AY2627-001`. The parts are the organization's short code, the academic year and a number that restarts every academic year. [Settings](/manual/settings#documents) can change the pattern. A number is never used twice.
 
 ## Going deeper
 

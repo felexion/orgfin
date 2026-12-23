@@ -156,7 +156,7 @@ fn check_organization(o: &Organization) -> Res<()> {
             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
     {
         return Err(rule(
-            "The short code is 1 to 16 capital letters or digits, such as JITS.",
+            "The short code is 1 to 16 capital letters or digits, such as SCS.",
         ));
     }
     if !(0..=10_000).contains(&o.contingency_bp) {

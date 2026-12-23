@@ -308,7 +308,7 @@ fn the_membership_list_exports() {
         Ok(())
     })
     .unwrap();
-    assert_eq!(first, "ORGFIN-JITS-ML-AY2627-001");
+    assert_eq!(first, "ORGFIN-SCS-ML-AY2627-001");
     keep("members.pdf", &pdf);
     assert!(pages(&pdf) > 1);
     let mut xlsx = Vec::new();
@@ -343,7 +343,7 @@ fn files_stay_with_their_record_and_its_backup() {
         a.db(),
         &ResolutionInput {
             id: None,
-            number: "47".into(),
+            number: "21".into(),
             title: "Sample".into(),
             adopted_on: TODAY.into(),
             sponsor_name: None,
@@ -354,7 +354,7 @@ fn files_stay_with_their_record_and_its_backup() {
     )
     .unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let scan = dir.path().join("Resolution 47.exe.pdf");
+    let scan = dir.path().join("Resolution 21.exe.pdf");
     fs::write(&scan, b"%PDF-1.7 sample").unwrap();
     let target = Target::Resolution(res);
     let id = files::add(a.db(), &store, target, &scan).unwrap();
@@ -379,10 +379,10 @@ fn files_stay_with_their_record_and_its_backup() {
     backup::restore(&mut a.conn, &store, &out, PASS, None).unwrap();
     assert_eq!(
         files::list(a.db(), target).unwrap()[0].name,
-        "Resolution 47.exe.pdf"
+        "Resolution 21.exe.pdf"
     );
     let (stem, ext, bytes) = files::read(a.db(), &store, id).unwrap();
-    assert_eq!((stem.ends_with("Resolution 47.exe"), ext), (true, "pdf"));
+    assert_eq!((stem.ends_with("Resolution 21.exe"), ext), (true, "pdf"));
     assert_eq!(bytes, b"%PDF-1.7 sample");
 }
 

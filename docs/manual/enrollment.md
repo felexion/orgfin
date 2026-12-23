@@ -84,7 +84,7 @@ Open the **Members** page and click **Export members**. Choose an Excel file or 
 
 ![The window for exporting members](/screens/export.png)
 
-Each list you save gets its own number, such as `ORGFIN-JITS-ML-AY2627-001`.
+Each list you save gets its own number, such as `ORGFIN-SCS-ML-AY2627-001`.
 
 The list never shows peso amounts. A student who has paid only part of the fee is included as a confirmed member.
 
