@@ -659,6 +659,7 @@ dependencies = [
  "atoi_simd",
  "byteorder",
  "cfb 0.17.0",
+ "chrono",
  "codepage",
  "encoding_rs",
  "fast-float2",
@@ -832,6 +833,7 @@ dependencies = [
  "iana-time-zone",
  "js-sys",
  "num-traits",
+ "serde",
  "wasm-bindgen",
  "windows-link 0.2.1",
 ]

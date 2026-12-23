@@ -21,6 +21,7 @@ import {
   useAction,
   useSettings,
 } from "../ui";
+import { DocumentButtons } from "./Documents";
 import {
   CorrectModal,
   EndModal,
@@ -30,6 +31,8 @@ import {
   VoidModal,
 } from "./EnrollmentForms";
 import { Fees } from "./Fees";
+import { WriteModal } from "./NotesForms";
+import { PaperModal } from "./Papers";
 import { type Paid, PaymentDesk } from "./PaymentDesk";
 
 export const useMembers = () => useQuery({ queryKey: ["members"], queryFn: api.members });
@@ -214,11 +217,12 @@ function SessionTable({ rows, go }: { rows: Session[]; go: Go }) {
   );
 }
 
-type SessionDialog = "end" | "export" | "void" | null;
+type SessionDialog = "end" | "export" | "void" | "note" | "soc" | null;
 
 function SessionPage({ id, go }: { id: number; go: Go }) {
   const query = useQuery({ queryKey: ["session", id], queryFn: () => api.session(id) });
   const sessions = useSessions();
+  const members = useMembers();
   const [dialog, setDialog] = useState<SessionDialog>(null);
   const [fixing, setFixing] = useState<Fixing | null>(null);
   const [last, setLast] = useState<Paid | null>(null);
@@ -226,6 +230,7 @@ function SessionPage({ id, go }: { id: number; go: Go }) {
   const s = query.data;
   const receipt = s?.receipts.find((r) => r.entryId === fixing?.entry);
   const paid = s?.receipts.find((r) => r.entryId === last?.entry);
+  const payer = members.data?.find((m) => m.id === last?.member);
   const twice = s ? usedTwice(s) : [];
   return (
     <>
@@ -255,9 +260,16 @@ function SessionPage({ id, go }: { id: number; go: Go }) {
           </>
         )}
         {s?.state === "ended" && (
-          <Button disabled={s.members === 0} onClick={() => setDialog("export")}>
-            Export members
-          </Button>
+          <>
+            <Button
+              variant="default"
+              disabled={s.members === 0}
+              onClick={() => setDialog("export")}
+            >
+              Export members
+            </Button>
+            <Button onClick={() => setDialog("soc")}>Summary of Collection</Button>
+          </>
         )}
       </PageTitle>
       <Loaded query={query}>
@@ -330,7 +342,18 @@ function SessionPage({ id, go }: { id: number; go: Go }) {
                           {php(paid.amount)}.{" "}
                           {last.balance ? `${php(last.balance)} still owed.` : "Paid in full."}
                         </Text>
-                        <FixButtons receipt={paid} onFix={setFixing} />
+                        <Group gap="xs">
+                          {last.balance > 0 && payer?.noteId === null && (
+                            <Button
+                              size="compact-sm"
+                              variant="default"
+                              onClick={() => setDialog("note")}
+                            >
+                              Write a promissory note
+                            </Button>
+                          )}
+                          <FixButtons receipt={paid} onFix={setFixing} />
+                        </Group>
                       </Group>
                     </Panel>
                   )}
@@ -354,6 +377,10 @@ function SessionPage({ id, go }: { id: number; go: Go }) {
       </Loaded>
       {s && dialog === "end" && <EndModal session={s} onClose={() => setDialog(null)} />}
       {s && dialog === "void" && <VoidModal session={s} onClose={() => setDialog(null)} />}
+      {dialog === "note" && last && (
+        <WriteModal member={last.member} onClose={() => setDialog(null)} />
+      )}
+      {s && dialog === "soc" && <SummaryModal session={s} onClose={() => setDialog(null)} />}
       {dialog === "export" && (
         <ExportModal sessions={sessions.data ?? []} session={id} onClose={() => setDialog(null)} />
       )}
@@ -374,6 +401,36 @@ function SessionPage({ id, go }: { id: number; go: Go }) {
         />
       )}
     </>
+  );
+}
+
+function SummaryModal({ session: s, onClose }: { session: SessionDetail; onClose: () => void }) {
+  // As it was when opened: the new one replaces it while this shows.
+  const [old] = useState({ id: s.socDocumentId, number: s.socNumber });
+  return (
+    <PaperModal
+      title={`Summary of Collection, ${s.label}`}
+      submit={old.id === null ? "Make the summary" : "Make a new one"}
+      what="summary"
+      roles={["president"]}
+      from={s.date}
+      issue={(date, people) => api.issueSoc(s.id, date, people)}
+      onClose={onClose}
+    >
+      <Text size="sm">
+        What this session collected, the bills and coins counted, and the cash over or short. The
+        collecting officers sign it, and the President notes it.
+      </Text>
+      {old.id !== null && old.number && (
+        <>
+          <DocumentButtons id={old.id} number={old.number} what="summary" />
+          <Text size="sm" c="dimmed">
+            Make a new one only if a receipt was corrected since. It takes the next number, and the
+            old one is marked void.
+          </Text>
+        </>
+      )}
+    </PaperModal>
   );
 }
 
@@ -450,6 +507,8 @@ function Receipts({
                   {r.duplicate && <Chip tone="bad">Number used twice</Chip>}
                   {r.status === "reversed" && <Chip>Undone</Chip>}
                   {r.status === "replacement" && <Chip>Corrected</Chip>}
+                  {r.pays === "fines" && <Chip>Fines</Chip>}
+                  {r.pays === "note" && <Chip>Promissory note</Chip>}
                 </Group>
                 <Text size="xs" c="dimmed">
                   {showDate(r.date)}
@@ -457,7 +516,7 @@ function Receipts({
               </Table.Td>
               <Table.Td ta="right" td={r.status === "reversed" ? "line-through" : undefined}>
                 {r.entryId !== null && <Money value={r.amount} />}
-                {live(r) && <FixButtons receipt={r} onFix={onFix} />}
+                {live(r) && r.pays === "fees" && <FixButtons receipt={r} onFix={onFix} />}
               </Table.Td>
             </Table.Tr>
           ))}
@@ -474,5 +533,6 @@ function Receipts({
 
 export function standing(m: Member): [string, Tone?] {
   if (!m.paid) return ["Not enrolled"];
-  return m.paid >= (m.charged ?? 0) ? ["Paid in full", "good"] : ["Partly paid", "warn"];
+  if (m.paid >= (m.charged ?? 0)) return ["Paid in full", "good"];
+  return [m.noteId === null ? "Partly paid" : "On a promissory note", "warn"];
 }

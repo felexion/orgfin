@@ -13,6 +13,9 @@ OrgFin is at `v0.2.0-alpha`, an early test version. Keep your paper records besi
 - One numbering pattern for every document
 - Enrollment sessions, members, fees, full and partial payments, and receipt corrections
 - Events, attendance and fines, with collection, waivers and an import from Excel
+- Promissory notes for fees and fines, with on-time and late payments, and an import of old notes from Excel
+- Clearances, statements of what a member owes, and the list of all balances
+- Summary of Collection of each enrollment session
 - Member list for the Secretary General, as Excel or PDF
 - Files attached to resolutions and expenses
 - Sign-in, encrypted backups and restore
@@ -25,11 +28,10 @@ Do these on paper for now.
 
 | Upcoming | Planned for |
 | --- | --- |
-| Promissory notes, and the Summary of Collection as a PDF | v0.2 |
 | Reimbursements, spending above the release and Petty Cash Vouchers | v0.3 |
 | Statement of Cash Flows and other reports | v0.3 |
 | Closing a semester and turning over to the next officers | v1.0 |
-| Import of old promissory notes, clearances, a calendar of deadlines | v1.0 |
+| A calendar of deadlines | v1.0 |
 | Updates that install themselves, macOS and Linux builds | v1.0 |
 
 Encrypting the books on the computer is planned without a version.

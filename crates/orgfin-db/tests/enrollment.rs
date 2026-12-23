@@ -252,7 +252,10 @@ fn enrollment_session_pro_rata_and_promissory_notes() {
         "must match its payments",
     );
     // C cannot hold a second fee note while one is open.
-    expect_err(postings::issue_fee_note(&tx, &note(en_c), NOW), "UNIQUE");
+    expect_err(
+        postings::issue_fee_note(&tx, &note(en_c), NOW),
+        "settle that first",
+    );
 
     tx.execute(
         "UPDATE enrollment_session SET closed_at = '2026-08-12T17:00:00Z', counted_cash = 135000 WHERE id = ?1",

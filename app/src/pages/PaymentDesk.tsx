@@ -21,8 +21,10 @@ import {
 import { standing, useFees, useMembers, YEARS } from "./Enrollment";
 import { blankMember, dateFor, MemberFields, meantFor } from "./EnrollmentForms";
 import { fromSearch } from "./enroll";
+import { OpenNote } from "./NotesForms";
 
 export interface Paid {
+  member: number;
   entry: number;
   balance: number;
 }
@@ -264,6 +266,7 @@ function Bill({
   const [amount, setAmount] = useState<number | null | undefined>(undefined);
   const [receipt, setReceipt] = useState<string | null>(null);
   const [handed, setHanded] = useState<number | null>(null);
+  const [note, setNote] = useState(false);
   const { busy, error, run } = useAction();
 
   // The whole form in view, down to its button.
@@ -290,6 +293,20 @@ function Bill({
         </Button>
       </Alert>
     );
+  if (m.noteId !== null)
+    return (
+      <Alert color="yellow" title={`${m.name} signed a promissory note for the rest`}>
+        <Group gap="xs">
+          <Button size="xs" onClick={() => setNote(true)}>
+            Take the payment of the note
+          </Button>
+          <Button size="xs" variant="default" onClick={onClear}>
+            Next student
+          </Button>
+        </Group>
+        {note && <OpenNote id={m.noteId} onClose={() => setNote(false)} />}
+      </Alert>
+    );
   return (
     <form
       ref={form}
@@ -309,7 +326,7 @@ function Bill({
             date,
             receivedBy: by,
           });
-          paid = { entry: entryId, balance };
+          paid = { member: m.id, entry: entryId, balance };
         });
         if (paid) onPaid(paid);
       }}

@@ -11,6 +11,7 @@ use std::time::Duration;
 use base64::prelude::{Engine, BASE64_STANDARD};
 
 use orgfin_app::cash::{self, IncomeInput, JournalEntry, OpeningInput, TransferInput};
+use orgfin_app::clearance::{self, Scope, Standing};
 use orgfin_app::common::{internal, rule};
 use orgfin_app::documents::{self, InCharge, Issued, Voucher};
 use orgfin_app::enrollment::{
@@ -23,6 +24,8 @@ use orgfin_app::fines::{self, EventInput, FinesPayment, FinesSheet, MarkInput};
 use orgfin_app::fines_import::{self, ImportInput, Imported, Layout, Preview};
 use orgfin_app::liquidation::{self, Liquidation, LiquidationDetail, ReceiptInput};
 use orgfin_app::membership::{self, FileKind};
+use orgfin_app::notes::{self, NoteInput, NotePayment, NotesBook, Route};
+use orgfin_app::notes_import::{self, NotesImport, NotesImported, NotesLayout, NotesPreview};
 use orgfin_app::overview::{self, Overview};
 use orgfin_app::resolutions::{
     self, AllocationInput, AllocationRow, Project, ProjectInput, Resolution, ResolutionInput,
@@ -30,6 +33,7 @@ use orgfin_app::resolutions::{
 use orgfin_app::settings::{
     self, Appearance, FundInput, LocationInput, Settings, SettingsInput, SetupInput,
 };
+use orgfin_app::soc;
 use orgfin_app::store::write_new;
 use orgfin_app::{backup, lock, Res, Store};
 use rusqlite::Connection;
@@ -337,8 +341,10 @@ struct Ended {
 /// A day's collections are worth a backup of their own. The session stays
 /// ended when that backup fails.
 #[tauri::command(async)]
-fn end_session(s: S, id: i64, counted_cash: i64) -> Res<Ended> {
-    let session = with(&s, |c| enrollment::end_session(c, id, counted_cash))?;
+fn end_session(s: S, id: i64, counted_cash: i64, pieces: Vec<(i64, i64)>) -> Res<Ended> {
+    let session = with(&s, |c| {
+        enrollment::end_session(c, id, counted_cash, &pieces)
+    })?;
     let backup = saved_passphrase(&s).and_then(|p| {
         with(&s, |c| {
             backup::create_automatic(c, &s.store, &p, "session-end")
@@ -437,6 +443,87 @@ fn preview_fines(s: S, path: PathBuf, layout: Layout) -> Res<Preview> {
 #[tauri::command(async)]
 fn import_fines(s: S, path: PathBuf, input: ImportInput) -> Res<Imported> {
     with(&s, |c| fines_import::import(c, &path, &input))
+}
+
+// Promissory notes
+
+#[tauri::command(async)]
+fn notes_book(s: S) -> Res<NotesBook> {
+    with(&s, |c| notes::book(c))
+}
+
+#[tauri::command(async)]
+fn set_expected_members(s: S, expected: i64) -> Res<()> {
+    with(&s, |c| notes::set_expected_members(c, expected))
+}
+
+#[tauri::command(async)]
+fn issue_note(s: S, input: NoteInput) -> Res<Issued> {
+    with(&s, |c| notes::issue(c, &s.store, &input))
+}
+
+#[tauri::command(async)]
+fn note_route(s: S, id: i64, date: String) -> Res<Vec<Route>> {
+    with(&s, |c| notes::route(c, id, &date))
+}
+
+#[tauri::command(async)]
+fn pay_note(s: S, input: NotePayment) -> Res<i64> {
+    with(&s, |c| notes::pay(c, &input))
+}
+
+#[tauri::command(async)]
+fn undo_note(s: S, id: i64, date: String, reason: String, by: String) -> Res<i64> {
+    with(&s, |c| notes::undo(c, id, &date, &reason, &by))
+}
+
+#[tauri::command(async)]
+fn void_note(s: S, id: i64, date: String, reason: String) -> Res<()> {
+    with(&s, |c| notes::void(c, id, &date, &reason))
+}
+
+#[tauri::command(async)]
+fn preview_notes(s: S, path: PathBuf, layout: NotesLayout) -> Res<NotesPreview> {
+    with(&s, |c| notes_import::preview(c, &path, &layout))
+}
+
+#[tauri::command(async)]
+fn import_notes(s: S, path: PathBuf, input: NotesImport) -> Res<NotesImported> {
+    with(&s, |c| notes_import::import(c, &path, &input))
+}
+
+// Clearance and the Summary of Collection
+
+#[tauri::command(async)]
+fn list_standings(s: S) -> Res<Vec<Standing>> {
+    with(&s, |c| clearance::list(c))
+}
+
+#[tauri::command(async)]
+fn issue_clearance(s: S, member: i64, date: String, in_charge: InCharge) -> Res<Issued> {
+    with(&s, |c| {
+        clearance::issue(c, &s.store, member, &date, &in_charge)
+    })
+}
+
+#[tauri::command(async)]
+fn export_balances(
+    s: S,
+    scope: Scope,
+    format: FileKind,
+    path: PathBuf,
+    today: String,
+) -> Res<String> {
+    with(&s, |c| {
+        clearance::export(c, &s.store, scope, format, &today, |bytes| {
+            write_new(&path, bytes)
+        })
+    })
+}
+
+#[tauri::command(async)]
+fn issue_soc(s: S, session: i64, date: String, in_charge: InCharge) -> Res<Issued> {
+    with(&s, |c| soc::issue(c, &s.store, session, &date, &in_charge))
 }
 
 // Files on records
@@ -799,6 +886,19 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         unwaive_fines,
         preview_fines,
         import_fines,
+        notes_book,
+        set_expected_members,
+        issue_note,
+        note_route,
+        pay_note,
+        undo_note,
+        void_note,
+        preview_notes,
+        import_notes,
+        list_standings,
+        issue_clearance,
+        export_balances,
+        issue_soc,
         list_files,
         add_file,
         remove_file,

@@ -25,12 +25,17 @@ export function windowOf(events: number, fit: number, back: number): { from: num
   return { from: Math.max(0, to - fit), to };
 }
 
-/** Rows that have every word typed, in the name, the student ID or the year. */
-export function matching(rows: FinesRow[], filter: string): FinesRow[] {
+/** Rows that have every word typed, in the name, the student ID, the year, or `also`. */
+export function matching<T extends Pick<FinesRow, "name" | "studentId" | "yearLevel">>(
+  rows: T[],
+  filter: string,
+  also: (row: T) => string = () => "",
+): T[] {
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return rows;
   return rows.filter((r) => {
-    const text = `${r.name} ${r.studentId ?? ""} ${YEAR[r.yearLevel ?? ""] ?? ""}`.toLowerCase();
+    const text =
+      `${r.name} ${r.studentId ?? ""} ${YEAR[r.yearLevel ?? ""] ?? ""} ${also(r)}`.toLowerCase();
     return words.every((w) => text.includes(w));
   });
 }

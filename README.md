@@ -16,7 +16,7 @@
 
 OrgFin is a free, open-source, offline desktop app for a student organization's treasurer. It keeps the books with strict fund accounting, prints the financial documents, and runs the enrollment collection table. It ships with the JITS (MSU-General Santos) workflow as its default and is configurable for other organizations.
 
-> **Early test version.** `v0.2.0-alpha` is in development and runs on Windows only. Reimbursements, promissory notes and financial statements are not in it yet, so keep paper records beside it.
+> **Early test version.** `v0.2.0-alpha` is in development and runs on Windows only. Reimbursements and financial statements are not in it yet, so keep paper records beside it.
 
 ## What it does
 
@@ -33,7 +33,7 @@ OrgFin is a free, open-source, offline desktop app for a student organization's 
 
 The installation guide, the documentation and the user manual are at <https://felexion.github.io/orgfin/>.
 
-Reimbursements, promissory notes and financial statements come in later releases. [`docs/v1-cut-line.md`](docs/v1-cut-line.md) lists what ships when.
+Reimbursements and financial statements come in later releases. [`docs/v1-cut-line.md`](docs/v1-cut-line.md) lists what ships when.
 
 ## Installing the alpha
 

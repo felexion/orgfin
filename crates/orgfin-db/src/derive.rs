@@ -239,7 +239,7 @@ pub(crate) fn note_lines(
 }
 
 /// What paying fine `fine_id` must post: what is still due on it, to the
-/// Fines Fund. A fine covered by an open fines note is paid through the note.
+/// Fines Fund. A fine on a promissory note is paid through the note.
 pub(crate) fn fine_lines(
     tx: &Transaction,
     fine_id: i64,
@@ -256,13 +256,13 @@ pub(crate) fn fine_lines(
     let covered: bool = tx
         .query_row(
             "SELECT EXISTS (SELECT 1 FROM promissory_note_fine pf JOIN promissory_note n ON n.id = pf.promissory_note_id
-                             WHERE pf.fine_id = ?1 AND n.status = 'open')",
+                             WHERE pf.fine_id = ?1 AND n.status <> 'void')",
             [fine_id],
             |r| r.get(0),
         )?;
     if covered {
         return Err(rule(
-            "this fine is covered by an open promissory note; pay the note",
+            "this fine is on a promissory note, so it is paid through the note",
         ));
     }
     let paid: i64 = tx.query_row(

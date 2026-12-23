@@ -19,6 +19,11 @@ const DV: &str = include_str!("../templates/jits-default/dv.typ");
 const LR: &str = include_str!("../templates/jits-default/lr.typ");
 const CRR: &str = include_str!("../templates/jits-default/crr.typ");
 const MEMBERS: &str = include_str!("../templates/jits-default/members.typ");
+const PN: &str = include_str!("../templates/jits-default/pn.typ");
+const CLEARANCE: &str = include_str!("../templates/jits-default/clearance.typ");
+const STATEMENT: &str = include_str!("../templates/jits-default/statement.typ");
+const BALANCES: &str = include_str!("../templates/jits-default/balances.typ");
+const SOC: &str = include_str!("../templates/jits-default/soc.typ");
 const RECOVERY: &str = include_str!("../templates/jits-default/recovery.typ");
 
 const FONTS: [&[u8]; 4] = [
@@ -65,6 +70,11 @@ fn compile(template: &str, data: &Value, mut files: Vec<(String, Vec<u8>)>) -> R
         "lr" => LR,
         "crr" => CRR,
         "members" => MEMBERS,
+        "pn" => PN,
+        "clearance" => CLEARANCE,
+        "statement" => STATEMENT,
+        "balances" => BALANCES,
+        "soc" => SOC,
         "recovery" => RECOVERY,
         other => return Err(internal(format!("no template named {other}"))),
     };

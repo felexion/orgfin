@@ -129,8 +129,16 @@ export function EndModal({ session: s, onClose }: { session: SessionDetail; onCl
       onClose={onClose}
       onSubmit={async () => {
         if (cash === null) throw new Error("Count the cash and enter it.");
-        const { backupProblem } = await api.endSession(s.id, cash);
-        done("Session ended. The member list can be exported now.");
+        const { backupProblem } = await api.endSession(
+          s.id,
+          cash,
+          way === "pieces"
+            ? CASH.map((c): [number, number] => [c, Number(pieces[c] ?? 0)]).filter(
+                ([, n]) => n > 0,
+              )
+            : [],
+        );
+        done("Session ended. Its Summary of Collection can be printed now.");
         if (backupProblem)
           notifications.show({
             title: "No backup was made",
