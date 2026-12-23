@@ -8,3 +8,4 @@ node_modules/
 /app/src-tauri/gen/
 /docs/.vitepress/cache/
 /docs/.vitepress/dist/
+/app/src-tauri/licenses/third-party.txt

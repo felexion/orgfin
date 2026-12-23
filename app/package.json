@@ -9,6 +9,7 @@
     "check": "biome check . && tsc --noEmit",
     "fix": "biome check --write .",
     "test": "vitest run",
+    "licenses": "node scripts/licenses.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
