@@ -12,7 +12,7 @@ Everything is on your computer, in this folder:
 | File or folder | What it holds |
 | --- | --- |
 | `orgfin.sqlite` | the books |
-| `attachments` | issued DVs, attached files and letterhead images |
+| `attachments` | issued documents, attached files and letterhead images |
 | `backups` | automatic backups |
 | `login.json` | the username and a hash of the password |
 | `viewed` | copies opened for viewing, emptied when OrgFin locks or starts |
@@ -43,14 +43,25 @@ Automatic backups are made when an enrollment session ends, before a restore, an
 
 ## Members' personal information
 
-Student IDs, names, year levels and payments are personal information under the Data Privacy Act of 2012 (RA 10173).
+Student IDs, names, courses, year levels and payments are personal information under the Data Privacy Act of 2012 (RA 10173).
 
-- Tell students what is recorded and why. The member form shows a short notice you can read to them.
-- They may ask to see or correct their details. Use **Edit** in the member list.
+- Tell students what is recorded and why. OrgFin [prints a notice](/manual/settings#privacy) for them, and the member form shows a short one you can read out.
+- They may ask to see, copy or correct their details. Use **Data** and **Edit** in the member list.
 - The exported member list says whether each person paid in full or in part, never how much.
 - An exported list is an ordinary file with no password. Give it only to the Secretary General and delete copies you no longer need.
 - Scans you attach may hold personal information too, and they go into every backup.
 
-Exporting one member's data and removing old members' details are planned for v1.0.
+### Removing old details
 
-This page describes the software. It is not legal advice.
+You set how many years to keep the details of a former member. After that, and only when nothing is owed, you can remove them for good.
+
+| Removed | Stays |
+| --- | --- |
+| The name and the student ID | Every amount, date and receipt number |
+| Explanations and approvals on notes | The course and year level of each semester, without a name |
+| The stored PDFs of the member's notes, clearances and statements | Numbered lists already issued, printed papers and attached scans |
+| Their name in OrgFin's record of changes | Reasons that officers typed when they corrected an entry or waived a fine |
+
+**Backups made before the removal still have everything, and restoring one brings the details back.** Delete the ones you no longer need.
+
+The [checklist for the organization](/legal/organization) covers consent, sharing and a lost laptop. This page describes the software. It is not legal advice.

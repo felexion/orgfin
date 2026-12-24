@@ -3,6 +3,33 @@
 
 What changed in each published version of OrgFin. The section of a version is also its release notes on GitHub.
 
+## [0.3.0-alpha.1]
+
+The first of several test versions on the way to 0.3.0. Books made with 0.2.0 open in it. OrgFin makes a backup first, then updates them. They can't be opened with 0.2.0 afterwards.
+
+### New
+
+- **Courses.** List any number of courses, each with its own tracks, during setup or in Settings. The course is on each member and each semester's enrollment, in the lists and their filters, and on the member list, promissory notes, clearances and statements. The member list and the enrollment session count members by course, and the Excel imports read it.
+- **Set the course of many members** at once, on the Members page. Members from 0.2.0 have no course yet.
+- **Sort any list** by clicking its column headings. Each list remembers its order.
+- **Search** with Ctrl+K also finds booklet receipts, promissory notes and events, and opens the resolution you choose.
+- **Terms, privacy and licenses** under Help and on the website, with a data privacy checklist for the organization. They are drafts written with AI help, not legal advice.
+- **A privacy notice for members** to print, with your contact and how long you keep details.
+- **A member's data:** save a copy of everything recorded about one member, and remove a former member's details once the years you set have passed and nothing is owed.
+
+### Fixed
+
+- Closing an expense now returns what is left of its budget to the fund. Before, the Funds page showed less **Free to budget** than there was. Expenses you already closed are corrected when the books are updated.
+
+### Check after updating
+
+- List your courses in **Settings**, then match the tracks you typed by hand.
+- Set the contact and the years in **Settings**, under **Privacy**, before you print the notice.
+
+### Limits
+
+It still holds one semester, and the limits of 0.2.0-alpha.1 below still apply. Keep your paper records. The books on the computer are not encrypted.
+
 ## [0.2.0-alpha.1]
 
 The first published version. It is a test version for Windows, for student organization treasurers who want to try OrgFin and say what is wrong with it.

@@ -33,11 +33,17 @@ OrgFin reminds you when:
 
 Press **Ctrl+K** or click **Search** in the sidebar. Type a name, a number or a title. Use the arrow keys to choose a result and press **Enter** to open it.
 
+It finds members, booklet receipts, events, promissory notes, resolutions, expenses, printed documents and pages of this manual.
+
 ![Search results for the word tech](/screens/search.png)
+
+## Sort a list
+
+Click a column heading to sort the list by it, and click again to reverse the order. A heading with several words, such as **Member, ID, Course, Year**, sorts by the word you click. Each list remembers its order.
 
 ## Help inside OrgFin
 
-The **Help** page has this manual, and it works without the internet.
+The **Help** page has this manual, the [terms](/legal/terms), the [privacy notice](/legal/privacy) and the [licenses](/legal/credits). It works without the internet.
 
 **Check for updates** on the same page tells you if a newer version is out. OrgFin connects to GitHub only when you click it, and never installs anything by itself. See [how to update](/installation/update).
 
@@ -62,5 +68,7 @@ The sign-in keeps other people out of the app window. It does not encrypt the bo
 | LR | Liquidation Report, which shows how the released cash was spent |
 | CRR | Cash Return Receipt, for unspent cash that came back |
 | ML | A numbered member list |
+| MD | A numbered copy of one member's data |
+| MPN | The privacy notice that the organization gives to members |
 | Contingency | An extra percentage added to an expense for small surprises |
 | Undo | A second entry that reverses the first. Both stay in the records |

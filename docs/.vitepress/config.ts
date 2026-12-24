@@ -24,6 +24,7 @@ export default defineConfig({
         activeMatch: "^/(documentation/|schema|v1-cut-line)",
       },
       { text: "User Manual", link: "/manual/", activeMatch: "^/manual/" },
+      { text: "Legal", link: "/legal/terms", activeMatch: "^/legal/" },
     ],
     sidebar: [
       {
@@ -59,6 +60,15 @@ export default defineConfig({
           { text: "Backup and restore", link: "/manual/backup" },
           { text: "Settings", link: "/manual/settings" },
           { text: "Fix a problem", link: "/manual/problems" },
+        ],
+      },
+      {
+        text: "Legal",
+        items: [
+          { text: "Terms of Use", link: "/legal/terms" },
+          { text: "Privacy Notice of the app", link: "/legal/privacy" },
+          { text: "Data privacy checklist", link: "/legal/organization" },
+          { text: "Credits and licenses", link: "/legal/credits" },
         ],
       },
     ],

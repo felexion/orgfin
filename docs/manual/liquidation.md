@@ -42,7 +42,7 @@ The receipts cannot add up to more than what was released. Reimbursing a payee w
 
 ## Record the adoption
 
-After a meeting adopts the report, click **Record the adoption** and enter the date of the meeting. This closes the expense.
+After a meeting adopts the report, click **Record the adoption** and enter the date of the meeting. This closes the expense, and returns what is left of its budget to the fund.
 
 ## Fix a mistake
 

@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.0--alpha.1-b3541e" alt="Version 0.2.0-alpha.1"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.0--alpha.1-b3541e" alt="Version 0.3.0-alpha.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-1f8a5b" alt="License: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/platform-Windows-1d6fa5" alt="Platform: Windows">
   <br>
@@ -18,7 +18,7 @@ OrgFin is a free, open-source, offline desktop app for a student organization's 
 
 OrgFin was created by Philip Bentoso, who designs and maintains it.
 
-> **Early test version.** `v0.2.0-alpha.1` is for treasurers who want to try OrgFin on Windows. It holds one semester, and reimbursements and financial statements are not in it yet, so keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
+> **Early test version.** `v0.3.0-alpha.1` is for treasurers who want to try OrgFin on Windows. It holds one semester, and reimbursements and financial statements are not in it yet, so keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
 
 ## What it does
 
@@ -29,6 +29,8 @@ OrgFin was created by Philip Bentoso, who designs and maintains it.
 - **Events and fines:** records who missed a sign-in or sign-out, collects or waives the fines, and imports an Excel fines sheet.
 - **Promissory notes and clearance:** tracks who still owes, takes on-time and late payments, and prints the Financial Clearance.
 - **Member list:** exports who enrolled for the Secretary General, as Excel or PDF, without amounts.
+- **Courses:** any number of them, each with its own tracks, on every list and printed form.
+- **Members' data:** prints a privacy notice, gives a member a copy of their data, and removes old details when they are no longer needed.
 - **Attached files:** keeps scans with resolutions and expenses.
 - **Help:** has the user manual inside the app, without the internet.
 - **Encrypted backups:** saves the books to one file that only the backup passphrase opens.
@@ -52,7 +54,9 @@ The username and an Argon2id hash of the password are in `login.json` in the dat
 
 The books live in `%APPDATA%\io.github.felexion.orgfin` as an ordinary, unencrypted SQLite database, readable by anyone who can use that Windows account. Backups (`.orgfin`) are encrypted with a passphrase in the [age](https://age-encryption.org) format. The passphrase is kept in Windows Credential Manager and printed on a recovery sheet for the Adviser. If both are lost, nobody can open the backups.
 
-Member records are personal information under the Data Privacy Act of 2012 (RA 10173). The exported member list shows who enrolled and whether they paid in full or in part, never the amounts. Exports are ordinary files: give them only to the Secretary General and delete the copies you no longer need.
+Member records are personal information under the Data Privacy Act of 2012 (RA 10173). The exported member list shows who enrolled and whether they paid in full or in part, never the amounts. Exports are ordinary files: give them only to the Secretary General and delete the copies you no longer need. OrgFin can give a member a copy of their data, and remove a former member's details after the years the organization sets.
+
+The [Terms of Use](docs/legal/terms.md), the [Privacy Notice of the app](docs/legal/privacy.md) and a [data privacy checklist for the organization](docs/legal/organization.md) are also under Help in the app. They are drafts written with AI help, not legal advice.
 
 ## Tech stack
 
@@ -76,7 +80,7 @@ crates/orgfin-db/    SQLite schema (ordered migrations), the money API, the ledg
                      guard and document numbering
 crates/orgfin-app/   Everything the app does, without a window: setup, resolutions,
                      expenses, enrollment, files, templates, sign-in and backups
-docs/                Documentation site (VitePress): installation, documentation, user manual
+docs/                Documentation site (VitePress): installation, documentation, user manual, legal pages
 docs/schema.md       How the data model works and the pressure tests behind it
 docs/v1-cut-line.md  What ships in which release
 assets/              README banner
@@ -120,7 +124,7 @@ To change the app icon, replace `app/icon.png`, run `pnpm tauri icon icon.png -o
 
 Pull requests go to the `develop` branch, where `.github/workflows/checks.yml` tests them. `main` holds reviewed releases. Report a vulnerability as [`SECURITY.md`](SECURITY.md) says, not as an issue.
 
-A version tag on `main`, such as `v0.2.0-alpha.1`, builds the installer and its checksum into a draft release, with that version's section of `CHANGELOG.md` as the notes. The maintainer tries it, then publishes it.
+A version tag on `main`, such as `v0.3.0-alpha.1`, builds the installer and its checksum into a draft release, with that version's section of `CHANGELOG.md` as the notes. The maintainer tries it, then publishes it.
 
 ## Use of AI
 
