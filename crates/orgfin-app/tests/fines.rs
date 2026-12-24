@@ -25,7 +25,9 @@ fn member(a: &mut App, id: &str, last: &str, first: &str) -> i64 {
             middle_name: None,
             suffix: None,
             year_level: "1".into(),
-            track: None,
+            course_id: None,
+            track_id: None,
+            old_track: None,
         },
     )
     .unwrap()

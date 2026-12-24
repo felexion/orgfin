@@ -52,7 +52,9 @@ fn member(a: &mut App, id: &str, last: &str, first: &str, year: &str) -> i64 {
             middle_name: None,
             suffix: None,
             year_level: year.into(),
-            track: None,
+            course_id: None,
+            track_id: None,
+            old_track: None,
         },
     )
     .unwrap()
@@ -265,7 +267,9 @@ fn members_are_one_per_student_id() {
         middle_name: None,
         suffix: None,
         year_level: "2".into(),
-        track: None,
+        course_id: None,
+        track_id: None,
+        old_track: None,
     };
     refused(enrollment::save_member(a.db(), &again), "already belongs");
     again.id = Some(ana);

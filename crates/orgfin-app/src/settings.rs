@@ -10,6 +10,7 @@ use serde_json::json;
 use crate::common::{
     audit, check_order, clean, now, open_semester, parse_date, required, rule, Res,
 };
+use crate::courses::{self, Course, CourseInput};
 use crate::store::{read_image, Store};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,6 +24,10 @@ pub struct Organization {
     pub contingency_bp: i64,
     pub receipt_due_days: i64,
     pub liquidation_due_days: i64,
+    /// Who members ask about their data, as the privacy notice prints it.
+    pub privacy_contact: Option<String>,
+    /// How long a member's details are kept after their last record.
+    pub retention_years: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -84,6 +89,7 @@ pub struct PageSetup {
 #[serde(rename_all = "camelCase")]
 pub struct SetupInput {
     pub organization: Organization,
+    pub courses: Vec<CourseInput>,
     pub academic_year: AcademicYear,
     pub semester: SemesterInput,
     pub officers: Vec<Officer>,
@@ -164,6 +170,9 @@ fn check_organization(o: &Organization) -> Res<()> {
     }
     if o.receipt_due_days < 0 || o.liquidation_due_days < 0 {
         return Err(rule("Deadlines can't be negative."));
+    }
+    if o.retention_years.is_some_and(|y| !(0..=50).contains(&y)) {
+        return Err(rule("Keep members' details for 0 to 50 years."));
     }
     Ok(())
 }
@@ -291,6 +300,12 @@ pub fn setup(conn: &mut Connection, input: &SetupInput) -> Res<()> {
         params![ay, s.term, s.starts_on, s.ends_on, enrollment_ends],
     )?;
     let sem = tx.last_insert_rowid();
+    if o.retention_years.is_some() || clean(&o.privacy_contact).is_some() {
+        write_privacy(&tx, o)?;
+    }
+    if !input.courses.is_empty() {
+        courses::write(&tx, &input.courses)?;
+    }
     write_officers(&tx, ay, &input.officers)?;
     for (i, f) in input.funds.iter().enumerate() {
         insert_fund(&tx, sem, f, i as i64)?;
@@ -308,6 +323,14 @@ pub fn setup(conn: &mut Connection, input: &SetupInput) -> Res<()> {
     let after = serde_json::to_value(input)?;
     audit(&tx, "setup", "org", Some(1), None, Some(after))?;
     tx.commit()?;
+    Ok(())
+}
+
+fn write_privacy(conn: &Connection, o: &Organization) -> Res<()> {
+    conn.execute(
+        "UPDATE org SET privacy_contact = ?1, retention_years = ?2",
+        params![clean(&o.privacy_contact), o.retention_years],
+    )?;
     Ok(())
 }
 
@@ -472,6 +495,7 @@ pub struct Images {
 pub struct Settings {
     pub appearance: Appearance,
     pub organization: Organization,
+    pub courses: Vec<Course>,
     pub academic_year: AcademicYear,
     pub semester: SemesterInput,
     pub officers: Vec<OfficerRow>,
@@ -488,7 +512,7 @@ pub fn settings(conn: &Connection) -> Res<Settings> {
     let sem = open_semester(conn)?;
     let organization = conn.query_row(
         "SELECT name, short_code, parent_unit, institution, contact, contingency_bp, receipt_due_days,
-                liquidation_due_days FROM org",
+                liquidation_due_days, privacy_contact, retention_years FROM org",
         [],
         |r| {
             Ok(Organization {
@@ -500,6 +524,8 @@ pub fn settings(conn: &Connection) -> Res<Settings> {
                 contingency_bp: r.get(5)?,
                 receipt_due_days: r.get(6)?,
                 liquidation_due_days: r.get(7)?,
+                privacy_contact: r.get(8)?,
+                retention_years: r.get(9)?,
             })
         },
     )?;
@@ -602,6 +628,7 @@ pub fn settings(conn: &Connection) -> Res<Settings> {
     Ok(Settings {
         appearance: appearance(conn)?,
         organization,
+        courses: courses::list(conn)?,
         academic_year,
         semester,
         officers,
@@ -673,6 +700,7 @@ pub fn save_settings(conn: &mut Connection, input: &SettingsInput) -> Res<()> {
             o.liquidation_due_days
         ],
     )?;
+    write_privacy(&tx, o)?;
     write_officers(&tx, sem.ay_id, &input.officers)?;
     write_page(&tx, &input.page)?;
 

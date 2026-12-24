@@ -42,25 +42,34 @@
 #table(
   columns: (auto, auto, 1fr, auto, auto, auto, auto, auto),
   align: (right, left, left, left, left, left, left, left),
-  table.header([*No.*], [*Student ID*], [*Name*], [*Year*], [*Track*], [*Enrolled*], [*Receipt no.*], [*Status*]),
+  table.header([*No.*], [*Student ID*], [*Name*], [*Course and track*], [*Year*], [*Enrolled*], [*Receipt no.*], [*Status*]),
   ..d.rows.enumerate().map(((i, r)) => (
-    [#(i + 1)], [#r.studentId], [#r.name], [#r.year], [#r.track], [#r.enrolledOn], [#r.receipts], [#r.status],
+    [#(i + 1)], [#r.studentId], [#r.name], [#(r.course, r.track).filter(x => x != "").join(", ")], [#r.year],
+    [#r.enrolledOn], [#r.receipts], [#r.status],
   )).flatten(),
 )
 
 #set text(size: 10pt)
 #v(6pt)
 #block(breakable: false)[
-  #table(
+  #let counts(what, list) = table(
     columns: (auto, auto, auto, auto),
     align: (left, right, right, right),
-    [*Year level*], [*Paid in full*], [*Partly paid*], [*Total*],
-    ..d.summary.map(((year, full, partial)) => ([#year], [#full], [#partial], [#(full + partial)])).flatten(),
+    [*#what*], [*Paid in full*], [*Partly paid*], [*Total*],
+    ..list.map(((name, full, partial)) => ([#name], [#full], [#partial], [#(full + partial)])).flatten(),
     [*Total*],
-    [*#d.summary.map(s => s.at(1)).sum()*],
-    [*#d.summary.map(s => s.at(2)).sum()*],
+    [*#list.map(s => s.at(1)).sum()*],
+    [*#list.map(s => s.at(2)).sum()*],
     [*#d.rows.len()*],
   )
+  #set text(size: 9pt)
+  #if d.courses.len() == 0 { counts("Year level", d.summary) } else {
+    grid(
+      columns: 2,
+      column-gutter: 8mm,
+      counts("Year level", d.summary), counts("Course", d.courses),
+    )
+  }
 
   #v(10pt)
   #let sign(label, name, title) = [

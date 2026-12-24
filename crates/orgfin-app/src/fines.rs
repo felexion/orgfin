@@ -59,6 +59,7 @@ pub struct FinesRow {
     pub student_id: Option<String>,
     pub name: String,
     pub year_level: Option<String>,
+    pub course: Option<String>,
     pub marks: Vec<Mark>,
     /// Every fine of the semester that is not waived.
     pub charged: i64,
@@ -133,7 +134,9 @@ pub fn sheet(conn: &Connection) -> Res<FinesSheet> {
     }
     let rows: Vec<FinesRow> = conn
         .prepare(
-            "SELECT id, student_id, last_name, first_name, middle_name, suffix, year_level FROM member
+            "SELECT id, student_id, last_name, first_name, middle_name, suffix, year_level,
+                    (SELECT name FROM course WHERE id = course_id)
+               FROM member
               WHERE anonymized_at IS NULL
               ORDER BY last_name COLLATE NOCASE, first_name COLLATE NOCASE, id",
         )?
@@ -147,6 +150,7 @@ pub fn sheet(conn: &Connection) -> Res<FinesSheet> {
                 student_id: r.get(1)?,
                 name: full_name(&last, &first, middle.as_deref(), suffix.as_deref()),
                 year_level: r.get(6)?,
+                course: r.get(7)?,
                 charged: marks.iter().map(|m| m.amount).sum(),
                 paid: marks.iter().map(|m| m.paid).sum(),
                 marks,

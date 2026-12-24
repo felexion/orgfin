@@ -218,6 +218,8 @@ pub struct ExpenseRow {
     pub payee: String,
     pub resolution: Option<String>,
     pub dv_number: Option<String>,
+    /// Of the DV, or the day the expense was added when it has none.
+    pub date: String,
     pub total: i64,
     pub activity_ends_on: Option<String>,
     pub released_on: Option<String>,
@@ -229,7 +231,7 @@ pub fn list_expenses(conn: &Connection) -> Res<Vec<ExpenseRow>> {
         .prepare(
             "SELECT x.id, s.stage, p.name, x.payee_name, r.number, d.number,
                     (SELECT COALESCE(SUM(amount), 0) FROM expense_line WHERE expense_id = x.id),
-                    x.activity_ends_on, x.released_on
+                    x.activity_ends_on, x.released_on, COALESCE(d.issued_on, substr(x.created_at, 1, 10))
                FROM expense x
                JOIN expense_status s ON s.expense_id = x.id
                JOIN project p ON p.id = x.project_id
@@ -248,6 +250,7 @@ pub fn list_expenses(conn: &Connection) -> Res<Vec<ExpenseRow>> {
                 total: r.get(6)?,
                 activity_ends_on: r.get(7)?,
                 released_on: r.get(8)?,
+                date: r.get(9)?,
             })
         })?
         .collect::<Result<_, _>>()?;

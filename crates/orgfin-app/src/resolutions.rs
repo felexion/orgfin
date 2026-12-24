@@ -543,6 +543,18 @@ pub fn reverse_allocation(conn: &mut Connection, id: i64, date: &str, reason: &s
     if kind == "reversal" || reversed {
         return Err(rule("That allocation is already undone."));
     }
+    let closed: bool = tx.query_row(
+        "SELECT ?1 = 'closeout' OR EXISTS (
+             SELECT 1 FROM expense x JOIN allocation_line l ON l.project_id = x.project_id
+              WHERE x.resolution_id = ?2 AND x.closed_on IS NOT NULL AND l.entry_id = ?3)",
+        params![kind, resolution, id],
+        |r| r.get(0),
+    )?;
+    if closed {
+        return Err(rule(
+            "The expense under this budget is closed and its leftover was returned, so the budget is final.",
+        ));
+    }
     check_order("The allocation", &entry_date, "The date", date)?;
     tx.execute(
         "INSERT INTO allocation_entry (semester_id, kind, entry_date, resolution_id, reverses_id, memo, created_at)

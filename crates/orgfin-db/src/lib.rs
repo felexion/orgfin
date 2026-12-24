@@ -32,13 +32,24 @@ pub const MIGRATION_SCRIPTS: &[&str] = &[
     include_str!("../migrations/0005_liquidation.sql"),
     include_str!("../migrations/0006_fines.sql"),
     include_str!("../migrations/0007_notes.sql"),
+    include_str!("../migrations/0008_members.sql"),
 ];
+
+/// The script after which expenses that are already closed return their
+/// leftover budget.
+const CLOSEOUT_SCRIPT: usize = 8;
 
 /// Schema version this build understands (SQLite `user_version`).
 pub const SCHEMA_VERSION: usize = MIGRATION_SCRIPTS.len();
 
 pub fn migrations() -> Migrations<'static> {
-    Migrations::new(MIGRATION_SCRIPTS.iter().map(|sql| M::up(sql)).collect())
+    let steps = (1..).zip(MIGRATION_SCRIPTS).map(|(n, sql)| match n {
+        CLOSEOUT_SCRIPT => M::up_with_hook(sql, |tx: &rusqlite::Transaction| {
+            Ok(postings::close_out_past(tx)?)
+        }),
+        _ => M::up(sql),
+    });
+    Migrations::new(steps.collect())
 }
 
 #[derive(Debug)]

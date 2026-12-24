@@ -504,13 +504,14 @@ pub fn adopt_report(
         "UPDATE expense SET lr_adopted_on = ?1, closed_on = ?2 WHERE id = ?3",
         params![adopted_on, today, expense_id],
     )?;
+    let closeout = postings::close_out(&tx, expense_id, today, &now())?;
     audit(
         &tx,
         "adopt_lr",
         "expense",
         Some(expense_id),
         None,
-        Some(json!({ "adoptedOn": adopted_on, "closedOn": today })),
+        Some(json!({ "adoptedOn": adopted_on, "closedOn": today, "closeout": closeout })),
     )?;
     tx.commit()?;
     Ok(())

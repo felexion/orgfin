@@ -11,7 +11,9 @@ use orgfin_app::documents::{self, InCharge};
 use orgfin_app::expenses::{self, ExpenseInput, LineInput};
 use orgfin_app::liquidation::{self, ReceiptInput};
 use orgfin_app::overview;
-use orgfin_app::resolutions::{self, ProjectInput, ResolutionInput};
+use orgfin_app::resolutions::{
+    self, AllocationInput, AllocationLine, ProjectInput, ResolutionInput,
+};
 
 /// PHP 1,000.00 released, 600 from one fund and 400 from another.
 fn released() -> (App, i64) {
@@ -276,4 +278,123 @@ fn vouchers_are_listed_with_their_status() {
     assert_eq!(v.len(), 1);
     assert_eq!(v[0].status, "void");
     assert_eq!(v[0].void_reason.as_deref(), Some("wrong payee"));
+}
+
+/// Books where the resolution also set the budget: 700 from MF and 400 from
+/// SA for an expense of 600 and 400. A second resolution gave the project
+/// 300 more, and a second expense waits for 100 of it.
+fn budgeted() -> (App, i64) {
+    let (mut a, x) = released();
+    let project = expenses::get_expense(a.db(), x).unwrap().project_id;
+    let first = expenses::get_expense(a.db(), x)
+        .unwrap()
+        .resolution_id
+        .unwrap();
+    let second = resolutions::save_resolution(
+        a.db(),
+        &ResolutionInput {
+            id: None,
+            number: "22".into(),
+            title: "More".into(),
+            adopted_on: "2026-10-20".into(),
+            sponsor_name: None,
+            sponsor_position: None,
+            notes: None,
+            authorized_funds: vec![],
+        },
+    )
+    .unwrap();
+    for (resolution_id, amounts) in [
+        (first, &[("MF", 700_00), ("SA", 400_00)][..]),
+        (second, &[("MF", 300_00)][..]),
+    ] {
+        let lines = amounts
+            .iter()
+            .map(|(f, amount)| AllocationLine {
+                project_id: project,
+                fund_id: a.fund(f),
+                amount: *amount,
+            })
+            .collect();
+        let input = AllocationInput {
+            kind: "allocate".into(),
+            date: "2026-10-20".into(),
+            resolution_id,
+            memo: None,
+            lines,
+        };
+        resolutions::allocate(a.db(), &input, true).unwrap();
+    }
+    let shares = vec![Share {
+        fund_id: a.fund("MF"),
+        amount: 100_00,
+    }];
+    expenses::save_expense(
+        a.db(),
+        &ExpenseInput {
+            id: None,
+            project_id: project,
+            resolution_id: Some(second),
+            payee_name: "Fin Proponent".into(),
+            payee_position: None,
+            purpose: "Prizes".into(),
+            activity_starts_on: None,
+            activity_ends_on: None,
+            lines: vec![LineInput {
+                particulars: "Prizes".into(),
+                quantity_milli: None,
+                unit_cost: None,
+                amount: 100_00,
+            }],
+            contingency: false,
+            shares,
+        },
+    )
+    .unwrap();
+    (a, x)
+}
+
+/// Spends 900 of the 1,000 released, so 60 comes back to MF and 40 to SA.
+fn close(a: &mut App, x: i64) {
+    let store = a.store.clone();
+    liquidation::save_receipt(a.db(), &receipt(x, "2026-11-07", 900_00)).unwrap();
+    liquidation::finish_receipts(a.db(), &store, x, "2026-11-10", &InCharge::default()).unwrap();
+    liquidation::issue_report(a.db(), &store, x, "2026-11-12", &auditor()).unwrap();
+    liquidation::adopt_report(a.db(), x, "2026-11-18", "2026-11-20").unwrap();
+}
+
+fn reserved(a: &mut App) -> [i64; 2] {
+    ["MF", "SA"].map(|f| {
+        let (cash, free) = a.balance(f);
+        cash - free
+    })
+}
+
+#[test]
+fn closing_frees_the_leftover_budget() {
+    let (mut a, x) = budgeted();
+    // Budgets of 1,000 and 400, with 600 and 400 released.
+    assert_eq!(reserved(&mut a), [400_00, 0]);
+    close(&mut a, x);
+    // The second resolution's 300 stays for the expense that waits for it.
+    assert_eq!(reserved(&mut a), [300_00, 0]);
+    let rows = resolutions::list_allocations(a.db()).unwrap();
+    assert_eq!(rows[0].kind, "closeout");
+    assert_eq!(
+        rows[0].lines.iter().map(|l| l.amount).collect::<Vec<_>>(),
+        [-160_00, -40_00]
+    );
+    refused(
+        resolutions::reverse_allocation(a.db(), rows[0].id, "2026-11-21", "oops"),
+        "budget is final",
+    );
+    let first = rows
+        .iter()
+        .find(|r| r.lines.len() == 2 && r.kind == "allocate")
+        .unwrap()
+        .id;
+    refused(
+        resolutions::reverse_allocation(a.db(), first, "2026-11-21", "oops"),
+        "budget is final",
+    );
 }

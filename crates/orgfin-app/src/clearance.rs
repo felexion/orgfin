@@ -51,6 +51,7 @@ pub struct Standing {
     pub student_id: Option<String>,
     pub name: String,
     pub year_level: Option<String>,
+    pub course: Option<String>,
     /// Paid something of this semester's fees.
     pub enrolled: bool,
     pub debts: Vec<Debt>,
@@ -59,7 +60,7 @@ pub struct Standing {
     pub clearance: Option<Paper>,
 }
 
-fn debts(conn: &Connection) -> Res<HashMap<i64, Vec<Debt>>> {
+pub(crate) fn debts(conn: &Connection) -> Res<HashMap<i64, Vec<Debt>>> {
     let mut out: HashMap<i64, Vec<Debt>> = HashMap::new();
     // A balance with a note on it is listed once, as the note.
     let mut stmt = conn.prepare(
@@ -168,7 +169,7 @@ pub fn list(conn: &Connection) -> Res<Vec<Standing>> {
     let rows = conn
         .prepare(
             "SELECT m.id, m.student_id, m.last_name, m.first_name, m.middle_name, m.suffix, m.year_level,
-                    COALESCE(b.paid, 0) > 0
+                    COALESCE(b.paid, 0) > 0, (SELECT name FROM course WHERE id = m.course_id)
                FROM member m LEFT JOIN enrollment_balance b ON b.member_id = m.id AND b.semester_id = ?1
               WHERE m.anonymized_at IS NULL
               ORDER BY m.last_name COLLATE NOCASE, m.first_name COLLATE NOCASE, m.id",
@@ -184,6 +185,7 @@ pub fn list(conn: &Connection) -> Res<Vec<Standing>> {
                 name: full_name(&last, &first, middle.as_deref(), suffix.as_deref()),
                 year_level: r.get(6)?,
                 enrolled: r.get(7)?,
+                course: r.get(8)?,
                 owed: debts.iter().map(|d| d.amount).sum(),
                 debts,
                 clearance: papers.remove(&member_id),
@@ -279,6 +281,7 @@ struct Line {
     student_id: String,
     name: String,
     year: &'static str,
+    course: String,
     debt: Debt,
 }
 
@@ -301,10 +304,12 @@ pub fn export(
         .flat_map(|s| {
             let year = year_label(s.year_level.as_deref());
             let (id, name) = (s.student_id.unwrap_or_default(), s.name);
+            let course = s.course.unwrap_or_default();
             s.debts.into_iter().map(move |debt| Line {
                 student_id: id.clone(),
                 name: name.clone(),
                 year,
+                course: course.clone(),
                 debt,
             })
         })
@@ -336,6 +341,7 @@ pub fn export(
                     row["studentId"] = json!(l.student_id);
                     row["name"] = json!(l.name);
                     row["year"] = json!(l.year);
+                    row["course"] = json!(l.course);
                     row
                 })
                 .collect();
@@ -374,9 +380,10 @@ fn xlsx(
     number: &str,
     today: &str,
 ) -> Res<Vec<u8>> {
-    const COLUMNS: [(&str, f64); 7] = [
+    const COLUMNS: [(&str, f64); 8] = [
         ("Student ID", 16.0),
         ("Name", 32.0),
+        ("Course", 16.0),
         ("Year level", 12.0),
         ("What is owed", 48.0),
         ("Since", 14.0),
@@ -408,6 +415,7 @@ fn xlsx(
         for (c, text) in (0u16..).zip([
             l.student_id.as_str(),
             &l.name,
+            &l.course,
             l.year,
             &l.debt.what,
             &l.debt.since,
@@ -415,11 +423,11 @@ fn xlsx(
         ]) {
             sheet.write_string(row, c, text)?;
         }
-        sheet.write_number_with_format(row, 6, l.debt.amount as f64 / 100.0, &money)?;
+        sheet.write_number_with_format(row, 7, l.debt.amount as f64 / 100.0, &money)?;
     }
     let last = TOP + lines.len() as u32;
-    sheet.write_string_with_format(last + 1, 5, "Total", &bold)?;
-    sheet.write_number_with_format(last + 1, 6, owed as f64 / 100.0, &sum)?;
+    sheet.write_string_with_format(last + 1, 6, "Total", &bold)?;
+    sheet.write_number_with_format(last + 1, 7, owed as f64 / 100.0, &sum)?;
     sheet.autofilter(TOP, 0, last, COLUMNS.len() as u16 - 1)?;
     sheet.set_freeze_panes(TOP + 1, 0)?;
     sheet.set_landscape();

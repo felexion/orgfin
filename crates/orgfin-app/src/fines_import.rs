@@ -15,9 +15,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::common::{audit, open_semester, rule, Res};
+use crate::courses;
 use crate::fines::{
     event_named, find_event, member_name, put_mark, write_event, EventInput, MarkInput, Put,
 };
+use crate::notes_import::split_year;
 use crate::text::php;
 use crate::workbook::{
     amount, column_label, members, name_key, open, squash, text, unreadable, Cell, Column, Members,
@@ -35,7 +37,10 @@ pub struct Layout {
     /// The whole name, or the last name when `first_name_column` is set.
     pub name_column: Option<u32>,
     pub first_name_column: Option<u32>,
-    /// The three columns are the treasurer's choice, so none is guessed.
+    /// Gives a course to members who have none.
+    #[serde(default)]
+    pub course_column: Option<u32>,
+    /// The columns are the treasurer's choice, so none is guessed.
     #[serde(default)]
     pub chosen: bool,
 }
@@ -99,6 +104,7 @@ struct Line {
     row: u32,
     id: String,
     name: String,
+    course: String,
     /// One pair for each block.
     cells: Vec<(Cell, Cell)>,
     /// The sheet's own TOTAL.
@@ -233,6 +239,7 @@ fn read(
         .map(|r| Line {
             row: r + 1,
             id: get(r, layout.id_column),
+            course: get(r, layout.course_column),
             name: match (get(r, layout.name_column), get(r, layout.first_name_column)) {
                 (last, first) if first.is_empty() => last,
                 (last, first) if last.is_empty() => first,
@@ -298,6 +305,7 @@ fn guess(
             ])
         })
         .or_else(|| free.iter().copied().find(|&c| squash(&title(c)) == "id"));
+    layout.course_column = titled(&["course", "program"]);
     layout.name_column = most(&|v| members.by_name.contains_key(&name_key(v)));
     layout.first_name_column = None;
     if layout.name_column.is_none() {
@@ -473,6 +481,8 @@ pub struct Imported {
     pub new_events: usize,
     /// Cells pairs written: one member at one event.
     pub written: usize,
+    /// Members who had no course and got the one in the file.
+    pub courses: usize,
     /// Left as they were, such as `Cruz, Ana: 1st General Assembly, already paid`.
     pub kept: Vec<String>,
 }
@@ -497,6 +507,7 @@ pub fn import(conn: &mut Connection, path: &Path, input: &ImportInput) -> Res<Im
     let mut out = Imported {
         new_events: 0,
         written: 0,
+        courses: 0,
         kept: Vec::new(),
     };
     let mut events = Vec::with_capacity(input.events.len());
@@ -534,6 +545,7 @@ pub fn import(conn: &mut Connection, path: &Path, input: &ImportInput) -> Res<Im
         }
         events.push((i, event));
     }
+    let courses = courses::list(&tx)?;
     let mut old = tx.prepare(
         "SELECT missed_sign_in, missed_sign_out FROM fine WHERE fine_event_id = ?1 AND member_id = ?2",
     )?;
@@ -547,6 +559,9 @@ pub fn import(conn: &mut Connection, path: &Path, input: &ImportInput) -> Res<Im
         let line = lines
             .get(&row)
             .ok_or_else(|| rule(format!("Row {row} is not in the file.")))?;
+        if let (_, Some(course)) = split_year(&line.course) {
+            out.courses += usize::from(courses::fill(&tx, &courses, member, &course)?);
+        }
         for (i, event) in &events {
             let (a, b) = &line.cells[*i];
             // An unreadable cell was pointed out in the preview.
