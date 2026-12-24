@@ -20,18 +20,19 @@ export function BeforeSetup({ onBack, onNext }: { onBack: () => void; onNext: ()
         <List spacing="xs">
           <List.Item>
             <b>OrgFin keeps records.</b> It is not an accountant or an auditor, and it comes without
-            warranty. This is a test version, so keep your paper records.
+            warranty. This is a test version, so keep complete paper records beside it.
           </List.Item>
           <List.Item>
-            <b>The books stay on this computer.</b> The makers of OrgFin receive nothing. The books
-            are not encrypted here, so keep a password on the Windows account.
+            <b>The books stay on this computer.</b> OrgFin sends no records or telemetry to its
+            developers. The books are not encrypted here, so keep a password on the Windows account.
           </List.Item>
           <List.Item>
-            <b>Backups are yours to make.</b> Nobody can open one without its passphrase.
+            <b>Backups are yours to make.</b> Each opens only with its passphrase, so print the
+            recovery sheet.
           </List.Item>
           <List.Item>
             <b>Members' details are personal information.</b> Your organization has duties under the
-            Data Privacy Act (RA 10173). OrgFin can print the notice for members.
+            Philippine Data Privacy Act of 2012 (RA 10173). OrgFin can print the notice for members.
           </List.Item>
         </List>
         <Group gap="xs">
@@ -69,6 +70,7 @@ export function BeforeSetup({ onBack, onNext }: { onBack: () => void; onNext: ()
                   else run(() => api.openWeb(`https://felexion.github.io/orgfin${href}`));
                 }}
               />
+              {page.slug === "legal/credits" && <Licenses />}
             </article>
           </div>
           <Problem text={error} />

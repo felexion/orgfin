@@ -15,11 +15,11 @@ OrgFin was created by Philip Bentoso, who designs and maintains it. The code and
 | Geist, the font of the app | SIL Open Font License 1.1 |
 | The other packages in the app | Their own open-source licenses, all listed in the app |
 
-Inside OrgFin, the **Help** page shows the full text of each. The installer also puts them in a `licenses` folder beside the app.
+In the app, open **Help**, then **Credits and licenses**, to read the full text of each without internet. The installer also puts them in a `licenses` folder beside the app. The license of OrgFin is also at [github.com/felexion/orgfin/blob/main/LICENSE](https://github.com/felexion/orgfin/blob/main/LICENSE).
 
 ## The source code
 
-The complete source code is on [GitHub](https://github.com/felexion/orgfin/tree/main). You may change it and share your version under the same license.
+The complete source code is at [github.com/felexion/orgfin](https://github.com/felexion/orgfin/tree/main). You may change it and share your version under the same license.
 
 ## Made with
 

@@ -14,7 +14,7 @@ The books are only on your computer. If it breaks or is lost, a backup is the on
 5. Delete the PDF.
 
 ::: danger
-Nobody can open a backup without its passphrase, including the people who make OrgFin.
+A backup opens only with its passphrase. If you lose both the passphrase and the Windows account where you set it, nobody can open the backups, including the people who make OrgFin.
 :::
 
 ## Save a backup
