@@ -501,5 +501,9 @@ export function OpenNote({ id, onClose }: { id: number; onClose: () => void }) {
   ) : null;
 }
 
-export const yearOf = (x: { studentId: string | null; yearLevel: string | null }) =>
-  [x.studentId, YEARS[x.yearLevel ?? ""]].filter(Boolean).join(", ");
+/** The student ID, course and year under a name. */
+export const yearOf = (x: {
+  studentId: string | null;
+  course: string | null;
+  yearLevel: string | null;
+}) => [x.studentId, x.course, YEARS[x.yearLevel ?? ""]].filter(Boolean).join(", ");

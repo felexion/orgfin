@@ -21,7 +21,7 @@ import {
 import { standing, useFees, useMembers, YEARS } from "./Enrollment";
 import { blankMember, dateFor, MemberFields, meantFor } from "./EnrollmentForms";
 import { fromSearch } from "./enroll";
-import { OpenNote } from "./NotesForms";
+import { OpenNote, yearOf } from "./NotesForms";
 
 export interface Paid {
   member: number;
@@ -58,6 +58,7 @@ export function PaymentDesk({
   const [changing, setChanging] = useState(false);
   const m = members.data?.find((x) => String(x.id) === member);
   const meant = meantFor(session.day);
+  const courseOf = new Map(members.data?.map((x) => [String(x.id), x.course]));
 
   const clear = () => {
     setMember(null);
@@ -94,7 +95,7 @@ export function PaymentDesk({
                 <Select
                   id={LINE}
                   label="Student"
-                  placeholder="Type a name or student ID"
+                  placeholder="Type a name, student ID or course"
                   searchable
                   autoFocus
                   openOnFocus={false}
@@ -118,7 +119,9 @@ export function PaymentDesk({
                       (o) =>
                         "value" in o &&
                         o.value !== NEW &&
-                        words.every((w) => o.label.toLowerCase().includes(w)),
+                        words.every((w) =>
+                          `${o.label} ${courseOf.get(o.value) ?? ""}`.toLowerCase().includes(w),
+                        ),
                     );
                     const last = options.filter((o) => "value" in o && o.value === NEW);
                     return [...found.slice(0, 20), ...last];
@@ -136,9 +139,7 @@ export function PaymentDesk({
                       <Group justify="space-between" wrap="nowrap" w="100%" gap="sm">
                         <div className="option">
                           {x.name}
-                          <small>
-                            {[x.studentId, YEARS[x.yearLevel ?? ""]].filter(Boolean).join(", ")}
-                          </small>
+                          <small>{yearOf(x)}</small>
                         </div>
                         <Chip tone={tone}>{label}</Chip>
                       </Group>

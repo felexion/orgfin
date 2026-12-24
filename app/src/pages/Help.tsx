@@ -2,10 +2,11 @@
 // The User Manual, and whether a newer OrgFin is out.
 
 import { Button, Group, Stack, Text } from "@mantine/core";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { api, type Update } from "../api";
 import { PageTitle, Panel, Problem, showDate, useAction } from "../ui";
-import { Blocks, MANUAL, target } from "./manual";
+import { Licenses } from "./Legal";
+import { Blocks, LEGAL, MANUAL, target } from "./manual";
 
 const DOWNLOADS = "https://github.com/felexion/orgfin/releases";
 
@@ -14,7 +15,7 @@ export function Help({ version, page }: { version: string; page: string | undefi
   const { error, run } = useAction();
   const text = useRef<HTMLElement>(null);
   const was = useRef(at);
-  const shown = MANUAL.find((m) => m.slug === at.slug) ?? MANUAL[0];
+  const shown = [...MANUAL, ...LEGAL].find((m) => m.slug === at.slug) ?? MANUAL[0];
   useEffect(() => {
     // Opening Help starts at its top; following a link goes to its place.
     if (was.current !== at)
@@ -33,22 +34,32 @@ export function Help({ version, page }: { version: string; page: string | undefi
         <Updates version={version} />
         <Problem text={error} />
         <div className="manual">
-          <nav aria-label="User Manual">
-            <h2>User Manual</h2>
-            {MANUAL.map((m) => (
-              <button
-                type="button"
-                key={m.slug}
-                aria-current={m === shown ? "page" : undefined}
-                onClick={() => setAt({ slug: m.slug, id: "" })}
-              >
-                {m.title}
-              </button>
+          <nav aria-label="Pages of Help">
+            {(
+              [
+                ["User Manual", MANUAL],
+                ["Legal", LEGAL],
+              ] as const
+            ).map(([part, pages]) => (
+              <Fragment key={part}>
+                <h2>{part}</h2>
+                {pages.map((m) => (
+                  <button
+                    type="button"
+                    key={m.slug}
+                    aria-current={m === shown ? "page" : undefined}
+                    onClick={() => setAt({ slug: m.slug, id: "" })}
+                  >
+                    {m.title}
+                  </button>
+                ))}
+              </Fragment>
             ))}
           </nav>
           <article ref={text}>
             <h2>{shown?.title}</h2>
             <Blocks blocks={shown?.blocks ?? []} follow={follow} />
+            {shown?.slug === "legal/credits" && <Licenses />}
           </article>
         </div>
       </Stack>

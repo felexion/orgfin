@@ -11,15 +11,25 @@ import {
   Select,
   Stack,
   Table,
+  type TableThProps,
   Text,
   TextInput,
   type TextInputProps,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  Fragment,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { api, type Fund, type Settings, type Share } from "./api";
 import { parsePesos, php, plain, sum } from "./money";
+import { click, type Order, remember, remembered, sorted, type Value } from "./sort";
 
 /** The local date, not UTC's. */
 export function today(): string {
@@ -454,6 +464,73 @@ export function ShareEditor({
         </Text>
       </Group>
     </Stack>
+  );
+}
+
+/**
+ * The order of a list, kept for the next visit. `head` draws a heading that
+ * sorts; one column can sort by several things, each with its own label.
+ */
+export function useSorted<T, K extends string>(list: string, columns: Record<K, (r: T) => Value>) {
+  const [order, setOrder] = useState<Order<K> | null>(() => {
+    const saved = remembered(list);
+    return saved && saved.by in columns ? (saved as Order<K>) : null;
+  });
+  const by = (key: K) => {
+    const next = click(order, key);
+    remember(list, next);
+    setOrder(next);
+  };
+  const head = (labels: Partial<Record<K, string>>, props: TableThProps = {}) => {
+    const keys = Object.keys(labels) as K[];
+    const own = order && keys.includes(order.by) ? order : null;
+    return (
+      <Table.Th {...props} aria-sort={own ? (own.down ? "descending" : "ascending") : undefined}>
+        {keys.map((key, i) => (
+          <Fragment key={key}>
+            {i > 0 && <span className="or">, </span>}
+            <button
+              type="button"
+              className="sort"
+              title={`Sort by ${labels[key]?.toLowerCase()}`}
+              onClick={() => by(key)}
+            >
+              {labels[key]}
+              {own?.by === key && <span aria-hidden>{own.down ? " ▼" : " ▲"}</span>}
+            </button>
+          </Fragment>
+        ))}
+      </Table.Th>
+    );
+  };
+  return { rows: (all: T[]) => sorted(all, columns, order), head };
+}
+
+/** Scrolls to the row that the search led to. */
+export const showRow = (row: HTMLElement | null) => row?.scrollIntoView({ block: "center" });
+
+/** Shows one course of several. Nothing is drawn when there is only one. */
+export function CourseFilter({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (course: string) => void;
+}) {
+  const courses = useSettings().data?.courses ?? [];
+  if (courses.length < 2) return null;
+  return (
+    <Select
+      w={170}
+      aria-label="Course"
+      allowDeselect={false}
+      data={[
+        { value: "", label: "Every course" },
+        ...courses.map((c) => ({ value: c.name, label: c.name })),
+      ]}
+      value={value}
+      onChange={(v) => onChange(v ?? "")}
+    />
   );
 }
 

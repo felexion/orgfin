@@ -29,6 +29,7 @@ import {
   showDate,
   type Tone,
   useSettings,
+  useSorted,
 } from "../ui";
 import { DocumentButtons } from "./Documents";
 import { ExpenseForm } from "./ExpenseForm";
@@ -64,21 +65,42 @@ const StageBadge = ({ stage }: { stage: Stage }) => (
   <Chip tone={STAGES[stage][1]}>{STAGES[stage][0]}</Chip>
 );
 
-export function ExpenseTable({ rows, go, empty }: { rows: ExpenseRow[]; go: Go; empty: string }) {
+const PLACE = Object.keys(STAGES);
+
+export function ExpenseTable({
+  list,
+  rows,
+  go,
+  empty,
+}: {
+  /** Which list this is, to remember its order. */
+  list: string;
+  rows: ExpenseRow[];
+  go: Go;
+  empty: string;
+}) {
+  const order = useSorted(list, {
+    project: (x: ExpenseRow) => x.project,
+    payee: (x) => x.payee,
+    number: (x) => x.dvNumber,
+    date: (x) => x.date,
+    amount: (x) => x.total,
+    stage: (x) => PLACE.indexOf(x.stage),
+  });
   return (
     <Table verticalSpacing="sm" highlightOnHover>
       <Table.Thead>
         <Table.Tr>
-          <Table.Th>Project</Table.Th>
-          <Table.Th>Payee</Table.Th>
-          <Table.Th>DV No.</Table.Th>
-          <Table.Th ta="right">Amount</Table.Th>
-          <Table.Th>Stage</Table.Th>
+          {order.head({ project: "Project" })}
+          {order.head({ payee: "Payee" })}
+          {order.head({ number: "DV No.", date: "Date" })}
+          {order.head({ amount: "Amount" }, { ta: "right" })}
+          {order.head({ stage: "Stage" })}
         </Table.Tr>
       </Table.Thead>
       <Table.Tbody>
         {rows.length === 0 && <Empty columns={5}>{empty}</Empty>}
-        {rows.map((x) => (
+        {order.rows(rows).map((x) => (
           <Table.Tr key={x.id}>
             <Table.Td>
               <Anchor component="button" ta="left" size="sm" onClick={() => go("expenses", x.id)}>
@@ -91,7 +113,12 @@ export function ExpenseTable({ rows, go, empty }: { rows: ExpenseRow[]; go: Go; 
               )}
             </Table.Td>
             <Table.Td>{x.payee}</Table.Td>
-            <Table.Td>{x.dvNumber}</Table.Td>
+            <Table.Td>
+              {x.dvNumber}
+              <Text size="xs" c="dimmed">
+                {x.dvNumber ? showDate(x.date) : `Added ${showDate(x.date)}`}
+              </Text>
+            </Table.Td>
             <Table.Td ta="right">
               <Money value={x.total} />
             </Table.Td>
@@ -128,7 +155,7 @@ export function Expenses({ go }: { go: Go }) {
       <Loaded query={list}>
         {(rows) => (
           <Panel title="Expenses" note="resolution, DV, release">
-            <ExpenseTable rows={rows} go={go} empty="No expenses yet." />
+            <ExpenseTable list="expenses" rows={rows} go={go} empty="No expenses yet." />
           </Panel>
         )}
       </Loaded>

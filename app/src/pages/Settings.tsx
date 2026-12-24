@@ -38,6 +38,7 @@ import {
   useAction,
   useSettings,
 } from "../ui";
+import { CourseFields, editable, OldTracks, toCourses } from "./Courses";
 import {
   FundFields,
   LocationFields,
@@ -46,6 +47,7 @@ import {
   PageFields,
 } from "./fields";
 import { NewPassword, same } from "./Login";
+import { PrivacyFields, PrivacyPanels } from "./MemberData";
 
 const PLACES = { bank: "Bank account", cash_on_hand: "Cash on Hand", petty_cash: "Petty Cash" };
 
@@ -84,66 +86,86 @@ function SettingsForm({
   const [adding, setAdding] = useState<"fund" | "place" | "category" | "login" | null>(null);
   const { busy, error, run } = useAction();
   const set = (part: Partial<SettingsInput>) => setV((o) => ({ ...o, ...part }));
-  const saveButton = (
-    <Stack gap="xs" align="flex-start" mt="lg">
-      <Text size="sm" c="dimmed">
-        Changes apply to documents issued from now on. Those already issued stay as they are.
-      </Text>
-      <Button type="submit" loading={busy}>
-        Save settings
-      </Button>
-      <Problem text={error} />
-    </Stack>
+  const form = (fields: React.ReactNode) => (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await run(() => api.saveSettings(v))) done("Settings saved.");
+      }}
+    >
+      {fields}
+      <Stack gap="xs" align="flex-start" mt="lg">
+        <Text size="sm" c="dimmed">
+          Changes apply to documents issued from now on. Those already issued stay as they are.
+        </Text>
+        <Button type="submit" loading={busy}>
+          Save settings
+        </Button>
+        <Problem text={error} />
+      </Stack>
+    </form>
   );
   return (
     <>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (await run(() => api.saveSettings(v))) done("Settings saved.");
-        }}
-      >
-        <Tabs defaultValue={tab ?? "organization"} keepMounted={false}>
-          <Tabs.List mb="md">
-            <Tabs.Tab value="organization">Organization</Tabs.Tab>
-            <Tabs.Tab value="appearance">Appearance</Tabs.Tab>
-            <Tabs.Tab value="officers">Officers</Tabs.Tab>
-            <Tabs.Tab value="documents">Documents</Tabs.Tab>
-            <Tabs.Tab value="funds">Funds and places</Tabs.Tab>
-            <Tabs.Tab value="login">Sign-in</Tabs.Tab>
-          </Tabs.List>
-          <Tabs.Panel value="organization" maw={700}>
+      <Tabs defaultValue={tab ?? "organization"} keepMounted={false}>
+        <Tabs.List mb="md">
+          <Tabs.Tab value="organization">Organization</Tabs.Tab>
+          <Tabs.Tab value="courses">Courses</Tabs.Tab>
+          <Tabs.Tab value="appearance">Appearance</Tabs.Tab>
+          <Tabs.Tab value="officers">Officers</Tabs.Tab>
+          <Tabs.Tab value="documents">Documents</Tabs.Tab>
+          <Tabs.Tab value="funds">Funds and places</Tabs.Tab>
+          <Tabs.Tab value="privacy">Privacy</Tabs.Tab>
+          <Tabs.Tab value="login">Sign-in</Tabs.Tab>
+        </Tabs.List>
+        <Tabs.Panel value="organization" maw={700}>
+          {form(
             <OrganizationFields
               value={v.organization}
               onChange={(organization) => set({ organization })}
-            />
-            {saveButton}
-          </Tabs.Panel>
-          <Tabs.Panel value="appearance" maw={700}>
-            <Looks settings={s} />
-          </Tabs.Panel>
-          <Tabs.Panel value="login" maw={700}>
-            <Panel title="Username and password" pad>
-              <Stack align="flex-start">
-                <Text size="sm">
-                  OrgFin asks for them every time it opens. Signed in as <b>{username}</b>.
-                </Text>
-                <Text size="sm" c="dimmed">
-                  This locks the screen. The books file itself is not encrypted yet, so keep a
-                  password on your Windows account too. If you forget this password, the backup
-                  passphrase sets a new one.
-                </Text>
-                <Button variant="default" onClick={() => setAdding("login")}>
-                  Change them
-                </Button>
-              </Stack>
-            </Panel>
-          </Tabs.Panel>
-          <Tabs.Panel value="officers" maw={800}>
-            <OfficerFields value={v.officers} onChange={(officers) => set({ officers })} />
-            {saveButton}
-          </Tabs.Panel>
-          <Tabs.Panel value="documents" maw={700}>
+            />,
+          )}
+        </Tabs.Panel>
+        <Tabs.Panel value="courses" maw={800}>
+          {/* Saved ones come back with their ids, so the fields start over. */}
+          <Courses key={JSON.stringify(s.courses)} settings={s} />
+        </Tabs.Panel>
+        <Tabs.Panel value="privacy" maw={700}>
+          {form(
+            <PrivacyFields
+              value={v.organization}
+              onChange={(organization) => set({ organization })}
+            />,
+          )}
+          <PrivacyPanels
+            ready={!!s.organization.privacyContact && s.organization.retentionYears !== null}
+          />
+        </Tabs.Panel>
+        <Tabs.Panel value="appearance" maw={700}>
+          <Looks settings={s} />
+        </Tabs.Panel>
+        <Tabs.Panel value="login" maw={700}>
+          <Panel title="Username and password" pad>
+            <Stack align="flex-start">
+              <Text size="sm">
+                OrgFin asks for them every time it opens. Signed in as <b>{username}</b>.
+              </Text>
+              <Text size="sm" c="dimmed">
+                This locks the screen. The books file itself is not encrypted yet, so keep a
+                password on your Windows account too. If you forget this password, the backup
+                passphrase sets a new one.
+              </Text>
+              <Button variant="default" onClick={() => setAdding("login")}>
+                Change them
+              </Button>
+            </Stack>
+          </Panel>
+        </Tabs.Panel>
+        <Tabs.Panel value="officers" maw={800}>
+          {form(<OfficerFields value={v.officers} onChange={(officers) => set({ officers })} />)}
+        </Tabs.Panel>
+        <Tabs.Panel value="documents" maw={700}>
+          {form(
             <Stack>
               <PageFields value={v.page} onChange={(page) => set({ page })} />
               <Group align="flex-start" grow>
@@ -169,64 +191,86 @@ function SettingsForm({
               </Group>
               <Text size="sm" c="dimmed">
                 One pattern for every document. Each kind keeps its own count: DV for Disbursement
-                Vouchers, LR for Liquidation Reports, CRR for Cash Return Receipts and ML for member
-                lists.
+                Vouchers, LR for Liquidation Reports, CRR for Cash Return Receipts, ML for member
+                lists, MD for a copy of a member's data and MPN for the privacy notice for members.
               </Text>
-            </Stack>
-            {saveButton}
-            <Title order={4} mt="xl" mb="xs">
-              Letterhead images
-            </Title>
-            <Images settings={s} />
-          </Tabs.Panel>
-          <Tabs.Panel value="funds">
-            <Stack>
-              <Section title="Funds" add="Add a fund" onAdd={() => setAdding("fund")}>
-                {s.funds.map((f) => (
-                  <Table.Tr key={f.id}>
-                    <Table.Td>
-                      {f.name} {f.restricted && <Chip>Restricted</Chip>}
-                    </Table.Td>
-                    <Table.Td c="dimmed">{f.code}</Table.Td>
-                  </Table.Tr>
-                ))}
-              </Section>
-              <Section
-                title="Where money is kept"
-                add="Add a place"
-                onAdd={() => setAdding("place")}
-              >
-                {s.locations.map((l) => (
-                  <Table.Tr key={l.id}>
-                    <Table.Td>{l.name}</Table.Td>
-                    <Table.Td c="dimmed">
-                      {[PLACES[l.kind], l.bankName, l.accountRef && `ending ${l.accountRef}`]
-                        .filter(Boolean)
-                        .join(", ")}
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Section>
-              <Section
-                title="Income categories"
-                add="Add a category"
-                onAdd={() => setAdding("category")}
-              >
-                {s.categories.map((c) => (
-                  <Table.Tr key={c.id}>
-                    <Table.Td>{c.name}</Table.Td>
-                  </Table.Tr>
-                ))}
-              </Section>
-            </Stack>
-          </Tabs.Panel>
-        </Tabs>
-      </form>
+            </Stack>,
+          )}
+          <Title order={4} mt="xl" mb="xs">
+            Letterhead images
+          </Title>
+          <Images settings={s} />
+        </Tabs.Panel>
+        <Tabs.Panel value="funds">
+          <Stack>
+            <Section title="Funds" add="Add a fund" onAdd={() => setAdding("fund")}>
+              {s.funds.map((f) => (
+                <Table.Tr key={f.id}>
+                  <Table.Td>
+                    {f.name} {f.restricted && <Chip>Restricted</Chip>}
+                  </Table.Td>
+                  <Table.Td c="dimmed">{f.code}</Table.Td>
+                </Table.Tr>
+              ))}
+            </Section>
+            <Section title="Where money is kept" add="Add a place" onAdd={() => setAdding("place")}>
+              {s.locations.map((l) => (
+                <Table.Tr key={l.id}>
+                  <Table.Td>{l.name}</Table.Td>
+                  <Table.Td c="dimmed">
+                    {[PLACES[l.kind], l.bankName, l.accountRef && `ending ${l.accountRef}`]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Section>
+            <Section
+              title="Income categories"
+              add="Add a category"
+              onAdd={() => setAdding("category")}
+            >
+              {s.categories.map((c) => (
+                <Table.Tr key={c.id}>
+                  <Table.Td>{c.name}</Table.Td>
+                </Table.Tr>
+              ))}
+            </Section>
+          </Stack>
+        </Tabs.Panel>
+      </Tabs>
       {adding === "login" && <LoginModal username={username} onClose={() => setAdding(null)} />}
       {adding === "fund" && <FundModal onClose={() => setAdding(null)} />}
       {adding === "place" && <PlaceModal onClose={() => setAdding(null)} />}
       {adding === "category" && <CategoryModal onClose={() => setAdding(null)} />}
     </>
+  );
+}
+
+function Courses({ settings: s }: { settings: SettingsData }) {
+  const [v, setV] = useState(() => editable(s.courses));
+  const { busy, error, run } = useAction();
+  return (
+    <Stack>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (await run(() => api.saveCourses(toCourses(v)))) done("Courses saved.");
+        }}
+      >
+        <CourseFields value={v} onChange={setV} />
+        <Stack gap="xs" align="flex-start" mt="lg">
+          <Text size="sm" c="dimmed">
+            A new name shows everywhere, except on papers already issued.
+          </Text>
+          <Button type="submit" loading={busy}>
+            Save the courses
+          </Button>
+          <Problem text={error} />
+        </Stack>
+      </form>
+      <OldTracks courses={s.courses} />
+    </Stack>
   );
 }
 

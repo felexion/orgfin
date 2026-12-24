@@ -21,9 +21,13 @@ test("the newest events show first, and every event can be reached", () => {
 });
 
 test("students are found by words in any order", () => {
-  const row = (name: string, studentId: string, yearLevel: string) =>
-    ({ name, studentId, yearLevel }) as FinesRow;
-  const rows = [row("Reyes, Ana", "26-0001", "1"), row("Abad, Ben", "26-0002", "2")];
+  const row = (name: string, studentId: string, yearLevel: string, course: string | null) =>
+    ({ name, studentId, yearLevel, course }) as FinesRow;
+  const rows = [
+    row("Reyes, Ana", "26-0001", "1", null),
+    row("Abad, Ben", "26-0002", "2", "BS Physics"),
+  ];
+  expect(matching(rows, "physics")).toEqual([rows[1]]);
   expect(matching(rows, "ana reyes")).toEqual([rows[0]]);
   expect(matching(rows, "2nd 26-")).toEqual([rows[1]]);
   expect(matching(rows, " ")).toEqual(rows);

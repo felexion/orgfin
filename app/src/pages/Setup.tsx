@@ -18,6 +18,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type FundInput, type ImageSlot, type LocationInput, type SetupInput } from "../api";
 import { DateField, Loaded, nextKey, Problem, TextField, today, useAction } from "../ui";
+import { type CourseEdit, CourseFields, toCourses } from "./Courses";
 import {
   FundFields,
   LocationFields,
@@ -34,7 +35,7 @@ export function Setup({ onBack }: { onBack: () => void }) {
   return <Loaded query={funds}>{(f) => <Wizard defaults={f} onBack={onBack} />}</Loaded>;
 }
 
-const STEPS = ["Organization", "School year", "Officers", "Funds", "Where money is kept", "Paper"];
+const STEPS = ["Organization", "Courses", "School year", "Officers", "Funds", "Places", "Paper"];
 const IMAGES: [ImageSlot, string][] = [
   ["logo", "Logo"],
   ["header", "Header banner"],
@@ -44,7 +45,7 @@ const IMAGES: [ImageSlot, string][] = [
 
 function Wizard({ defaults, onBack }: { defaults: FundInput[]; onBack: () => void }) {
   const [step, setStep] = useState(0);
-  const [v, setV] = useState<Omit<SetupInput, "funds" | "locations">>(() => {
+  const [v, setV] = useState<Omit<SetupInput, "funds" | "locations" | "courses">>(() => {
     // The school year starts around August.
     const [y = 0, m = 0] = today().split("-").map(Number);
     const first = m >= 7 ? y : y - 1;
@@ -58,6 +59,8 @@ function Wizard({ defaults, onBack }: { defaults: FundInput[]; onBack: () => voi
         contingencyBp: 1000,
         receiptDueDays: 7,
         liquidationDueDays: 15,
+        privacyContact: null,
+        retentionYears: null,
       },
       academicYear: {
         label: `${first}-${first + 1}`,
@@ -84,6 +87,7 @@ function Wizard({ defaults, onBack }: { defaults: FundInput[]; onBack: () => voi
     { key: nextKey(), kind: "cash_on_hand", name: "Cash on Hand", bankName: "", accountRef: "" },
     { key: nextKey(), kind: "petty_cash", name: "Petty Cash", bankName: "", accountRef: "" },
   ]);
+  const [courses, setCourses] = useState<CourseEdit[]>([]);
   const [images, setImages] = useState<Partial<Record<ImageSlot, string>>>({});
   const { busy, error, run } = useAction();
   const set = (part: Partial<typeof v>) => setV((o) => ({ ...o, ...part }));
@@ -92,6 +96,7 @@ function Wizard({ defaults, onBack }: { defaults: FundInput[]; onBack: () => voi
   async function finish() {
     await api.setup({
       ...v,
+      courses: toCourses(courses),
       funds: funds
         .filter((f) => f.keep)
         .map(({ code, name, role, restricted }) => ({ code, name, role, restricted })),
@@ -133,6 +138,14 @@ function Wizard({ defaults, onBack }: { defaults: FundInput[]; onBack: () => voi
             />
           )}
           {step === 1 && (
+            <>
+              <CourseFields value={courses} onChange={setCourses} />
+              <Text size="sm" c="dimmed">
+                You can also add them later, in Settings.
+              </Text>
+            </>
+          )}
+          {step === 2 && (
             <>
               <Group grow>
                 <TextField
@@ -191,10 +204,10 @@ function Wizard({ defaults, onBack }: { defaults: FundInput[]; onBack: () => voi
               </Group>
             </>
           )}
-          {step === 2 && (
+          {step === 3 && (
             <OfficerFields value={v.officers} onChange={(officers) => set({ officers })} />
           )}
-          {step === 3 && (
+          {step === 4 && (
             <>
               <Text size="sm">
                 Untick what the organization doesn't use. A restricted fund can be spent only when a
@@ -241,7 +254,7 @@ function Wizard({ defaults, onBack }: { defaults: FundInput[]; onBack: () => voi
               />
             </>
           )}
-          {step === 4 && (
+          {step === 5 && (
             <>
               {places.map((p) => (
                 <Card withBorder key={p.key}>
@@ -279,7 +292,7 @@ function Wizard({ defaults, onBack }: { defaults: FundInput[]; onBack: () => voi
               </Button>
             </>
           )}
-          {step === 5 && (
+          {step === 6 && (
             <>
               <PageFields value={v.page} onChange={(page) => set({ page })} />
               <Text size="sm" fw={600} mt="sm">

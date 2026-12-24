@@ -40,6 +40,7 @@ const GUESS: FinesLayout = {
   idColumn: null,
   nameColumn: null,
   firstNameColumn: null,
+  courseColumn: null,
   chosen: false,
 };
 
@@ -136,7 +137,7 @@ function Review({
   const rows = show === "all" ? p.rows : check;
   const listed = all ? rows : rows.slice(0, FIRST_ROWS);
   const columns = p.columns.map((c) => ({ value: String(c.index), label: c.label }));
-  const column = (key: "idColumn" | "nameColumn" | "firstNameColumn", label: string) => (
+  const column = (key: Exclude<keyof FinesLayout, "sheet" | "chosen">, label: string) => (
     <Select
       label={label}
       placeholder="None"
@@ -175,7 +176,11 @@ function Review({
                 rows: matched.map((r) => [r.row, memberOf(r) ?? 0]),
               });
               kept = result.kept;
-              done(`Imported. ${result.written} attendance records were written.`);
+              done(
+                `Imported. ${result.written} attendance records were written.${
+                  result.courses ? ` ${result.courses} members got their course.` : ""
+                }`,
+              );
             });
             if (!ok) return;
             if (kept.length) onKept(kept);
@@ -210,6 +215,7 @@ function Review({
             {column("idColumn", "Student ID")}
             {column("nameColumn", "Name, or last name")}
             {column("firstNameColumn", "First name, if apart")}
+            {column("courseColumn", "Course, if there")}
           </Group>
         </Panel>
         <Panel title="Events" note={`${events.filter((e) => e.take).length} chosen`}>

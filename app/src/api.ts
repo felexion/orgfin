@@ -36,7 +36,57 @@ export interface Organization {
   contingencyBp: number;
   receiptDueDays: number;
   liquidationDueDays: number;
+  /** Who members ask about their data. */
+  privacyContact: Text;
+  /** How long a member's details are kept after their last record. */
+  retentionYears: number | null;
 }
+
+export interface CourseInput {
+  id: number | null;
+  name: string;
+  fullName: Text;
+  retired: boolean;
+  tracks: { id: number | null; name: string; retired: boolean }[];
+}
+
+export interface Course extends CourseInput {
+  id: number;
+  /** Something is recorded with it, so it can only be retired. */
+  used: boolean;
+  tracks: { id: number; name: string; retired: boolean; used: boolean }[];
+}
+
+/** A track typed by hand that is not on the list. */
+export interface OldTrack {
+  text: string;
+  courseId: number | null;
+  course: Text;
+  members: number;
+}
+
+export interface Removal {
+  lastRecord: string;
+  keepUntil: Text;
+  /** Why the details can't be removed now. */
+  blocked: Text;
+}
+
+export interface Privacy {
+  due: { memberId: number; studentId: Text; name: string; lastRecord: string }[];
+  removed: { memberId: number; at: string; by: string }[];
+}
+
+export interface FoundReceipt {
+  id: number;
+  receiptNo: string;
+  date: string;
+  payer: string;
+  sessionId: number | null;
+  pays: "fees" | "fines" | "note" | null;
+}
+
+export type License = "orgfin" | "arimo" | "geist" | "packages";
 
 export interface Officer {
   role: string;
@@ -71,6 +121,7 @@ export interface PageSetup {
 
 export interface SetupInput {
   organization: Organization;
+  courses: CourseInput[];
   academicYear: { label: string; startsOn: string; endsOn: string };
   semester: { term: string; startsOn: string; endsOn: string; enrollmentEndsOn: Text };
   officers: Officer[];
@@ -95,6 +146,7 @@ export type ImageSlot = "logo" | "header" | "footer" | "background";
 export interface Settings {
   appearance: Appearance;
   organization: Organization;
+  courses: Course[];
   academicYear: SetupInput["academicYear"];
   semester: SetupInput["semester"];
   officers: (Officer & { title: string })[];
@@ -222,6 +274,8 @@ export interface ExpenseRow {
   payee: string;
   resolution: Text;
   dvNumber: Text;
+  /** Of the DV, or the day it was added. */
+  date: string;
   total: number;
   activityEndsOn: Text;
   releasedOn: Text;
@@ -384,13 +438,18 @@ export interface MemberInput {
   middleName: Text;
   suffix: Text;
   yearLevel: string;
-  track: Text;
+  courseId: number | null;
+  trackId: number | null;
+  /** Typed before there was a list, and not matched yet. */
+  oldTrack: Text;
 }
 
 export interface Member extends Omit<MemberInput, "studentId" | "yearLevel"> {
   id: number;
   studentId: Text;
   yearLevel: Text;
+  course: Text;
+  track: Text;
   name: string;
   charged: number | null;
   paid: number | null;
@@ -439,6 +498,7 @@ export interface ReceiptRow {
 }
 
 export interface SessionDetail extends Session {
+  courses: { course: Text; full: number; partial: number }[];
   receipts: ReceiptRow[];
   gaps: string[];
   nextReceiptNo: Text;
@@ -484,6 +544,7 @@ export interface FinesRow {
   studentId: Text;
   name: string;
   yearLevel: Text;
+  course: Text;
   marks: FineMark[];
   charged: number;
   paid: number;
@@ -507,6 +568,7 @@ export interface FinesLayout {
   idColumn: number | null;
   nameColumn: number | null;
   firstNameColumn: number | null;
+  courseColumn: number | null;
   /** The columns are the treasurer's choice, not a guess. */
   chosen: boolean;
 }
@@ -543,6 +605,7 @@ export interface Note {
   studentId: Text;
   name: string;
   yearLevel: Text;
+  course: Text;
   amount: number;
   issuedOn: string;
   dueOn: string;
@@ -650,6 +713,7 @@ export interface Standing {
   studentId: Text;
   name: string;
   yearLevel: Text;
+  course: Text;
   enrolled: boolean;
   debts: {
     kind: "fee" | "fine" | "note";
@@ -689,6 +753,24 @@ export const api = {
   saveFeeSchedule: (items: FeeItem[]) => invoke<void>("save_fee_schedule", { items }),
   members: () => invoke<Member[]>("list_members"),
   saveMember: (input: MemberInput) => invoke<number>("save_member", { input }),
+  saveCourses: (courses: CourseInput[]) => invoke<void>("save_courses", { courses }),
+  setCourse: (members: number[], course: number) =>
+    invoke<number>("set_course", { members, course }),
+  oldTracks: () => invoke<OldTrack[]>("old_tracks"),
+  settleTrack: (
+    text: string,
+    of: number | null,
+    to: { course: number | null; track: number | null },
+  ) => invoke<void>("settle_track", { text, of, ...to }),
+  privacy: (today: string) => invoke<Privacy>("get_privacy", { today }),
+  checkRemoval: (member: number, today: string) =>
+    invoke<Removal>("check_removal", { member, today }),
+  exportMember: (member: number, format: "xlsx" | "pdf", path: string, today: string) =>
+    invoke<string>("export_member", { member, format, path, today }),
+  removeMemberDetails: (member: number, today: string) =>
+    invoke<void>("remove_member_details", { member, today }),
+  issuePrivacyNotice: (date: string) => invoke<Issued>("issue_privacy_notice", { date }),
+  receipts: () => invoke<FoundReceipt[]>("find_receipts"),
   sessions: () => invoke<Session[]>("list_sessions"),
   session: (id: number) => invoke<SessionDetail>("get_session", { id }),
   startSession: (input: SessionInput) => invoke<number>("start_session", { input }),
@@ -744,7 +826,10 @@ export const api = {
       rows: [row: number, member: number][];
     },
   ) =>
-    invoke<{ newEvents: number; written: number; kept: string[] }>("import_fines", { path, input }),
+    invoke<{ newEvents: number; written: number; courses: number; kept: string[] }>(
+      "import_fines",
+      { path, input },
+    ),
 
   notes: () => invoke<NotesBook>("notes_book"),
   setExpectedMembers: (expected: number) => invoke<void>("set_expected_members", { expected }),
@@ -854,6 +939,7 @@ export const api = {
 
   checkUpdates: () => invoke<Update>("check_updates"),
   openWeb: (url: string) => invoke<void>("open_web", { url }),
+  license: (name: License) => invoke<string>("read_license", { name }),
 
   backupStatus: () => invoke<BackupStatus>("backup_status"),
   suggestPassphrase: () => invoke<string>("suggest_passphrase"),

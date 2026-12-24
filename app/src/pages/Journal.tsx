@@ -25,6 +25,7 @@ import {
   today,
   toShares,
   useSettings,
+  useSorted,
 } from "../ui";
 
 export const KINDS: Record<string, string> = {
@@ -38,6 +39,13 @@ export const KINDS: Record<string, string> = {
 
 type Dialog = "income" | "transfer" | "opening" | JournalEntry | null;
 
+/** What an entry moves: into or out of the funds, or between places. */
+const moved = (e: JournalEntry) =>
+  Math.max(
+    sum(e.lines.map((l) => Math.max(l.amount, 0))),
+    -sum(e.lines.map((l) => Math.min(l.amount, 0))),
+  );
+
 export function Journal({ go }: { go: Go }) {
   const day = today();
   const journal = useQuery({ queryKey: ["journal"], queryFn: api.journal });
@@ -45,6 +53,11 @@ export function Journal({ go }: { go: Go }) {
   const settings = useSettings();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [filter, setFilter] = useState("");
+  const order = useSorted("journal", {
+    date: (e: JournalEntry) => e.date,
+    type: (e) => KINDS[e.kind],
+    amount: moved,
+  });
   const close = () => setDialog(null);
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (e: JournalEntry) => {
@@ -85,14 +98,14 @@ export function Journal({ go }: { go: Go }) {
       />
       <Loaded query={journal}>
         {(entries) => {
-          const shown = entries.filter(matches);
+          const shown = order.rows(entries.filter(matches));
           return (
             <Table verticalSpacing="sm">
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th>Date</Table.Th>
-                  <Table.Th>Entry</Table.Th>
-                  <Table.Th>Funds and places</Table.Th>
+                  {order.head({ date: "Date" })}
+                  {order.head({ type: "Entry" })}
+                  {order.head({ amount: "Amount by fund and place" })}
                   <Table.Th />
                 </Table.Tr>
               </Table.Thead>

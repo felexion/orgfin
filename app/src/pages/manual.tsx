@@ -5,7 +5,7 @@
 import { Alert, Table } from "@mantine/core";
 import type { ReactNode } from "react";
 
-const TEXTS = import.meta.glob<string>("../../../docs/manual/*.md", {
+const TEXTS = import.meta.glob<string>(["../../../docs/manual/*.md", "../../../docs/legal/*.md"], {
   query: "?raw",
   import: "default",
   eager: true,
@@ -109,17 +109,24 @@ export function parse(markdown: string): Block[] {
   return out;
 }
 
-export const MANUAL = ORDER.flatMap((slug) => {
-  const text = TEXTS[`../../../docs/manual/${slug}.md`];
-  if (text === undefined) return [];
-  const [title, ...blocks] = parse(text);
-  return [{ slug, title: title?.is === "heading" ? title.text : slug, blocks }];
-});
+const pages = (folder: string, order: string[], prefix: string) =>
+  order.flatMap((name) => {
+    const text = TEXTS[`../../../docs/${folder}/${name}.md`];
+    if (text === undefined) return [];
+    const [title, ...blocks] = parse(text);
+    const slug = prefix + name;
+    return [{ slug, title: title?.is === "heading" ? title.text : slug, blocks }];
+  });
+
+export const MANUAL = pages("manual", ORDER, "");
+export const LEGAL = pages("legal", ["terms", "privacy", "organization", "credits"], "legal/");
 
 /** Where a link in the manual goes: a page and heading of it, or a website. */
 export function target(href: string): { slug: string; id: string } | { url: string } {
   const own = /^\/manual\/(\w*)(?:#(.+))?$/.exec(href);
   if (own) return { slug: own[1] || "index", id: own[2] ?? "" };
+  const legal = /^\/(legal\/\w+)(?:#(.+))?$/.exec(href);
+  if (legal) return { slug: legal[1] ?? "", id: legal[2] ?? "" };
   return { url: href.startsWith("/") ? `https://felexion.github.io/orgfin${href}` : href };
 }
 

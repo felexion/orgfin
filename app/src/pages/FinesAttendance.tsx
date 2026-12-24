@@ -15,8 +15,9 @@ import {
   Problem,
   showDate,
   useAction,
+  useSorted,
 } from "../ui";
-import { cell, matching, next } from "./attendance";
+import { cell, MEMBER_ORDER, matching, next } from "./attendance";
 import { YEARS } from "./Enrollment";
 import { FIRST_ROWS } from "./Fines";
 import { EventModal } from "./FinesForms";
@@ -40,7 +41,8 @@ export function Attendance({
   const [draft, setDraft] = useState<Record<number, MarkInput>>({});
   const { busy, error, run } = useAction();
   const filter = useDeferredValue(typed);
-  const found = matching(rows, filter);
+  const order = useSorted<FinesRow, keyof typeof MEMBER_ORDER>("attendance", MEMBER_ORDER);
+  const found = order.rows(matching(rows, filter));
   const listed = all ? found : found.slice(0, FIRST_ROWS);
 
   const saved = (r: FinesRow): MarkInput => {
@@ -141,7 +143,7 @@ export function Attendance({
           <TextInput
             style={{ flex: 1 }}
             autoFocus
-            placeholder="Find by name, student ID or year"
+            placeholder="Find by name, student ID, course or year"
             aria-label="Find students"
             value={typed}
             onChange={(x) => setTyped(x.currentTarget.value)}
@@ -168,9 +170,9 @@ export function Attendance({
           <Table verticalSpacing={6}>
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>Student ID</Table.Th>
-                <Table.Th>Name</Table.Th>
-                <Table.Th>Year</Table.Th>
+                {order.head({ id: "Student ID" })}
+                {order.head({ name: "Name" })}
+                {order.head({ course: "Course", year: "Year" })}
                 <Table.Th w={90}>IN</Table.Th>
                 <Table.Th w={90}>OUT</Table.Th>
                 <Table.Th w={110} />
@@ -186,7 +188,9 @@ export function Attendance({
                 <Table.Tr key={r.memberId}>
                   <Table.Td className="num">{r.studentId}</Table.Td>
                   <Table.Td>{r.name}</Table.Td>
-                  <Table.Td>{YEARS[r.yearLevel ?? ""]}</Table.Td>
+                  <Table.Td>
+                    {[r.course, YEARS[r.yearLevel ?? ""]].filter(Boolean).join(", ")}
+                  </Table.Td>
                   <Table.Td>{button(r, "missedIn")}</Table.Td>
                   <Table.Td>{button(r, "missedOut")}</Table.Td>
                   <Table.Td>

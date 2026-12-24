@@ -280,7 +280,9 @@ export const blankMember = (yearLevel: string): MemberInput => ({
   middleName: "",
   suffix: "",
   yearLevel,
-  track: "",
+  courseId: null,
+  trackId: null,
+  oldTrack: null,
 });
 
 export function MemberFields({
@@ -291,6 +293,14 @@ export function MemberFields({
   onChange: (v: MemberInput) => void;
 }) {
   const set = (part: Partial<MemberInput>) => onChange({ ...v, ...part });
+  const courses = useSettings().data?.courses ?? [];
+  const active = courses.filter((c) => !c.retired);
+  // Filled in when there is only one.
+  const course = courses.find(
+    (c) => c.id === (v.courseId ?? (active.length === 1 && active[0]?.id)),
+  );
+  const tracks = course?.tracks.filter((t) => !t.retired || t.id === v.trackId) ?? [];
+  const option = (x: { id: number; name: string }) => ({ value: String(x.id), label: x.name });
   return (
     <>
       <Group grow align="flex-start">
@@ -336,8 +346,37 @@ export function MemberFields({
           value={v.suffix ?? ""}
           onChange={(suffix) => set({ suffix })}
         />
-        <TextField label="Track" value={v.track ?? ""} onChange={(track) => set({ track })} />
       </Group>
+      {courses.length > 0 && (
+        <Group grow align="flex-start">
+          <Select
+            label="Course"
+            required
+            placeholder="Choose the course"
+            allowDeselect={false}
+            data={courses.filter((c) => !c.retired || c.id === v.courseId).map(option)}
+            value={course ? String(course.id) : null}
+            onChange={(id) => id && set({ courseId: Number(id), trackId: null })}
+          />
+          {tracks.length > 0 && (
+            <Select
+              label="Track"
+              placeholder="None"
+              clearable
+              data={tracks.map(option)}
+              value={v.trackId === null ? null : String(v.trackId)}
+              onChange={(id) =>
+                set({ courseId: course?.id ?? null, trackId: id === null ? null : Number(id) })
+              }
+            />
+          )}
+        </Group>
+      )}
+      {v.oldTrack && v.trackId === null && (
+        <Text size="xs" c="dimmed">
+          Typed as the track before there was a list: {v.oldTrack}.
+        </Text>
+      )}
       <Text size="xs" c="dimmed">
         Tell the student: the organization keeps these details only to record membership and
         payments, on this computer and its backups, and shares the member list with the Secretary
@@ -366,7 +405,9 @@ export function MemberModal({
     middleName: edit?.middleName ?? "",
     suffix: edit?.suffix ?? "",
     yearLevel: edit?.yearLevel ?? year,
-    track: edit?.track ?? "",
+    courseId: edit?.courseId ?? null,
+    trackId: edit?.trackId ?? null,
+    oldTrack: edit?.oldTrack ?? null,
   });
   return (
     <FormModal
@@ -490,9 +531,9 @@ export function ExportModal({
       }}
     >
       <Text size="sm">
-        For the Secretary General to confirm who is a member: student ID, name, year level, track,
-        date enrolled, receipt numbers, and whether they paid in full or in part. Everyone listed is
-        a confirmed member. No peso amounts.
+        For the Secretary General to confirm who is a member: student ID, name, course, year level,
+        track, date enrolled, receipt numbers, and whether they paid in full or in part. Everyone
+        listed is a confirmed member. No peso amounts.
       </Text>
       <Select
         label="Members of"

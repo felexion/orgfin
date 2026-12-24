@@ -40,6 +40,7 @@ import {
   today,
   useAction,
   useSettings,
+  useSorted,
 } from "../ui";
 import { DocumentButtons } from "./Documents";
 import { useSigners } from "./ExpenseSteps";
@@ -66,15 +67,39 @@ function State({ row: l }: { row: Liquidation }) {
 
 const isOpen = (l: Liquidation) => l.stage !== "closed";
 
+const PLACE: Liquidation["stage"][] = ["released", "receipts_in", "liquidated", "closed"];
+
+/** The date shown under "Next". */
+const nextDate = (l: Liquidation) =>
+  l.stage === "released"
+    ? l.receiptsDue
+    : l.stage === "receipts_in"
+      ? l.reportDue
+      : l.stage === "closed"
+        ? l.closedOn
+        : l.lrIssuedOn;
+
 export function Liquidations({ go }: { go: Go }) {
   const list = useLiquidations();
   const [show, setShow] = useState("open");
+  const order = useSorted("liquidation", {
+    project: (l: Liquidation) => l.project,
+    payee: (l) => l.payee,
+    number: (l) => l.dvNumber,
+    date: (l) => l.releasedOn,
+    released: (l) => l.released,
+    spent: (l) => l.spent,
+    status: (l) => PLACE.indexOf(l.stage),
+    due: nextDate,
+  });
   return (
     <>
       <PageTitle title="Liquidation Reports" />
       <Loaded query={list}>
         {(all) => {
-          const rows = all.filter((l) => show === "all" || isOpen(l) === (show === "open"));
+          const rows = order.rows(
+            all.filter((l) => show === "all" || isOpen(l) === (show === "open")),
+          );
           return (
             <Stack gap="sm" align="stretch">
               <SegmentedControl
@@ -88,15 +113,15 @@ export function Liquidations({ go }: { go: Go }) {
                 value={show}
                 onChange={setShow}
               />
-              <Panel title="Released expenses" note="overdue first">
+              <Panel title="Released expenses">
                 <Table verticalSpacing="sm" highlightOnHover>
                   <Table.Thead>
                     <Table.Tr>
-                      <Table.Th>Project</Table.Th>
-                      <Table.Th>DV and report</Table.Th>
-                      <Table.Th ta="right">Released</Table.Th>
-                      <Table.Th ta="right">Receipts</Table.Th>
-                      <Table.Th>Next</Table.Th>
+                      {order.head({ project: "Project", payee: "Payee" })}
+                      {order.head({ number: "DV and report" })}
+                      {order.head({ released: "Released", date: "Date" }, { ta: "right" })}
+                      {order.head({ spent: "Receipts" }, { ta: "right" })}
+                      {order.head({ status: "Status", due: "Due date" })}
                     </Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
@@ -132,6 +157,9 @@ export function Liquidations({ go }: { go: Go }) {
                         </Table.Td>
                         <Table.Td ta="right">
                           <Money value={l.released} />
+                          <Text size="xs" c="dimmed">
+                            {showDate(l.releasedOn)}
+                          </Text>
                         </Table.Td>
                         <Table.Td ta="right">
                           <Money value={l.spent} />
@@ -139,13 +167,8 @@ export function Liquidations({ go }: { go: Go }) {
                         <Table.Td>
                           <State row={l} />
                           <Text size="xs" c="dimmed">
-                            {l.stage === "released"
-                              ? showDate(l.receiptsDue)
-                              : l.stage === "receipts_in"
-                                ? showDate(l.reportDue)
-                                : l.stage === "closed"
-                                  ? showDate(l.closedOn)
-                                  : `Issued ${showDate(l.lrIssuedOn)}`}
+                            {l.stage === "liquidated" && "Issued "}
+                            {showDate(nextDate(l))}
                           </Text>
                         </Table.Td>
                       </Table.Tr>
