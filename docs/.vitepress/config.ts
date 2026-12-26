@@ -30,7 +30,7 @@ export default defineConfig({
       {
         text: "Installation",
         items: [
-          { text: "Install on Windows", link: "/installation/" },
+          { text: "Install OrgFin", link: "/installation/" },
           { text: "Update or uninstall", link: "/installation/update" },
           { text: "Build from source", link: "/installation/build" },
         ],

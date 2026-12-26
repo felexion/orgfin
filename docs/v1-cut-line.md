@@ -66,7 +66,7 @@ Planned on December 24, 2026. It ships in seven parts, each as its own test vers
 4. **Cash and statements** (`v0.3.0-alpha.4`, built): cash counts on any day, bank reconciliation, bank interest and charges, a receipt booklet tracker, and the Statement of Cash Flows and Fund Movement Report for any dates. Also here: semesters and school years that end when the treasurer says so, with no planned date.
 5. **Reports** (`v0.3.0-alpha.5`, built): the development plan with its printed form, budget against actual for each project, an audit packet for each resolution, and a filled-in report for meetings.
 6. **Turnover and deadlines** (`v0.3.0-alpha.6`, built): turning over to the next officers with a printed report, a calendar of deadlines with `.ics` export, and reminders that open their record.
-7. **App:** updates that install themselves when you allow it, and macOS and Linux builds, best effort.
+7. **App** (`v0.3.0-alpha.7`, built): updates that install themselves when you allow it, and macOS and Linux builds, best effort.
 
 Closing a semester, turnover, the calendar, the privacy tools, the updater, and the macOS and Linux builds were planned for v1.0 before.
 

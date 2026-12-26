@@ -3,6 +3,27 @@
 
 What changed in each published version of OrgFin. The section of a version is also its release notes on GitHub.
 
+## [0.3.0-alpha.7]
+
+The seventh test version, and the last part of the 0.3.0 plan. Books made with earlier versions open in it. OrgFin makes a backup first, then updates them. They can't be opened with an earlier version afterwards.
+
+### New
+
+- **OrgFin can install its own updates.** **Check for updates** on the Help page now has **Install it**. OrgFin downloads the update, backs up the books, and opens again as the new version. It never does this without asking, and never during an enrollment session.
+- **Signed updates.** OrgFin installs only a file that was signed with the project's update key.
+- **macOS and Linux.** A `.dmg` for Macs, and an `.AppImage` and a `.deb` for Linux.
+
+### Changed
+
+- If a new version can't update the books, OrgFin puts them back as they were.
+
+### Limits
+
+- Versions before this one can't update themselves. Install this one by hand.
+- The macOS and Linux versions are best effort. They are started on GitHub's machines, but nobody has used them for real work. macOS warns that Apple has not checked the app.
+- A `.deb` is updated by hand.
+- The other limits of 0.3.0-alpha.6 below still apply. Keep your paper records. The books on the computer are not encrypted.
+
 ## [0.3.0-alpha.6]
 
 The sixth test version on the way to 0.3.0. Books made with earlier versions open in it. OrgFin makes a backup first, then updates them. They can't be opened with an earlier version afterwards.

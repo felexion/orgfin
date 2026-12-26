@@ -3,9 +3,9 @@
 </h1>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.0--alpha.6-b3541e" alt="Version 0.3.0-alpha.6"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.0--alpha.7-b3541e" alt="Version 0.3.0-alpha.7"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-1f8a5b" alt="License: GPL-3.0-or-later"></a>
-  <img src="https://img.shields.io/badge/platform-Windows-1d6fa5" alt="Platform: Windows">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-1d6fa5" alt="Platforms: Windows, macOS and Linux">
   <br>
   <img src="https://img.shields.io/badge/Tauri-2-24C8D8?logo=tauri&amp;logoColor=white" alt="Tauri 2">
   <img src="https://img.shields.io/badge/React-19-087EA4?logo=react&amp;logoColor=white" alt="React 19">
@@ -18,7 +18,7 @@ OrgFin is a free, open-source, offline desktop app for a student organization's 
 
 OrgFin was created by Philip Bentoso, who designs and maintains it.
 
-> **Early test version.** `v0.3.0-alpha.6` is for treasurers who want to try OrgFin on Windows. Keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
+> **Early test version.** `v0.3.0-alpha.7` is for treasurers who want to try OrgFin on Windows. The macOS and Linux builds are best effort and hardly tried. Keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
 
 ## What it does
 
@@ -44,6 +44,7 @@ OrgFin was created by Philip Bentoso, who designs and maintains it.
 - **Deadlines:** a calendar made from the records, reminders on the first page, and a file for a phone calendar.
 - **Attached files:** keeps scans with resolutions, expenses and petty cash vouchers.
 - **Help:** has the user manual inside the app, without the internet.
+- **Updates:** installs a newer version when you agree, after a backup, and only if the project signed it.
 - **Encrypted backups:** saves the books to one file that only the backup passphrase opens.
 - **Your organization's look:** its own logo and accent color, on light or dark.
 
@@ -53,7 +54,9 @@ The installation guide, the documentation and the user manual are at <https://fe
 
 ## Installing the alpha
 
-The installer is not signed, so Windows SmartScreen warns about an unknown publisher. Choose **More info**, then **Run anyway**, only if you got the file from this repository's releases page. It installs for the current user and needs no administrator password. It downloads Microsoft's WebView2 runtime if the computer doesn't have it; OrgFin itself connects to the internet only when you click **Check for updates**, to ask GitHub for the newest version.
+The installer is not signed, so Windows SmartScreen warns about an unknown publisher. Choose **More info**, then **Run anyway**, only if you got the file from this repository's releases page. It installs for the current user and needs no administrator password. It downloads Microsoft's WebView2 runtime if the computer doesn't have it; OrgFin itself connects to the internet only when you click **Check for updates** or install one, and only to GitHub.
+
+The [installation guide](https://felexion.github.io/orgfin/installation/) also covers macOS and Linux.
 
 ## Signing in
 
@@ -105,7 +108,7 @@ The accounting needs only a stable Rust toolchain (1.95 or later):
 cargo test
 ```
 
-The desktop app also needs Node.js LTS, pnpm, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for Windows:
+The desktop app also needs Node.js LTS, pnpm, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system:
 
 ```sh
 cd app
@@ -113,7 +116,7 @@ pnpm install
 pnpm check         # formatting, lints and types
 pnpm test
 pnpm tauri dev     # run the app
-pnpm tauri build   # installer in target/release/bundle/nsis
+pnpm tauri build   # installer in target/release/bundle
 ```
 
 The documentation site is separate from the app:
@@ -129,13 +132,13 @@ It is published to GitHub Pages by `.github/workflows/docs.yml` when changes to 
 
 Set `ORGFIN_DATA_DIR` to an empty folder to try things on practice books. They get their own backup passphrase and never touch the real ones.
 
-To change the app icon, replace `app/icon.png`, run `pnpm tauri icon icon.png -o <empty folder>`, and copy the four files listed under `bundle.icon` in `app/src-tauri/tauri.conf.json` into `app/src-tauri/icons`.
+To change the app icon, replace `app/icon.png`, run `pnpm tauri icon icon.png -o <empty folder>`, and copy the files listed under `bundle.icon` in the `tauri*.conf.json` files of `app/src-tauri` into `app/src-tauri/icons`.
 
 ## Contributing
 
 Pull requests go to the `develop` branch, where `.github/workflows/checks.yml` tests them. `main` holds reviewed releases. Report a vulnerability as [`SECURITY.md`](SECURITY.md) says, not as an issue.
 
-A version tag on `main`, such as `v0.3.0-alpha.6`, builds the installer and its checksum into a draft release, with that version's section of `CHANGELOG.md` as the notes. The maintainer tries it, then publishes it.
+A version tag on `main`, such as `v0.3.0-alpha.7`, builds the installers and their checksums into a draft release, with that version's section of `CHANGELOG.md` as the notes. The maintainer tries it, then publishes it. [The update key](docs/installation/build.md#the-update-key) says how releases are signed so that OrgFin can install them.
 
 ## Use of AI
 

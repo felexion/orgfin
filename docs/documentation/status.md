@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # What is built, what is next
 
-OrgFin is at `v0.3.0-alpha.6`, an early test version. Keep your paper records beside it.
+OrgFin is at `v0.3.0-alpha.7`, an early test version. Keep your paper records beside it.
 
 ## Working now
 
@@ -34,7 +34,8 @@ OrgFin is at `v0.3.0-alpha.6`, an early test version. Keep your paper records be
 - A calendar of deadlines and meetings, a list of what is due this week, and an `.ics` file for a phone
 - Files attached to resolutions, expenses and petty cash vouchers
 - Sign-in, encrypted backups and restore
-- The user manual, terms, privacy notice and licenses inside the app, and a button that checks for updates
+- The user manual, terms, privacy notice and licenses inside the app, and a button that checks for updates and installs one when you agree
+- Builds for macOS and Linux, best effort. They are started on GitHub's machines, and no treasurer has tried them yet
 - Light and dark themes, with the organization's logo and accent color
 
 ## Not built yet
@@ -43,7 +44,6 @@ Do these on paper for now.
 
 | Upcoming | Planned for |
 | --- | --- |
-| Updates that install themselves, macOS and Linux builds | v0.3 |
 | Transfers between funds by resolution | v1.0 |
 
 Encrypting the books on the computer is planned without a version.
