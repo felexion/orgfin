@@ -62,6 +62,7 @@ export default defineConfig({
           { text: "Cash and passbook", link: "/manual/counts" },
           { text: "Receipt booklets", link: "/manual/booklets" },
           { text: "Statements", link: "/manual/statements" },
+          { text: "Deadlines and the calendar", link: "/manual/calendar" },
           { text: "End a semester or school year", link: "/manual/semesters" },
           { text: "Backup and restore", link: "/manual/backup" },
           { text: "Settings", link: "/manual/settings" },

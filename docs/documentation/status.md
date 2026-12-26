@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # What is built, what is next
 
-OrgFin is at `v0.3.0-alpha.5`, an early test version. Keep your paper records beside it.
+OrgFin is at `v0.3.0-alpha.6`, an early test version. Keep your paper records beside it.
 
 ## Working now
 
@@ -30,6 +30,8 @@ OrgFin is at `v0.3.0-alpha.5`, an early test version. Keep your paper records be
 - A copy of one member's data, removal of a former member's details, and a privacy notice for members
 - Lists that sort by any column, and a search for members, receipts, notes, events and documents
 - Ending a semester or a school year, with a checklist, a last cash count and the setup of the next one. Their end dates don't have to be known in advance. Closed semesters can be read and printed
+- Turning over to new officers, with a printed Turnover Report and the steps for handing over the books
+- A calendar of deadlines and meetings, a list of what is due this week, and an `.ics` file for a phone
 - Files attached to resolutions, expenses and petty cash vouchers
 - Sign-in, encrypted backups and restore
 - The user manual, terms, privacy notice and licenses inside the app, and a button that checks for updates
@@ -41,8 +43,6 @@ Do these on paper for now.
 
 | Upcoming | Planned for |
 | --- | --- |
-| Turning over to the next officers, with a report | v0.3 |
-| A calendar of deadlines | v0.3 |
 | Updates that install themselves, macOS and Linux builds | v0.3 |
 | Transfers between funds by resolution | v1.0 |
 

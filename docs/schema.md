@@ -17,6 +17,7 @@ The schema lives in `crates/orgfin-db/migrations/` as ordered SQL scripts. The `
 | `0010_spending.sql` | additional payments that follow their parent expense's stage, one open at a time; the RER of an expense; the vendor and AR of a receipt line; locks on paid receipts and on issued petty cash vouchers; one petty cash project per semester, the refill reminder, and the cash entry behind each refill; files on a petty cash voucher |
 | `0011_statements.sql` | whether a bank adjustment is interest, tax or a charge; cash counts and passbook checks, which can be removed but not changed, with the bills and coins and the entries the passbook did not show yet; receipt booklets; the Fund Movement Report document, and the days each issued statement covers; a planned end of a semester or academic year is optional |
 | `0012_plan.sql` | the funds each planned project charges and its computed contingency; the printed development plan; locks on an adopted plan and on a closed semester's plan; the Treasurer's Report document and the meeting it was for |
+| `0013_turnover.sql` | the Turnover Report document, the turnover that ended a semester and the day its handover was finished; meetings on the calendar |
 
 ## The model in five rules
 

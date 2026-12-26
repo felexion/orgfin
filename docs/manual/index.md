@@ -18,22 +18,28 @@ All names, numbers and amounts in the pictures are invented.
 9. [Use petty cash](/manual/petty) for small purchases.
 10. [Count the cash and check the passbook](/manual/counts), and record the bank's interest and charges.
 11. [Make the Statement of Cash Flows](/manual/statements) for a quarter or the semester, and the [Treasurer's Report](/manual/statements#report-at-a-meeting) for a meeting.
-12. [End the semester or the school year](/manual/semesters) and open the next one.
+12. Look at the [calendar](/manual/calendar) for what is due, and add the meetings.
+13. [End the semester or the school year](/manual/semesters) and open the next one, or [turn the books over](/manual/semesters#turn-over-to-new-officers) to new officers.
 
 ## The Overview page
 
-![The Overview page with balances, reminders, recent activity and open expenses](/screens/overview.png)
+![The Overview page with reminders, balances and what is due this week](/screens/overview.png)
 
-The Overview shows what needs attention: reminders, balances, recent activity and expenses that are not finished.
+The Overview shows what needs attention: reminders, balances, what is due this week, recent activity and expenses that are not finished. Click **Go there** beside a reminder to open its record.
 
 OrgFin reminds you when:
 
 - there are no opening balances yet
 - there is no backup yet
 - enrollment has ended and money is still in Cash on Hand
-- receipts or a liquidation report are due, or overdue
+- receipts or a liquidation report are overdue
+- a promissory note is overdue
+- the planned end of the semester has passed
+- a turnover to new officers is not finished
 - petty cash is running low
 - the [receipt booklets](/manual/booklets) are nearly used up
+
+**Due this week** lists the deadlines and meetings of today and the next six days. Later ones are on the [Calendar](/manual/calendar).
 
 ## Finding things
 
@@ -80,6 +86,7 @@ The sign-in keeps other people out of the app window. It does not encrypt the bo
 | FM | Fund Movement Report, with the same period fund by fund |
 | DP | The printed development plan |
 | MR | Treasurer's Report, a short report for a meeting |
+| TR | Turnover Report, signed when new officers take over |
 | Audit packet | One PDF with all the papers of a resolution |
 | ML | A numbered member list |
 | MD | A numbered copy of one member's data |

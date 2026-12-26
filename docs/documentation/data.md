@@ -41,6 +41,10 @@ The passphrase is kept in Windows Credential Manager on your computer and printe
 
 Automatic backups are made when an enrollment session ends, before a semester closes, before a restore, and before a new version changes the books. The newest 10, and every one made before a semester closed, are kept on the same computer, so they don't help if the laptop is lost. Before a passphrase is set, no encrypted backup can be made.
 
+## The calendar file
+
+The `.ics` file from the [Calendar](/manual/calendar#see-the-deadlines-on-your-phone) is an ordinary file with no password. It has project names, meeting names and the amounts of notes that are due, but no name of a member or a payee. OrgFin only saves the file. It doesn't sync with any calendar.
+
 ## Members' personal information
 
 Student IDs, names, courses, year levels and payments are personal information under the Data Privacy Act of 2012 (RA 10173).
