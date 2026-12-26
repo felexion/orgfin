@@ -144,9 +144,9 @@ fn an_enrollment_day() {
     assert_eq!(d.session.members, 2);
     assert_eq!(d.session.collectors, ["Alex Sample"]);
     // The skipped page turns out to be spoiled.
-    enrollment::void_receipt(a.db(), day1, "0102", TODAY).unwrap();
+    enrollment::void_receipt(a.db(), Some(day1), "0102", TODAY).unwrap();
     refused(
-        enrollment::void_receipt(a.db(), day1, "0103", TODAY),
+        enrollment::void_receipt(a.db(), Some(day1), "0103", TODAY),
         "already recorded",
     );
     let d = enrollment::get_session(a.db(), day1).unwrap();

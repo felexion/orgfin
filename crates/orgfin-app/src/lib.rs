@@ -8,7 +8,9 @@
 //! transaction.
 
 pub mod backup;
+pub mod booklets;
 pub mod cash;
+pub mod checks;
 pub mod clearance;
 pub mod common;
 pub mod courses;
@@ -32,6 +34,7 @@ pub mod resolutions;
 pub mod semesters;
 pub mod settings;
 pub mod soc;
+pub mod statements;
 pub mod store;
 pub mod text;
 mod workbook;

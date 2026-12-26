@@ -41,7 +41,9 @@ fn last_records(conn: &Connection) -> Res<HashMap<i64, String>> {
         .prepare(
             "SELECT member, MAX(day) FROM (
                  SELECT id AS member, substr(created_at, 1, 10) AS day FROM member
-                 UNION ALL SELECT e.member_id, s.ends_on FROM enrollment e JOIN semester s ON s.id = e.semester_id
+                 UNION ALL SELECT e.member_id, COALESCE(c.closed_on, s.ends_on, s.starts_on)
+                             FROM enrollment e JOIN semester s ON s.id = e.semester_id
+                             LEFT JOIN semester_closing c ON c.semester_id = s.id
                  UNION ALL SELECT payer_member_id, receipt_date FROM collection_receipt
                             WHERE payer_member_id IS NOT NULL
                  UNION ALL SELECT member_id, due_on FROM promissory_note

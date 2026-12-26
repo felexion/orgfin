@@ -402,6 +402,8 @@ fn income_deposits_and_undo() {
         amount: 650_00,
         date: "2026-08-12".into(),
         reference: "0001".into(),
+        receipt_no: None,
+        payer: None,
         shares: [("MF", 30_00), ("SA", 205_00), ("PP", 405_00)]
             .map(|(f, amount)| Share {
                 fund_id: a.fund(f),
@@ -458,7 +460,10 @@ fn setup_refuses_bad_input_and_saves_nothing() {
     let cases: [(Edit, &str); 7] = [
         (|i| i.organization.short_code = "scs".into(), "short code"),
         (|i| i.academic_year.label = "2026-2028".into(), "2026-2027"),
-        (|i| i.semester.ends_on = "2026-02-30".into(), "valid date"),
+        (
+            |i| i.semester.ends_on = Some("2026-02-30".into()),
+            "valid date",
+        ),
         (|i| i.officers.truncate(1), "president"),
         (|i| i.locations.remove(1).name.clear(), "Cash on Hand"),
         (

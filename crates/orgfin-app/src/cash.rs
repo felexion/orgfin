@@ -2,7 +2,7 @@
 //! Opening balances, income, moving cash, and the journal.
 
 use orgfin_db::postings::{self, Opening};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -72,15 +72,32 @@ pub struct IncomeInput {
     pub date: String,
     pub reference: String,
     pub shares: Vec<Share>,
+    /// The booklet receipt given for it, and who paid.
+    pub receipt_no: Option<String>,
+    pub payer: Option<String>,
 }
 
 /// Income with the fund split typed by the treasurer.
 pub fn record_income(conn: &mut Connection, input: &IncomeInput) -> Res<i64> {
     parse_date("The date", &input.date)?;
-    let reference = required(
-        "A reference (receipt number, AR or other)",
-        &input.reference,
-    )?;
+    let receipt = match clean(&input.receipt_no) {
+        Some(no) => Some((
+            no,
+            required(
+                "Who paid, as written on the receipt,",
+                input.payer.as_deref().unwrap_or_default(),
+            )?,
+        )),
+        None => None,
+    };
+    // The receipt is reference enough.
+    let reference = match &receipt {
+        Some((no, _)) if input.reference.trim().is_empty() => no.clone(),
+        _ => required(
+            "A reference (receipt number, AR or other)",
+            &input.reference,
+        )?,
+    };
     let split = total(input.shares.iter().map(|s| s.amount))?;
     if split != input.amount {
         return Err(rule(format!(
@@ -103,6 +120,13 @@ pub fn record_income(conn: &mut Connection, input: &IncomeInput) -> Res<i64> {
         Some(&reference),
         &now(),
     )?;
+    if let Some((no, payer)) = &receipt {
+        tx.execute(
+            "INSERT INTO collection_receipt (semester_id, receipt_no, receipt_date, payer_name, entry_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![sem.id, no, input.date, payer, id, now()],
+        )?;
+    }
     let after = serde_json::to_value(input)?;
     audit(
         &tx,
@@ -167,7 +191,8 @@ pub fn transfer(conn: &mut Connection, input: &TransferInput) -> Res<i64> {
     Ok(id)
 }
 
-/// Undoes an opening balance, an income entry or a cash transfer. An
+/// Undoes an opening balance, an income entry, a cash transfer, or bank
+/// interest and charges. An
 /// expense's entries are undone by cancelling the expense, which also voids
 /// its DV.
 pub fn reverse(
@@ -193,7 +218,14 @@ pub fn reverse(
             "This entry belongs to an expense. Cancel the expense instead.",
         ));
     }
-    if !["opening_balance", "income", "location_transfer"].contains(&kind.as_str()) {
+    if ![
+        "opening_balance",
+        "income",
+        "location_transfer",
+        "bank_adjustment",
+    ]
+    .contains(&kind.as_str())
+    {
         return Err(rule("This kind of entry can't be undone here."));
     }
     let funded: bool = tx.query_row(
@@ -242,6 +274,8 @@ pub struct JournalEntry {
     pub project: Option<String>,
     pub dv_number: Option<String>,
     pub pcv_number: Option<String>,
+    /// `interest`, `tax` or `charge`.
+    pub bank_type: Option<String>,
     pub reason: Option<String>,
     pub recorded_by: Option<String>,
     pub reverses: Option<i64>,
@@ -258,11 +292,12 @@ pub fn journal(conn: &Connection) -> Res<Vec<JournalEntry>> {
         .prepare(
             "SELECT e.id, e.kind, e.entry_date, e.reference, c.name, e.expense_id, p.name, d.number,
                     a.reason, a.recorded_by, a.reverses_entry_id, a.reversed_by_entry_id,
-                    e.kind IN ('opening_balance', 'income', 'location_transfer')
+                    e.kind IN ('opening_balance', 'income', 'location_transfer', 'bank_adjustment')
                         AND e.expense_id IS NULL AND a.reversed_by_entry_id IS NULL
                         AND NOT EXISTS (SELECT 1 FROM petty_cash_funding f WHERE f.journal_entry_id = e.id),
-                    v.number
+                    v.number, b.type
                FROM journal_entry e
+               LEFT JOIN bank_adjustment b ON b.entry_id = e.id
                JOIN journal_entry_audit a ON a.entry_id = e.id
                LEFT JOIN income_category c ON c.id = e.income_category_id
                LEFT JOIN expense x ON x.id = e.expense_id
@@ -287,6 +322,7 @@ pub fn journal(conn: &Connection) -> Res<Vec<JournalEntry>> {
                 reversed_by: r.get(11)?,
                 reversible: r.get(12)?,
                 pcv_number: r.get(13)?,
+                bank_type: r.get(14)?,
                 lines: Vec::new(),
             })
         })?

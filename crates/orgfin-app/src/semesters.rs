@@ -97,7 +97,8 @@ pub struct SemesterRow {
     pub id: i64,
     pub label: String,
     pub starts_on: String,
-    pub ends_on: String,
+    /// The day it closed, or the planned end if it is known.
+    pub ends_on: Option<String>,
     pub closing: Option<Closing>,
 }
 
@@ -105,7 +106,8 @@ pub struct SemesterRow {
 pub fn list(conn: &Connection) -> Res<Vec<SemesterRow>> {
     let mut rows: Vec<SemesterRow> = conn
         .prepare(
-            "SELECT s.id, s.term, y.label, s.starts_on, s.ends_on, c.closed_on, c.closed_by, c.carried
+            "SELECT s.id, s.term, y.label, s.starts_on, COALESCE(c.closed_on, s.ends_on),
+                    c.closed_on, c.closed_by, c.carried
                FROM semester s JOIN academic_year y ON y.id = s.academic_year_id
                LEFT JOIN semester_closing c ON c.semester_id = s.id
               WHERE s.status <> 'planned' ORDER BY s.starts_on DESC",
@@ -341,6 +343,21 @@ fn checks(conn: &Connection, sem: &Semester, today: &str) -> Res<Vec<Check>> {
         ));
     }
 
+    let unchecked: Vec<String> = crate::checks::checks(conn)?
+        .places
+        .into_iter()
+        .filter(|p| p.kind == "bank" && p.balance != 0 && p.checked.is_none())
+        .map(|p| format!("{}, {} in the books", p.name, php(p.balance)))
+        .collect();
+    if !unchecked.is_empty() {
+        out.push(check(
+            "look",
+            "counts",
+            "Compare the bank with its passbook",
+            unchecked,
+        ));
+    }
+
     let budgeted: i64 = conn.query_row(
         "SELECT COALESCE(SUM(allocated_remaining), 0) FROM fund_allocation WHERE semester_id = ?1",
         [sem.id],
@@ -392,16 +409,16 @@ fn checks(conn: &Connection, sem: &Semester, today: &str) -> Res<Vec<Check>> {
         check("look", "clearance", "Members still owe", details)
     });
 
-    let ends: String = conn.query_row(
+    let ends: Option<String> = conn.query_row(
         "SELECT ends_on FROM semester WHERE id = ?1",
         [sem.id],
         |r| r.get(0),
     )?;
-    if today < ends.as_str() {
+    if let Some(ends) = ends.filter(|e| today < e.as_str()) {
         out.push(check(
             "look",
             None,
-            format!("The semester ends on {}", long_date(&ends)),
+            format!("The semester was planned to end on {}", long_date(&ends)),
             vec!["Nothing more can be recorded in it once it is closed.".to_owned()],
         ));
     }
@@ -471,7 +488,7 @@ pub fn prepare(conn: &Connection, today: &str) -> Res<Preparation> {
             semester: SemesterInput {
                 term: term.to_owned(),
                 starts_on: String::new(),
-                ends_on: String::new(),
+                ends_on: None,
                 enrollment_ends_on: None,
             },
             expected_members: (enrolled > 0).then_some(enrolled),
@@ -502,7 +519,7 @@ fn following_year(y: &AcademicYear) -> AcademicYear {
     AcademicYear {
         label,
         starts_on: later(&y.starts_on),
-        ends_on: later(&y.ends_on),
+        ends_on: y.ends_on.as_deref().map(later),
     }
 }
 
@@ -629,7 +646,7 @@ fn open_next(tx: &Transaction, sem: &Semester, n: &NextSemester) -> Res<i64> {
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     let s = &n.semester;
-    let enrollment_ends = settings::check_semester(s)?;
+    let (end, enrollment_ends) = settings::check_semester(s)?;
     if s.starts_on <= starts_on {
         return Err(rule(format!(
             "The next semester has to start after this one did ({}).",
@@ -653,7 +670,7 @@ fn open_next(tx: &Transaction, sem: &Semester, n: &NextSemester) -> Res<i64> {
         }
         sem.ay_id
     } else {
-        let code = settings::check_year(y)?;
+        let (code, year_end) = settings::check_year(y)?;
         if label <= sem.ay_label.as_str() {
             return Err(rule(format!(
                 "The next academic year comes after {}.",
@@ -662,7 +679,7 @@ fn open_next(tx: &Transaction, sem: &Semester, n: &NextSemester) -> Res<i64> {
         }
         tx.execute(
             "INSERT INTO academic_year (code, label, starts_on, ends_on) VALUES (?1, ?2, ?3, ?4)",
-            params![code, label, y.starts_on, y.ends_on],
+            params![code, label, y.starts_on, year_end],
         )?;
         let id = tx.last_insert_rowid();
         tx.execute(
@@ -681,7 +698,7 @@ fn open_next(tx: &Transaction, sem: &Semester, n: &NextSemester) -> Res<i64> {
             year,
             s.term,
             s.starts_on,
-            s.ends_on,
+            end,
             enrollment_ends,
             n.expected_members,
             sem.id

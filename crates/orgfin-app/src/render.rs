@@ -29,6 +29,8 @@ const BALANCES: &str = include_str!("../templates/jits-default/balances.typ");
 const MEMBER_DATA: &str = include_str!("../templates/jits-default/member-data.typ");
 const NOTICE: &str = include_str!("../templates/jits-default/notice.typ");
 const SOC: &str = include_str!("../templates/jits-default/soc.typ");
+const CASHFLOW: &str = include_str!("../templates/jits-default/cashflow.typ");
+const MOVEMENT: &str = include_str!("../templates/jits-default/movement.typ");
 const RECOVERY: &str = include_str!("../templates/jits-default/recovery.typ");
 
 const FONTS: [&[u8]; 4] = [
@@ -85,6 +87,8 @@ fn compile(template: &str, data: &Value, mut files: Vec<(String, Vec<u8>)>) -> R
         "member-data" => MEMBER_DATA,
         "notice" => NOTICE,
         "soc" => SOC,
+        "cashflow" => CASHFLOW,
+        "movement" => MOVEMENT,
         "recovery" => RECOVERY,
         other => return Err(internal(format!("no template named {other}"))),
     };
