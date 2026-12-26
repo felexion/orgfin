@@ -1,11 +1,9 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Terms of Use
 
-Version 1, December 24, 2026
+Version 1, December 26, 2026
 
-::: warning A draft, not legal advice
-This text was drafted with AI help and no lawyer has reviewed it yet. It explains how OrgFin is offered to you.
-:::
+These terms explain how OrgFin is offered to you.
 
 ## What OrgFin is
 

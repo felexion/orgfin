@@ -1,11 +1,9 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Data privacy checklist for the organization
 
-Version 1, December 24, 2026
+Version 1, December 26, 2026
 
-::: warning A draft, not legal advice
-This text was drafted with AI help and no lawyer has reviewed it yet. Go through it with your adviser or your university's Data Protection Officer.
-:::
+Go through this list with your adviser or your university's Data Protection Officer.
 
 Names, student IDs, courses, payments and fines are personal information. The Data Privacy Act of 2012 (RA 10173) protects them. Your organization decides why they are collected, so it has the duties below. The makers of OrgFin never see the records and can't do these for you.
 
