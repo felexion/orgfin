@@ -54,7 +54,7 @@ export function ExpenseForm(props: Props) {
   );
 }
 
-interface Line {
+export interface Line {
   key: number;
   /** Of the receipt it was, in a reimbursement. */
   id: number | null;
@@ -68,7 +68,7 @@ interface Line {
   amount: number | null;
 }
 
-const blank = (): Line => ({
+export const blank = (): Line => ({
   key: nextKey(),
   id: null,
   date: "",
@@ -134,12 +134,181 @@ function ResolutionSelect({
   );
 }
 
-const budgetLine = (l: Line) => ({
+export const budgetLine = (l: Line) => ({
   particulars: l.particulars,
   quantityMilli: l.quantity,
   unitCost: l.unitCost,
   amount: l.amount ?? 0,
 });
+
+/** What the lines and their contingency come to. */
+export function linesTotal(lines: Line[], reserve: boolean, bp: number) {
+  const budget = sum(lines.map((l) => l.amount));
+  const extra = reserve ? contingency(budget, bp) : 0;
+  return { extra, total: budget + extra };
+}
+
+/** The lines of a budget, or the receipts of a reimbursement. */
+export function LineEditor({
+  lines,
+  onChange,
+  paid,
+  reserve,
+  onReserve,
+  bp,
+}: {
+  lines: Line[];
+  onChange: (change: (lines: Line[]) => Line[]) => void;
+  paid?: boolean;
+  /** Adds the contingency. */
+  reserve: boolean;
+  onReserve: (reserve: boolean) => void;
+  bp: number;
+}) {
+  const { extra, total } = linesTotal(lines, reserve && !paid, bp);
+  const change = (key: number, part: Partial<Line>) =>
+    onChange((o) =>
+      o.map((l) => {
+        if (l.key !== key) return l;
+        const next = { ...l, ...part };
+        // Quantity times unit cost fills the amount until it is typed over.
+        if (
+          ("quantity" in part || "unitCost" in part) &&
+          next.quantity !== null &&
+          next.unitCost !== null
+        )
+          next.amount = lineAmount(next.quantity, next.unitCost);
+        return next;
+      }),
+    );
+  return (
+    <Table verticalSpacing={4} withRowBorders={false}>
+      <Table.Thead>
+        <Table.Tr>
+          {paid && <Table.Th w={150}>Date</Table.Th>}
+          {paid && <Table.Th w={130}>Receipt no.</Table.Th>}
+          <Table.Th>{paid ? "What was bought" : "Budget line"}</Table.Th>
+          <Table.Th w={100} ta="right">
+            Quantity
+          </Table.Th>
+          <Table.Th w={140} ta="right">
+            Unit cost
+          </Table.Th>
+          <Table.Th w={150} ta="right">
+            Amount
+          </Table.Th>
+          <Table.Th w={90} />
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody>
+        {lines.map((l, i) => (
+          <Table.Tr key={l.key}>
+            {paid && (
+              <Table.Td>
+                <DateField
+                  aria-label={`Receipt date ${i + 1}`}
+                  required
+                  disabled={l.signed}
+                  value={l.date}
+                  onChange={(date) => change(l.key, { date })}
+                />
+              </Table.Td>
+            )}
+            {paid && (
+              <Table.Td>
+                <TextField
+                  aria-label={`Receipt number ${i + 1}`}
+                  placeholder={l.signed ? "Has an AR" : undefined}
+                  disabled={l.signed}
+                  value={l.reference}
+                  onChange={(reference) => change(l.key, { reference })}
+                />
+              </Table.Td>
+            )}
+            <Table.Td>
+              <TextField
+                aria-label={`Particulars ${i + 1}`}
+                disabled={l.signed}
+                required
+                value={l.particulars}
+                onChange={(particulars) => change(l.key, { particulars })}
+              />
+            </Table.Td>
+            <Table.Td>
+              <ParsedField
+                aria-label={`Quantity ${i + 1}`}
+                disabled={l.signed}
+                value={l.quantity}
+                onChange={(q) => change(l.key, { quantity: q })}
+                parse={parseQuantity}
+                format={quantity}
+                problem="Type a number, such as 10 or 1.5"
+              />
+            </Table.Td>
+            <Table.Td>
+              <MoneyField
+                aria-label={`Unit cost ${i + 1}`}
+                disabled={l.signed}
+                value={l.unitCost}
+                onChange={(unitCost) => change(l.key, { unitCost })}
+              />
+            </Table.Td>
+            <Table.Td>
+              <MoneyField
+                aria-label={`Line amount ${i + 1}`}
+                disabled={l.signed}
+                required
+                value={l.amount}
+                onChange={(amount) => change(l.key, { amount })}
+              />
+            </Table.Td>
+            <Table.Td>
+              <Button
+                variant="subtle"
+                color="gray"
+                size="compact-sm"
+                disabled={lines.length === 1 || l.signed}
+                aria-label={`Remove line ${i + 1}`}
+                onClick={() => onChange((o) => o.filter((x) => x.key !== l.key))}
+              >
+                Remove
+              </Button>
+            </Table.Td>
+          </Table.Tr>
+        ))}
+        <Table.Tr>
+          <Table.Td colSpan={paid ? 3 : 1}>
+            <Button variant="light" size="xs" onClick={() => onChange((o) => [...o, blank()])}>
+              {paid ? "Add a receipt" : "Add a line"}
+            </Button>
+          </Table.Td>
+          <Table.Td colSpan={2}>
+            {!paid && (
+              <Checkbox
+                label={`Add contingency (${quantity(bp * 10)}%)`}
+                checked={reserve}
+                onChange={(e) => onReserve(e.currentTarget.checked)}
+              />
+            )}
+          </Table.Td>
+          <Table.Td ta="right" pr="lg">
+            {reserve && !paid && <Money value={extra} />}
+          </Table.Td>
+          <Table.Td />
+        </Table.Tr>
+        <Table.Tr>
+          <Table.Th colSpan={paid ? 5 : 3} ta="right">
+            Total
+          </Table.Th>
+          <Table.Th ta="right" pr="lg">
+            <Money value={total} />
+          </Table.Th>
+          <Table.Td />
+        </Table.Tr>
+      </Table.Tbody>
+    </Table>
+  );
+}
 
 function Fields({
   edit,
@@ -175,9 +344,7 @@ function Fields({
     edit?.shares.length ? edit.shares.map((s) => shareRow(s)) : [shareRow()],
   );
   const bp = settings.organization.contingencyBp;
-  const budget = sum(lines.map((l) => l.amount));
-  const extra = reserve && !paid ? contingency(budget, bp) : 0;
-  const total = budget + extra;
+  const { total } = linesTotal(lines, reserve && !paid, bp);
 
   function pickProject(id: string | null) {
     setProject(id);
@@ -194,22 +361,6 @@ function Fields({
     if (budgeted.length && !shares.some((s) => s.amount))
       setShares(budgeted.map((f) => shareRow({ fundId: f.fundId, amount: f.remaining })));
   }
-
-  const change = (key: number, part: Partial<Line>) =>
-    setLines((o) =>
-      o.map((l) => {
-        if (l.key !== key) return l;
-        const next = { ...l, ...part };
-        // Quantity times unit cost fills the amount until it is typed over.
-        if (
-          ("quantity" in part || "unitCost" in part) &&
-          next.quantity !== null &&
-          next.unitCost !== null
-        )
-          next.amount = lineAmount(next.quantity, next.unitCost);
-        return next;
-      }),
-    );
 
   return (
     <FormModal
@@ -303,131 +454,14 @@ function Fields({
         onChange={(purpose) => set({ purpose })}
       />
 
-      <Table verticalSpacing={4} withRowBorders={false}>
-        <Table.Thead>
-          <Table.Tr>
-            {paid && <Table.Th w={150}>Date</Table.Th>}
-            {paid && <Table.Th w={130}>Receipt no.</Table.Th>}
-            <Table.Th>{paid ? "What was bought" : "Budget line"}</Table.Th>
-            <Table.Th w={100} ta="right">
-              Quantity
-            </Table.Th>
-            <Table.Th w={140} ta="right">
-              Unit cost
-            </Table.Th>
-            <Table.Th w={150} ta="right">
-              Amount
-            </Table.Th>
-            <Table.Th w={90} />
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {lines.map((l, i) => (
-            <Table.Tr key={l.key}>
-              {paid && (
-                <Table.Td>
-                  <DateField
-                    aria-label={`Receipt date ${i + 1}`}
-                    required
-                    disabled={l.signed}
-                    value={l.date}
-                    onChange={(date) => change(l.key, { date })}
-                  />
-                </Table.Td>
-              )}
-              {paid && (
-                <Table.Td>
-                  <TextField
-                    aria-label={`Receipt number ${i + 1}`}
-                    placeholder={l.signed ? "Has an AR" : undefined}
-                    disabled={l.signed}
-                    value={l.reference}
-                    onChange={(reference) => change(l.key, { reference })}
-                  />
-                </Table.Td>
-              )}
-              <Table.Td>
-                <TextField
-                  aria-label={`Particulars ${i + 1}`}
-                  disabled={l.signed}
-                  required
-                  value={l.particulars}
-                  onChange={(particulars) => change(l.key, { particulars })}
-                />
-              </Table.Td>
-              <Table.Td>
-                <ParsedField
-                  aria-label={`Quantity ${i + 1}`}
-                  disabled={l.signed}
-                  value={l.quantity}
-                  onChange={(q) => change(l.key, { quantity: q })}
-                  parse={parseQuantity}
-                  format={quantity}
-                  problem="Type a number, such as 10 or 1.5"
-                />
-              </Table.Td>
-              <Table.Td>
-                <MoneyField
-                  aria-label={`Unit cost ${i + 1}`}
-                  disabled={l.signed}
-                  value={l.unitCost}
-                  onChange={(unitCost) => change(l.key, { unitCost })}
-                />
-              </Table.Td>
-              <Table.Td>
-                <MoneyField
-                  aria-label={`Line amount ${i + 1}`}
-                  disabled={l.signed}
-                  required
-                  value={l.amount}
-                  onChange={(amount) => change(l.key, { amount })}
-                />
-              </Table.Td>
-              <Table.Td>
-                <Button
-                  variant="subtle"
-                  color="gray"
-                  size="compact-sm"
-                  disabled={lines.length === 1 || l.signed}
-                  aria-label={`Remove line ${i + 1}`}
-                  onClick={() => setLines((o) => o.filter((x) => x.key !== l.key))}
-                >
-                  Remove
-                </Button>
-              </Table.Td>
-            </Table.Tr>
-          ))}
-          <Table.Tr>
-            <Table.Td colSpan={paid ? 3 : 1}>
-              <Button variant="light" size="xs" onClick={() => setLines((o) => [...o, blank()])}>
-                {paid ? "Add a receipt" : "Add a line"}
-              </Button>
-            </Table.Td>
-            <Table.Td colSpan={2}>
-              {!paid && (
-                <Checkbox
-                  label={`Add contingency (${quantity(bp * 10)}%)`}
-                  checked={reserve}
-                  onChange={(e) => setReserve(e.currentTarget.checked)}
-                />
-              )}
-            </Table.Td>
-            <Table.Td ta="right" pr="lg">
-              {reserve && !paid && <Money value={extra} />}
-            </Table.Td>
-            <Table.Td />
-          </Table.Tr>
-          <Table.Tr>
-            <Table.Th colSpan={paid ? 5 : 3} ta="right">
-              Total
-            </Table.Th>
-            <Table.Th ta="right" pr="lg">
-              <Money value={total} />
-            </Table.Th>
-            <Table.Td />
-          </Table.Tr>
-        </Table.Tbody>
-      </Table>
+      <LineEditor
+        lines={lines}
+        onChange={setLines}
+        paid={paid}
+        reserve={reserve}
+        onReserve={setReserve}
+        bp={bp}
+      />
 
       <Text size="sm" fw={600}>
         Which funds pay for it

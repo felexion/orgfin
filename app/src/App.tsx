@@ -31,6 +31,7 @@ import { Members } from "./pages/Members";
 import { Notes } from "./pages/Notes";
 import { Overview } from "./pages/Overview";
 import { PettyCash } from "./pages/PettyCash";
+import { Projects } from "./pages/Projects";
 import { Resolutions } from "./pages/Resolutions";
 import { Search } from "./pages/Search";
 import { Semesters } from "./pages/Semesters";
@@ -60,6 +61,7 @@ export type Page =
   | "fines"
   | "notes"
   | "clearance"
+  | "projects"
   | "resolutions"
   | "expenses"
   | "vouchers"
@@ -102,6 +104,7 @@ export const NAV: { part: string | null; items: Item[] }[] = [
   {
     part: "Spending",
     items: [
+      ["projects", "Projects", "M4 6h10M4 12h16M4 18h7M18 4v4M12 16v4"],
       ["resolutions", "Resolutions", "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"],
       ["expenses", "Expenses", "M3 12h4l3-8 4 16 3-8h4"],
       ["vouchers", "Disbursement Vouchers", "M3 6h18v12H3zM7 10h6M7 14h4M16 14h2"],
@@ -283,6 +286,7 @@ function Main({ start, version }: { start: Opened; version: string }) {
     fines: () => <Fines open={id} receipt={find} />,
     notes: () => <Notes open={id} receipt={find} />,
     clearance: () => <Clearance />,
+    projects: () => <Projects tab={find} />,
     resolutions: () => <Resolutions open={id} go={go} />,
     expenses: () => (id === undefined ? <Expenses go={go} /> : <ExpensePage id={id} go={go} />),
     vouchers: () => <Vouchers go={go} />,

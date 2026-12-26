@@ -4,6 +4,7 @@ import {
   Anchor,
   Button,
   Group,
+  List,
   Modal,
   MultiSelect,
   SegmentedControl,
@@ -15,6 +16,7 @@ import {
   Textarea,
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
+import { save } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import type { Go } from "../App";
 import {
@@ -22,7 +24,6 @@ import {
   type AllocationRow,
   api,
   type Project,
-  type ProjectInput,
   type Resolution,
   type ResolutionInput,
   type Settings,
@@ -39,9 +40,11 @@ import {
   MoneyField,
   nextKey,
   PageTitle,
+  Problem,
   showDate,
   TextField,
   today,
+  useAction,
   useClosed,
   useSettings,
   useSorted,
@@ -50,12 +53,12 @@ import { Files } from "./Files";
 
 type Dialog =
   | { is: "resolution"; edit: Resolution | null }
-  | { is: "project" }
   | { is: "allocate" }
   | { is: "undo"; row: AllocationRow }
   | { is: "see"; id: number };
 
 const KINDS: Record<string, string> = {
+  dev_plan: "Development plan adopted",
   allocate: "Budget set",
   reallocate: "Budget returned",
   closeout: "Leftover returned on closing",
@@ -90,9 +93,6 @@ export function Resolutions({ open, go }: { open: number | undefined; go: Go }) 
         <Button variant="default" onClick={() => setDialog({ is: "resolution", edit: null })}>
           Add a resolution
         </Button>
-        <Button variant="default" onClick={() => setDialog({ is: "project" })}>
-          Add a project
-        </Button>
         <Button
           disabled={!projects.data?.length || !resolutions.data?.length}
           onClick={() => setDialog({ is: "allocate" })}
@@ -102,12 +102,15 @@ export function Resolutions({ open, go }: { open: number | undefined; go: Go }) 
       </PageTitle>
       <Text size="sm" c="dimmed" mb="md">
         A budget sets aside money for a project from one or more funds, by a resolution. No cash
-        moves until an expense is released.
+        moves until an expense is released. Projects are added on the{" "}
+        <Anchor component="button" size="sm" onClick={() => go("projects")}>
+          Projects
+        </Anchor>{" "}
+        page, and an adopted development plan sets their budgets by itself.
       </Text>
       <Tabs defaultValue="resolutions" keepMounted={false}>
         <Tabs.List mb="sm">
           <Tabs.Tab value="resolutions">Resolutions</Tabs.Tab>
-          <Tabs.Tab value="projects">Projects</Tabs.Tab>
           <Tabs.Tab value="budgets">Budget entries</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="resolutions">
@@ -169,29 +172,6 @@ export function Resolutions({ open, go }: { open: number | undefined; go: Go }) 
             )}
           </Loaded>
         </Tabs.Panel>
-        <Tabs.Panel value="projects">
-          <Loaded query={projects}>
-            {(rows) => (
-              <Table verticalSpacing="sm">
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>Project</Table.Th>
-                    <Table.Th>Fund</Table.Th>
-                    <Table.Th ta="right">Budget</Table.Th>
-                    <Table.Th ta="right">Spent</Table.Th>
-                    <Table.Th ta="right">Left</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {rows.length === 0 && <Empty columns={5}>No projects yet.</Empty>}
-                  {rows.map((p) => (
-                    <ProjectRows key={p.id} project={p} />
-                  ))}
-                </Table.Tbody>
-              </Table>
-            )}
-          </Loaded>
-        </Tabs.Panel>
         <Tabs.Panel value="budgets">
           <Loaded query={allocations}>
             {(rows) => (
@@ -223,7 +203,6 @@ export function Resolutions({ open, go }: { open: number | undefined; go: Go }) 
       {dialog?.is === "resolution" && settings.data && (
         <ResolutionModal edit={dialog.edit} settings={settings.data} onClose={close} />
       )}
-      {dialog?.is === "project" && <ProjectModal onClose={close} />}
       {dialog?.is === "allocate" && settings.data && projects.data && resolutions.data && (
         <AllocateModal
           settings={settings.data}
@@ -306,8 +285,77 @@ function SeeModal({
           Files
         </Text>
         <Files target={{ resolution: r.id }} />
+        <AuditPacket resolution={r} />
       </Stack>
     </Modal>
+  );
+}
+
+/** Everything about the resolution in one PDF, for the Auditor. */
+function AuditPacket({ resolution: r }: { resolution: Resolution }) {
+  const packet = useQuery({ queryKey: ["packet", r.id], queryFn: () => api.packet(r.id) });
+  const { busy, error, run } = useAction();
+  async function saveAs() {
+    const path = await save({
+      defaultPath: `Audit packet, Resolution No. ${r.number.replace(/[<>:"/\\|?*]/g, "-")}.pdf`,
+      filters: [{ name: "PDF", extensions: ["pdf"] }],
+    });
+    if (!path) return;
+    await api.exportPacket(r.id, today(), path);
+    done("Audit packet saved.");
+  }
+  return (
+    <>
+      <Text size="sm" fw={600}>
+        Audit packet
+      </Text>
+      <Loaded query={packet}>
+        {({ parts, missing, notes }) => (
+          <Stack gap="xs">
+            <Text size="sm" c="dimmed">
+              One PDF for the Auditor, with every paper and file of this resolution in order.
+            </Text>
+            {parts.length > 0 && (
+              <List type="ordered" size="sm">
+                {parts.map((p) => (
+                  <List.Item key={`${p.what} ${p.name}`}>
+                    {p.what}: <span className="num">{p.name}</span>
+                  </List.Item>
+                ))}
+              </List>
+            )}
+            {missing.length > 0 && (
+              <Alert color="yellow" title="Not in the packet yet">
+                {missing.map((m) => (
+                  <Text size="sm" key={m}>
+                    {m}
+                  </Text>
+                ))}
+              </Alert>
+            )}
+            {notes.map((n) => (
+              <Text size="sm" key={n}>
+                {n}
+              </Text>
+            ))}
+            <Group gap="xs">
+              <Button
+                size="xs"
+                variant="default"
+                loading={busy}
+                onClick={() => run(() => api.viewPacket(r.id, today()))}
+              >
+                Open the packet
+              </Button>
+              <Button size="xs" variant="default" disabled={busy} onClick={() => run(saveAs)}>
+                Save it as a file
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </Loaded>
+      <Problem text={error} />
+    </>
   );
 }
 
@@ -340,55 +388,18 @@ function BudgetRow({ row: a, onUndo }: { row: AllocationRow; onUndo: () => void 
         ))}
       </Table.Td>
       <Table.Td ta="right">
-        {!closed && !a.reversed && a.kind !== "reversal" && a.kind !== "closeout" && (
-          <Button size="compact-xs" variant="subtle" color="red" onClick={onUndo}>
-            Undo
-          </Button>
-        )}
+        {!closed &&
+          !a.reversed &&
+          a.kind !== "reversal" &&
+          a.kind !== "closeout" &&
+          a.kind !== "dev_plan" && (
+            <Button size="compact-xs" variant="subtle" color="red" onClick={onUndo}>
+              Undo
+            </Button>
+          )}
       </Table.Td>
     </Table.Tr>
   );
-}
-
-function ProjectRows({ project: p }: { project: Project }) {
-  const name = (
-    <>
-      {p.name}
-      {p.proposalNo && (
-        <Text size="sm" c="dimmed">
-          {p.proposalNo}
-        </Text>
-      )}
-    </>
-  );
-  if (p.funds.length === 0)
-    return (
-      <Table.Tr>
-        <Table.Td>{name}</Table.Td>
-        <Table.Td colSpan={4} c="dimmed">
-          No budget yet
-        </Table.Td>
-      </Table.Tr>
-    );
-  return p.funds.map((f, i) => (
-    <Table.Tr key={f.fundId}>
-      {i === 0 && (
-        <Table.Td rowSpan={p.funds.length} style={{ verticalAlign: "top" }}>
-          {name}
-        </Table.Td>
-      )}
-      <Table.Td>{f.fund}</Table.Td>
-      <Table.Td ta="right">
-        <Money value={f.allocated} />
-      </Table.Td>
-      <Table.Td ta="right">
-        <Money value={f.spent} />
-      </Table.Td>
-      <Table.Td ta="right">
-        <Money value={f.remaining} />
-      </Table.Td>
-    </Table.Tr>
-  ));
 }
 
 function ResolutionModal({
@@ -467,63 +478,6 @@ function ResolutionModal({
         value={v.notes ?? ""}
         onChange={(e) => set({ notes: e.currentTarget.value })}
       />
-    </FormModal>
-  );
-}
-
-function ProjectModal({ onClose }: { onClose: () => void }) {
-  const [v, setV] = useState({
-    name: "",
-    proposalNo: "",
-    proponentName: "",
-    proponentPosition: "",
-    startsOn: "",
-    endsOn: "",
-  } satisfies ProjectInput);
-  const set = (part: Partial<typeof v>) => setV((o) => ({ ...o, ...part }));
-  return (
-    <FormModal
-      title="Add a project"
-      submit="Save"
-      size="lg"
-      onClose={onClose}
-      onSubmit={async () => {
-        await api.createProject(v);
-        done("Project saved.");
-      }}
-    >
-      <TextField
-        label="Project or activity"
-        required
-        data-autofocus
-        value={v.name}
-        onChange={(name) => set({ name })}
-      />
-      <TextField
-        label="Proposal number"
-        value={v.proposalNo}
-        onChange={(proposalNo) => set({ proposalNo })}
-      />
-      <Group grow>
-        <TextField
-          label="Proponent"
-          value={v.proponentName}
-          onChange={(proponentName) => set({ proponentName })}
-        />
-        <TextField
-          label="Proponent's position"
-          value={v.proponentPosition}
-          onChange={(proponentPosition) => set({ proponentPosition })}
-        />
-      </Group>
-      <Group grow>
-        <DateField
-          label="Starts on"
-          value={v.startsOn}
-          onChange={(startsOn) => set({ startsOn })}
-        />
-        <DateField label="Ends on" value={v.endsOn} onChange={(endsOn) => set({ endsOn })} />
-      </Group>
     </FormModal>
   );
 }

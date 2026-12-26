@@ -4,6 +4,7 @@
 import {
   Alert,
   Anchor,
+  Autocomplete,
   Button,
   Group,
   SegmentedControl,
@@ -25,25 +26,47 @@ import {
   type StatementRow,
 } from "../api";
 import { php, sum } from "../money";
-import { Chip, DateField, Empty, Loaded, Money, PageTitle, Panel, showDate, today } from "../ui";
+import {
+  Chip,
+  DateField,
+  Empty,
+  Loaded,
+  Money,
+  PageTitle,
+  Panel,
+  Stats,
+  showDate,
+  today,
+} from "../ui";
 import { DocumentButtons } from "./Documents";
+import { StageBadge } from "./Expenses";
 import { PaperModal } from "./Papers";
+import { BudgetTable } from "./Projects";
 
 const NAMES: Record<StatementKind, string> = {
   SCF: "Statement of Cash Flows",
   FM: "Fund Movement Report",
+  MR: "Treasurer's Report",
 };
 const SIGNERS: (keyof InCharge)[] = ["treasurer", "auditor", "president", "adviser"];
 const OTHER = "other";
+const MEETINGS = ["Regular meeting", "General Assembly"];
 
 export function Statements({ kind: first, go }: { kind: string | undefined; go: Go }) {
   const day = today();
   const list = useQuery({ queryKey: ["statements", day], queryFn: () => api.statements(day) });
-  const [kind, setKind] = useState<StatementKind>(first === "FM" ? "FM" : "SCF");
+  const since = useQuery({
+    queryKey: ["meeting-period", day],
+    queryFn: () => api.meetingPeriod(day),
+  });
+  const [kind, setKind] = useState<StatementKind>(first === "FM" || first === "MR" ? first : "SCF");
+  const [meeting, setMeeting] = useState(MEETINGS[0] ?? "");
+  const reports = kind === "MR";
   const [chosen, setChosen] = useState<string | null>(null);
   const [days, setDays] = useState<Period | null>(null);
   const [making, setMaking] = useState(false);
-  const period = days ?? list.data?.periods[0] ?? null;
+  const presets = [...(reports && since.data ? [since.data] : []), ...(list.data?.periods ?? [])];
+  const period = days ?? presets[0] ?? null;
   const { from, to } = period ?? { from: "", to: "" };
   const query = useQuery({
     queryKey: ["statement", from, to],
@@ -52,7 +75,12 @@ export function Statements({ kind: first, go }: { kind: string | undefined; go: 
     placeholderData: (old) => old,
   });
   const again = list.data?.issued.find(
-    (i) => i.kind === kind && i.from === from && i.to === to && !i.voided,
+    (i) =>
+      i.kind === kind &&
+      i.from === from &&
+      i.to === to &&
+      !i.voided &&
+      (!reports || i.meeting === meeting.trim()),
   );
   return (
     <>
@@ -65,7 +93,7 @@ export function Statements({ kind: first, go }: { kind: string | undefined; go: 
         }
       />
       <Loaded query={list}>
-        {({ periods, issued }) => (
+        {({ issued }) => (
           <Stack gap="md">
             <Group align="flex-end">
               <SegmentedControl
@@ -73,22 +101,30 @@ export function Statements({ kind: first, go }: { kind: string | undefined; go: 
                 data={[
                   { value: "SCF", label: "Cash flows" },
                   { value: "FM", label: "Each fund" },
+                  { value: "MR", label: "For a meeting" },
                 ]}
                 value={kind}
-                onChange={(v) => setKind(v as StatementKind)}
+                onChange={(v) => {
+                  setKind(v as StatementKind);
+                  // A report for a meeting starts from the last one.
+                  if (reports || v === "MR") {
+                    setChosen(null);
+                    setDays(null);
+                  }
+                }}
               />
               <Select
                 label="Period"
-                w={170}
+                w={190}
                 allowDeselect={false}
                 data={[
-                  ...periods.map((p) => ({ value: p.label, label: p.label })),
+                  ...presets.map((p) => ({ value: p.label, label: p.label })),
                   { value: OTHER, label: "Other days" },
                 ]}
-                value={chosen ?? periods[0]?.label ?? null}
+                value={chosen ?? presets[0]?.label ?? null}
                 onChange={(v) => {
                   setChosen(v);
-                  const preset = periods.find((p) => p.label === v);
+                  const preset = presets.find((p) => p.label === v);
                   if (preset) setDays(preset);
                 }}
               />
@@ -104,9 +140,10 @@ export function Statements({ kind: first, go }: { kind: string | undefined; go: 
                 />
               ))}
             </Group>
+            {reports && from && to && <Meeting from={from} to={to} go={go} />}
             <Loaded query={query}>
               {(s) =>
-                kind === "SCF" ? (
+                reports ? null : kind === "SCF" ? (
                   <Cash cash={s.cash} from={s.from} to={s.to} go={go} />
                 ) : (
                   <FundTable funds={s.funds} from={s.from} to={s.to} />
@@ -123,7 +160,9 @@ export function Statements({ kind: first, go }: { kind: string | undefined; go: 
                         <span className="num">{i.number}</span>{" "}
                         {i.voided && <Chip tone="bad">Replaced</Chip>}
                         <Text size="xs" c="dimmed">
-                          {NAMES[i.kind]}, made {showDate(i.date)}
+                          {[NAMES[i.kind], i.meeting, `made ${showDate(i.date)}`]
+                            .filter(Boolean)
+                            .join(", ")}
                         </Text>
                       </Table.Td>
                       <Table.Td>
@@ -152,14 +191,32 @@ export function Statements({ kind: first, go }: { kind: string | undefined; go: 
           what={kind === "SCF" ? "statement" : "report"}
           roles={SIGNERS}
           from={to}
-          issue={(date, people) => api.issueStatement(kind, from, to, date, people)}
+          issue={(date, people) =>
+            reports
+              ? api.issueMeetingReport(meeting, from, to, date, day, people)
+              : api.issueStatement(kind, from, to, date, people)
+          }
           onClose={() => setMaking(false)}
         >
           <Text size="sm">
             For {showDate(from)} to {showDate(to)}. It takes the next number and keeps the figures
             as they are now.
           </Text>
-          {kind === "SCF" && query.data && query.data.cash.difference === null && (
+          {reports && (
+            <>
+              <Autocomplete
+                label="For which meeting"
+                required
+                data={MEETINGS}
+                value={meeting}
+                onChange={setMeeting}
+              />
+              <Text size="sm" c="dimmed">
+                It has totals only. No member who owes is named.
+              </Text>
+            </>
+          )}
+          {kind !== "FM" && query.data && query.data.cash.difference === null && (
             <Alert color="yellow" title="Not every place is checked">
               The statement will say so instead of showing cash over or short. Count the cash and
               check the passbook first if you can.
@@ -398,5 +455,83 @@ function FundTable({ funds, from, to }: { funds: FundMovement[]; from: string; t
         </Table.Tfoot>
       </Table>
     </Panel>
+  );
+}
+
+/** What the report for a meeting adds to the statements. */
+function Meeting({ from, to, go }: { from: string; to: string; go: Go }) {
+  const day = today();
+  const query = useQuery({
+    queryKey: ["meeting", from, to, day],
+    queryFn: () => api.meetingReport(from, to, day),
+    placeholderData: (old) => old,
+  });
+  return (
+    <Loaded query={query}>
+      {(r) => (
+        <>
+          <Stats
+            items={[
+              ["Beginning cash", <Money key="b" value={r.cash.beginning} />],
+              ["Received", <Money key="r" value={r.cash.received} />],
+              ["Spent", <Money key="s" value={r.cash.paid} />],
+              ["Ending cash", <Money key="e" value={r.cash.ending} />],
+            ]}
+          />
+          <Text size="sm" c="dimmed">
+            The report also lists the cash in each place, every kind of income, every project paid,
+            and each fund.
+          </Text>
+          <BudgetTable rows={r.budgets} />
+          <Panel title="Open expenses" note="as they stand now">
+            <Table>
+              <Table.Tbody>
+                {r.open.length === 0 && <Empty columns={3}>Every expense is finished.</Empty>}
+                {r.open.map((x) => (
+                  <Table.Tr key={x.id}>
+                    <Table.Td>
+                      <Anchor component="button" size="sm" onClick={() => go("expenses", x.id)}>
+                        {x.project}
+                      </Anchor>
+                      {x.dvNumber && (
+                        <Text size="xs" c="dimmed">
+                          {x.dvNumber}
+                        </Text>
+                      )}
+                    </Table.Td>
+                    <Table.Td>
+                      <StageBadge stage={x.stage} />{" "}
+                      {x.overdue && x.due && <Chip tone="bad">Was due {showDate(x.due)}</Chip>}
+                    </Table.Td>
+                    <Table.Td ta="right">
+                      <Money value={x.amount} />
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </Panel>
+          <Panel title="Unpaid promissory notes" note="as they stand now">
+            <Table>
+              <Table.Tbody>
+                {r.notes.length === 0 && <Empty columns={3}>No promissory note is unpaid.</Empty>}
+                {r.notes.map((n) => (
+                  <Table.Tr key={n.kind}>
+                    <Table.Td>{n.kind === "fee" ? "Department fees" : "Fines"}</Table.Td>
+                    <Table.Td>
+                      {n.count} unpaid
+                      {n.overdue > 0 && `, ${n.overdue} overdue (${php(n.overdueAmount)})`}
+                    </Table.Td>
+                    <Table.Td ta="right">
+                      <Money value={n.amount} />
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </Panel>
+        </>
+      )}
+    </Loaded>
   );
 }
