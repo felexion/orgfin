@@ -1,7 +1,12 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Close a semester
+# End a semester or school year
 
-At the end of a semester, close it and open the next one on the **Semesters** page. The closed semester stays in the books. You can still read and print it, but nobody can change it.
+Nobody has to know in advance when a semester ends. When it does, open the **Semesters** page and click one of two buttons:
+
+- **End the semester**, when the next one is in the same school year.
+- **End the school year**, when the next one starts a new school year. This ends the semester too.
+
+Either one closes the semester and opens the next. The closed semester stays in the books. You can still read and print it, but nobody can change it.
 
 ![The Semesters page with a closed and a current semester](/screens/semesters.png)
 
@@ -10,17 +15,18 @@ At the end of a semester, close it and open the next one on the **Semesters** pa
 - Finish every expense: release it and [liquidate it](/manual/liquidation), or cancel it.
 - [Deposit](/manual/income) the cash that is still in Cash on Hand.
 - [Give back](/manual/petty#give-cash-back) the petty cash that was not spent.
+- [Check the passbook](/manual/counts#check-the-passbook), and record its interest and charges.
 - Set the [backup passphrase](/manual/backup). OrgFin makes a backup before it closes, and will not close without one.
 
-## Close it
+## End it
 
-Click **Close this semester**. Nothing is saved until the last step, so you can look around and click **Not now**.
+Click **End the semester** or **End the school year**. Nothing is saved until the last step, so you can look around and click **Not now**.
 
-1. **Checklist.** Items marked **To do** have to be finished first: open expenses, releases that are not liquidated, and an enrollment session that has not ended. Items marked **Look** don't stop you, such as cash that is not deposited.
+1. **Checklist.** Items marked **To do** have to be finished first: open expenses, releases that are not liquidated, and an enrollment session that has not ended. Items marked **Look** don't stop you, such as cash that is not deposited or a passbook that is not checked.
 2. **Cash count.** Count Cash on Hand and Petty Cash one last time. If the count differs from the books, say why. The difference is kept with the count, and the books keep their own amount.
-3. **Next semester.** Choose which one it is and enter its dates. For a new academic year, enter that too. The members you expect start at the number who enrolled this semester.
+3. **Next semester.** Enter the day it starts, or leave the one that is filled in. Fill in when it ends only if you know. For a new school year, check that too. The members you expect start at the number who enrolled this semester.
 4. **Fees.** This semester's fees are filled in. Change what is different.
-5. **Close.** Check what moves on, the date and your name, then click **Close the semester**.
+5. **Close.** Check what moves on, the day the semester ended and your name, then click the button at the bottom. The day can't be before the last entry.
 
 ![The checklist before closing a semester](/screens/semester-close.png)
 
@@ -40,7 +46,7 @@ A closed semester can't be opened again to change it. The only way back is to [r
 | Officers | The same names. Change them in [Settings](/manual/settings) |
 | Unpaid notes, fines and fees | They stay with the member and still block a [clearance](/manual/notes#clear-a-member) |
 
-A turnover to new officers, with its own report, is not built yet.
+Ending the school year keeps the same officers, and its leftovers go to Funds from the Previous Semester too. A turnover to new officers, with its own report, is not built yet.
 
 ## Collect what is left from an earlier semester
 
@@ -52,7 +58,7 @@ The money goes to the new semester's funds.
 
 ## Look at a closed semester
 
-Click **Open** beside it. A bar at the top of every page says which semester you are looking at. The lists show what that semester held before its leftovers moved on, and you can save its member list, vouchers, reports and summaries again.
+Click **Open** beside it. A bar at the top of every page says which semester you are looking at. The lists show what that semester held before its leftovers moved on, and you can save its member list, vouchers, reports and summaries again, or make its [statements](/manual/statements).
 
 What was paid later shows too. A fine from the closed semester is marked as paid once it is collected.
 

@@ -47,7 +47,7 @@ To be reminded, click **Change** beside **Remind me at or below** and enter an a
 
 Click **Give cash back** to return what was not spent. The cash goes to the place you choose, and each fund can use its share for something else.
 
-Do this before you [close the semester](/manual/semesters). Cash left in the box stays there, but the next semester needs a new resolution before a voucher can use it. That resolution uses the cash in the box first.
+Do this before you [end the semester](/manual/semesters). Cash left in the box stays there, but the next semester needs a new resolution before a voucher can use it. That resolution uses the cash in the box first.
 
 ## Fix a mistake
 

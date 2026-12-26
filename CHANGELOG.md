@@ -3,6 +3,35 @@
 
 What changed in each published version of OrgFin. The section of a version is also its release notes on GitHub.
 
+## [0.3.0-alpha.4]
+
+The fourth test version on the way to 0.3.0. Books made with earlier versions open in it. OrgFin makes a backup first, then updates them. They can't be opened with an earlier version afterwards.
+
+### New
+
+- **Count the cash on any day**, by bill and coin, on the new **Cash and passbook** page. OrgFin shows if it is over or short.
+- **Check the passbook** against the books. Tick what the passbook does not show yet, and OrgFin tells you what it should say.
+- **Record bank interest, withholding tax and charges.**
+- **Statement of Cash Flows** for the semester, a quarter or any dates. Every row has a note that lists the entries behind it, and it shows the actual cash from your last count and passbook check.
+- **Fund Movement Report** for the same dates: what each fund started with, received, spent and ended with.
+- **Receipt booklets.** List each booklet once. OrgFin offers the next number for fees, fines, notes and other income, lists skipped numbers, and reminds you when 10 or fewer are left. You can record a spoiled receipt outside an enrollment session too.
+
+### Changed
+
+- **Record income** has its own places for the receipt number and who paid. A reference is needed only when there is no receipt.
+- **End dates are optional.** You no longer need to know when a semester or school year ends. The **Semesters** page has two buttons, **End the semester** and **End the school year**, and the day you use one becomes the end.
+- The checklist before ending a semester reminds you to check the passbook.
+
+### Check after updating
+
+- Add the booklets you are using on the **Receipt booklets** page, with the day you started each one.
+- Receipt numbers that you typed as the reference of other income before this version are not counted in a booklet. Skipped numbers may include them.
+
+### Limits
+
+- A cash count or passbook check can't be edited. Remove it and check again.
+- The other limits of 0.3.0-alpha.3 below still apply. Keep your paper records. The books on the computer are not encrypted.
+
 ## [0.3.0-alpha.3]
 
 The third test version on the way to 0.3.0. Books made with earlier versions open in it. OrgFin makes a backup first, then updates them. They can't be opened with an earlier version afterwards.

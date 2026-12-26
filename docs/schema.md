@@ -15,6 +15,7 @@ The schema lives in `crates/orgfin-db/migrations/` as ordered SQL scripts. The `
 | `0008_members.sql` | courses and their tracks, on the member and on each enrollment; the expense behind a budget returned at closing; who members ask about their data and how long it is kept; the Member Data and Member Privacy Notice documents; taking a former member's details out of the stored text of issued documents |
 | `0009_closing.sql` | when each semester was closed, by whom and how much moved on; the last cash count of each place; locks on the records of a closed semester; opening balances only in the first semester |
 | `0010_spending.sql` | additional payments that follow their parent expense's stage, one open at a time; the RER of an expense; the vendor and AR of a receipt line; locks on paid receipts and on issued petty cash vouchers; one petty cash project per semester, the refill reminder, and the cash entry behind each refill; files on a petty cash voucher |
+| `0011_statements.sql` | whether a bank adjustment is interest, tax or a charge; cash counts and passbook checks, which can be removed but not changed, with the bills and coins and the entries the passbook did not show yet; receipt booklets; the Fund Movement Report document, and the days each issued statement covers; a planned end of a semester or academic year is optional |
 
 ## The model in five rules
 
@@ -37,6 +38,8 @@ The schema is in third normal form. Every non-key column depends on the key, the
 | Semester of an expense or petty cash voucher | its project | join through `project` |
 | Fine amount | missed sign-in and sign-out × the event's rate, zero if waived or not recorded | view `fine_due`; the rate locks once attendance exists |
 | Booklet receipt serial | the receipt number, when it is all digits | generated column `collection_receipt.serial` |
+| Numbers used, skipped and left in a booklet | receipts with a number in its range, dated while it was in use | `booklets::booklets` |
+| Whether a cash count still holds | no entry moved money in that place after it, by id and by date | `checks::standing` |
 | Session collectors | one row per officer (was a comma list, a 1NF breach) | table `enrollment_session_collector` |
 
 **Historical snapshots.** These copy a value on purpose. Each records what was true when something was printed, charged or set up, so a later edit to the source must not change it.
@@ -61,6 +64,7 @@ The schema is in third normal form. Every non-key column depends on the key, the
 | `enrollment.semester_id` | the session's semester | Enrollments outside a session still need a semester. |
 | `collection_receipt.semester_id` | the entry's and the session's semester | Voided receipts have no entry. |
 | `promissory_note.status` | its payments | The one-open-note index needs it. The database sets it to paid when payments reach the amount, and refuses a hand edit that disagrees. |
+| `cash_check.expected` | the journal up to that day | What the books said when it was checked. A later entry must not change it. |
 | `semester.status`, `document.status`, `collection_receipt.status` | `closed_at`, `voided_on`, `entry_id` | Guarded by CHECK constraints; the partial indexes and triggers read the status. |
 
 ## Who checks what

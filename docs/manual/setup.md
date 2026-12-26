@@ -29,10 +29,10 @@ You can skip this and [do it later](/manual/settings#courses).
 
 ### 3. School year
 
-Enter the school year, such as `2026-2027`, the semester and its dates. If you fill in **Enrollment ends**, OrgFin will remind you to deposit the cash after that date.
+Enter the school year, such as `2026-2027`, the semester, and the day each one starts. Leave **Ends** empty if you don't know it. A semester ends on the day you [end it](/manual/semesters), whatever was planned. If you fill in **Enrollment ends**, OrgFin will remind you to deposit the cash after that date.
 
 ::: warning Check these dates
-These dates cannot change after setup. You enter the next semester when you [close this one](/manual/semesters).
+These dates cannot change after setup. You enter the next semester when you [end this one](/manual/semesters).
 :::
 
 ### 4. Officers

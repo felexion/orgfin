@@ -16,6 +16,7 @@ The total of all funds always equals the total of all places. OrgFin checks this
 | --- | --- | --- |
 | Income is received | go up | go up |
 | Cash is released for an expense | go down | go down |
+| The bank adds interest, or takes tax or a charge | goes up or down | the bank goes up or down |
 | A deposit or a withdrawal | no change | one goes down, another goes up |
 | A budget is set for a project | cash doesn't change | no change |
 
@@ -75,6 +76,12 @@ The fee schedule says how much of each fee goes to each fund. A full payment giv
 For example, with a ₱650.00 fee of which ₱25.00 goes to the Membership Fee Fund, a payment of ₱325.00 puts ₱12.50 there.
 
 The first payment must be at least 40% of what the member is charged. The fees stay fixed once a member has paid.
+
+## Statements come from the journal
+
+The Statement of Cash Flows and the Fund Movement Report are added up from the same entries as the balances, for any days. Nothing in them is typed. The first groups the entries by where the money came from and which project it paid. The second groups them by fund. Their ending totals are always equal.
+
+A cash count or passbook check is kept beside the books and never changes them. The statement uses one only if nothing was recorded in that place afterwards, so an old count can't stand for new money.
 
 ## Mistakes stay visible
 

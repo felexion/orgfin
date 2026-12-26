@@ -16,7 +16,9 @@ All names, numbers and amounts in the pictures are invented.
 7. [Spend money](/manual/expenses): prepare the expense, issue the Disbursement Voucher (DV), and release the cash.
 8. [Liquidate it](/manual/liquidation): enter the receipts, take back the unspent cash, and issue the report.
 9. [Use petty cash](/manual/petty) for small purchases.
-10. [Close the semester](/manual/semesters) and open the next one.
+10. [Count the cash and check the passbook](/manual/counts), and record the bank's interest and charges.
+11. [Make the Statement of Cash Flows](/manual/statements) for a meeting, a quarter or the semester.
+12. [End the semester or the school year](/manual/semesters) and open the next one.
 
 ## The Overview page
 
@@ -31,6 +33,7 @@ OrgFin reminds you when:
 - enrollment has ended and money is still in Cash on Hand
 - receipts or a liquidation report are due, or overdue
 - petty cash is running low
+- the [receipt booklets](/manual/booklets) are nearly used up
 
 ## Finding things
 
@@ -73,6 +76,8 @@ The sign-in keeps other people out of the app window. It does not encrypt the bo
 | RER | Reimbursement Expense Receipt, signed by someone who is paid back |
 | AR | Acknowledgement Receipt, signed by a seller who can't issue an official receipt |
 | PCV | Petty Cash Voucher, for small purchases from petty cash |
+| SCF | Statement of Cash Flows, which shows what was received and paid in a period |
+| FM | Fund Movement Report, with the same period fund by fund |
 | ML | A numbered member list |
 | MD | A numbered copy of one member's data |
 | MPN | The privacy notice that the organization gives to members |

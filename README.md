@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.0--alpha.3-b3541e" alt="Version 0.3.0-alpha.3"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.0--alpha.4-b3541e" alt="Version 0.3.0-alpha.4"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-1f8a5b" alt="License: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/platform-Windows-1d6fa5" alt="Platform: Windows">
   <br>
@@ -18,7 +18,7 @@ OrgFin is a free, open-source, offline desktop app for a student organization's 
 
 OrgFin was created by Philip Bentoso, who designs and maintains it.
 
-> **Early test version.** `v0.3.0-alpha.3` is for treasurers who want to try OrgFin on Windows. Financial statements are not in it yet, so keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
+> **Early test version.** `v0.3.0-alpha.4` is for treasurers who want to try OrgFin on Windows. Keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
 
 ## What it does
 
@@ -26,6 +26,9 @@ OrgFin was created by Philip Bentoso, who designs and maintains it.
 - **Liquidation:** records the receipts, takes back unspent cash, and prints the liquidation report.
 - **Reimbursements:** pays back someone who paid first or spent above the release, with a numbered receipt to sign.
 - **Petty cash:** set up by resolution, then spent with numbered vouchers that never go over the budget.
+- **Cash and passbook:** compares the books with a cash count or the passbook on any day, and records bank interest and charges.
+- **Statements:** prints the Statement of Cash Flows and the movement of each fund for any dates, with notes made from the records.
+- **Receipt booklets:** offers the next number, lists skipped ones, and says when the booklets are nearly used up.
 - **Strict funds:** computes every split and fund routing, and checks each entry again before it is saved.
 - **Enrollment days:** runs collection sessions, with expected against counted cash at the end of each.
 - **Events and fines:** records who missed a sign-in or sign-out, collects or waives the fines, and imports an Excel fines sheet.
@@ -33,7 +36,7 @@ OrgFin was created by Philip Bentoso, who designs and maintains it.
 - **Member list:** exports who enrolled for the Secretary General, as Excel or PDF, without amounts.
 - **Courses:** any number of them, each with its own tracks, on every list and printed form.
 - **Members' data:** prints a privacy notice, gives a member a copy of their data, and removes old details when they are no longer needed.
-- **Closing a semester:** checks what is unfinished, moves the leftovers to the next semester, and keeps the old one to read and print.
+- **Ending a semester or school year:** checks what is unfinished, moves the leftovers to the next semester, and keeps the old one to read and print.
 - **Attached files:** keeps scans with resolutions, expenses and petty cash vouchers.
 - **Help:** has the user manual inside the app, without the internet.
 - **Encrypted backups:** saves the books to one file that only the backup passphrase opens.
@@ -41,7 +44,7 @@ OrgFin was created by Philip Bentoso, who designs and maintains it.
 
 The installation guide, the documentation and the user manual are at <https://felexion.github.io/orgfin/>.
 
-Financial statements come in a later release. [`docs/v1-cut-line.md`](docs/v1-cut-line.md) lists what ships when.
+[`docs/v1-cut-line.md`](docs/v1-cut-line.md) lists what ships when.
 
 ## Installing the alpha
 
@@ -127,7 +130,7 @@ To change the app icon, replace `app/icon.png`, run `pnpm tauri icon icon.png -o
 
 Pull requests go to the `develop` branch, where `.github/workflows/checks.yml` tests them. `main` holds reviewed releases. Report a vulnerability as [`SECURITY.md`](SECURITY.md) says, not as an issue.
 
-A version tag on `main`, such as `v0.3.0-alpha.3`, builds the installer and its checksum into a draft release, with that version's section of `CHANGELOG.md` as the notes. The maintainer tries it, then publishes it.
+A version tag on `main`, such as `v0.3.0-alpha.4`, builds the installer and its checksum into a draft release, with that version's section of `CHANGELOG.md` as the notes. The maintainer tries it, then publishes it.
 
 ## Use of AI
 

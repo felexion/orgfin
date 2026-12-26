@@ -10,11 +10,16 @@ Use the **Income and deposits** page for money that does not come from enrollmen
 1. Click **Record income**.
 2. Choose the category.
 3. Choose where it was received: a bank account or Cash on Hand. Income cannot go straight into Petty Cash.
-4. Enter the amount, the date and the reference, such as the receipt or slip number. The reference is required.
-5. Divide the amount among the funds. **Put the rest here** fills in what is left. The shares must equal the amount.
-6. Save.
+4. Enter the amount and the date.
+5. If you wrote a receipt, enter its number and who paid. Otherwise enter a reference, such as the slip number.
+6. Divide the amount among the funds. **Put the rest here** fills in what is left. The shares must equal the amount.
+7. Save.
 
 ![The form for recording income](/screens/income-record.png)
+
+Record one receipt at a time, so that its number counts in its [booklet](/manual/booklets).
+
+Bank interest is not recorded here. See [interest, tax and charges](/manual/counts#record-interest-tax-and-charges).
 
 ::: info Fines
 Collect fines on the [Events and fines](/manual/fines) page, so OrgFin knows who paid. Use the category **Fines Collection** here only for a fine that is not on that sheet.
