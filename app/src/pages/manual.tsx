@@ -27,6 +27,7 @@ const ORDER = [
   "budgets",
   "expenses",
   "liquidation",
+  "petty",
   "semesters",
   "backup",
   "settings",

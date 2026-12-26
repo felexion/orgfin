@@ -133,7 +133,9 @@ function Activity({ entries }: { entries: JournalEntry[] }) {
             <Table.Td>
               {KINDS[e.kind] ?? e.kind}
               <Text size="xs" c="dimmed">
-                {e.dvNumber ? `${e.dvNumber} ${e.project}` : (e.category ?? e.reason)}
+                {e.dvNumber
+                  ? `${e.dvNumber} ${e.project}`
+                  : (e.pcvNumber ?? e.category ?? e.reason)}
               </Text>
             </Table.Td>
             <Table.Td ta="right">

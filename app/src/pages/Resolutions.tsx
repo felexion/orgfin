@@ -59,6 +59,7 @@ const KINDS: Record<string, string> = {
   allocate: "Budget set",
   reallocate: "Budget returned",
   closeout: "Leftover returned on closing",
+  petty_cash: "Petty cash",
   reversal: "Undone entry",
 };
 

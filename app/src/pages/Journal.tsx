@@ -35,6 +35,7 @@ export const KINDS: Record<string, string> = {
   location_transfer: "Deposit or withdrawal",
   disbursement: "Cash released",
   cash_return: "Cash returned",
+  petty_cash_spend: "Petty cash spent",
   reversal: "Undone entry",
   semester_close: "Moved to the next semester",
 };
@@ -71,6 +72,7 @@ export function Journal({ go }: { go: Go }) {
       e.category,
       e.project,
       e.dvNumber,
+      e.pcvNumber,
       e.reason,
       ...e.lines.flatMap((l) => [l.fund, l.location, php(Math.abs(l.amount))]),
     ]
@@ -161,6 +163,7 @@ function Entry({ entry: e, go, onUndo }: { entry: JournalEntry; go: Go; onUndo: 
             {e.dvNumber} {e.project}
           </Text>
         )}
+        {e.pcvNumber && <Text size="sm">{e.pcvNumber}</Text>}
         {e.reference && (
           <Text size="sm" c="dimmed">
             Ref. {e.reference}
@@ -203,6 +206,11 @@ function Entry({ entry: e, go, onUndo }: { entry: JournalEntry; go: Go; onUndo: 
             onClick={() => go("expenses", e.expenseId ?? undefined)}
           >
             Expense
+          </Button>
+        )}
+        {e.pcvNumber && (
+          <Button size="compact-xs" variant="subtle" onClick={() => go("petty")}>
+            Voucher
           </Button>
         )}
       </Table.Td>
@@ -330,7 +338,10 @@ function TransferModal({ settings, onClose }: { settings: Settings; onClose: () 
   const [amount, setAmount] = useState<number | null>(null);
   const [date, setDate] = useState(today());
   const [reference, setReference] = useState("");
-  const places = settings.locations.map((l) => ({ value: String(l.id), label: l.name }));
+  const places = (into: boolean) =>
+    settings.locations
+      .filter((l) => !into || l.kind !== "petty_cash")
+      .map((l) => ({ value: String(l.id), label: l.name }));
   return (
     <FormModal
       title="Deposit or withdraw"
@@ -350,14 +361,14 @@ function TransferModal({ settings, onClose }: { settings: Settings; onClose: () 
     >
       <Text size="sm">
         Moves money between places. No fund's balance changes. To withdraw for an expense, use that
-        expense's own page.
+        expense's own page. To fill Petty Cash, use the Petty Cash page.
       </Text>
       <Group grow>
         <Select
           label="From"
           required
           allowDeselect={false}
-          data={places}
+          data={places(false)}
           value={from}
           onChange={setFrom}
         />
@@ -365,7 +376,7 @@ function TransferModal({ settings, onClose }: { settings: Settings; onClose: () 
           label="To"
           required
           allowDeselect={false}
-          data={places}
+          data={places(true)}
           value={to}
           onChange={setTo}
         />
