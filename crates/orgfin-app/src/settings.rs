@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::common::{
-    audit, check_order, clean, now, open_semester, parse_date, required, rule, Res,
+    audit, check_order, clean, internal, now, open_semester, parse_date, required, rule, Res,
 };
 use crate::courses::{self, Course, CourseInput};
 use crate::store::{read_image, Store};
@@ -217,6 +217,44 @@ fn year_code(label: &str) -> Res<String> {
     Ok(format!("{}{}", &a[2..], &b[2..]))
 }
 
+const SAME_DAY: &str = "A year or semester can't start and end on the same day.";
+
+/// Checks an academic year and returns its code.
+pub(crate) fn check_year(y: &AcademicYear) -> Res<String> {
+    let code = year_code(y.label.trim())?;
+    check_order(
+        "The academic year's start",
+        &y.starts_on,
+        "The academic year's end",
+        &y.ends_on,
+    )?;
+    if y.starts_on == y.ends_on {
+        return Err(rule(SAME_DAY));
+    }
+    Ok(code)
+}
+
+/// Checks a semester's term and dates, and returns when enrollment ends.
+pub(crate) fn check_semester(s: &SemesterInput) -> Res<Option<String>> {
+    if !["1", "2", "summer"].contains(&s.term.as_str()) {
+        return Err(rule("Choose the 1st semester, 2nd semester or summer."));
+    }
+    check_order(
+        "The semester's start",
+        &s.starts_on,
+        "The semester's end",
+        &s.ends_on,
+    )?;
+    if s.starts_on == s.ends_on {
+        return Err(rule(SAME_DAY));
+    }
+    let enrollment_ends = clean(&s.enrollment_ends_on);
+    if let Some(d) = &enrollment_ends {
+        parse_date("The end of enrollment", d)?;
+    }
+    Ok(enrollment_ends)
+}
+
 /// Sets up the whole organization in one transaction: profile, academic year,
 /// an open semester, officers, funds, locations, income categories, paper.
 pub fn setup(conn: &mut Connection, input: &SetupInput) -> Res<()> {
@@ -228,32 +266,9 @@ pub fn setup(conn: &mut Connection, input: &SetupInput) -> Res<()> {
     check_organization(o)?;
     let y = &input.academic_year;
     let label = y.label.trim();
-    let code = year_code(label)?;
+    let code = check_year(y)?;
     let s = &input.semester;
-    check_order(
-        "The academic year's start",
-        &y.starts_on,
-        "The academic year's end",
-        &y.ends_on,
-    )?;
-    check_order(
-        "The semester's start",
-        &s.starts_on,
-        "The semester's end",
-        &s.ends_on,
-    )?;
-    if y.starts_on == y.ends_on || s.starts_on == s.ends_on {
-        return Err(rule(
-            "A year or semester can't start and end on the same day.",
-        ));
-    }
-    let enrollment_ends = clean(&s.enrollment_ends_on);
-    if let Some(d) = &enrollment_ends {
-        parse_date("The end of enrollment", d)?;
-    }
-    if !["1", "2", "summer"].contains(&s.term.as_str()) {
-        return Err(rule("Choose the 1st semester, 2nd semester or summer."));
-    }
+    let enrollment_ends = check_semester(s)?;
     for role in ["treasurer", "president", "adviser"] {
         if !input
             .officers
@@ -396,6 +411,34 @@ fn insert_fund(conn: &Connection, sem: i64, f: &FundInput, order: i64) -> Res<i6
     Ok(conn.last_insert_rowid())
 }
 
+/// Leftovers go into this fund, so a semester that follows another needs it
+/// even when setup left it out.
+pub(crate) fn ensure_previous_semester_fund(conn: &Connection, sem: i64) -> Res<()> {
+    const ROLE: &str = "previous_semester";
+    let there: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM fund WHERE semester_id = ?1 AND role = ?2)",
+        params![sem, ROLE],
+        |r| r.get(0),
+    )?;
+    if there {
+        return Ok(());
+    }
+    let mut fund = default_funds()
+        .into_iter()
+        .find(|f| f.role.as_deref() == Some(ROLE))
+        .ok_or_else(|| internal("no default fund for leftovers"))?;
+    let taken: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM fund_template WHERE code = ?1)",
+        [&fund.code],
+        |r| r.get(0),
+    )?;
+    if taken {
+        fund.code.push_str("_LEFT");
+    }
+    insert_fund(conn, sem, &fund, 0)?;
+    Ok(())
+}
+
 fn insert_location(conn: &Connection, l: &LocationInput, order: i64) -> Res<i64> {
     let name = required("The location name", &l.name)?;
     if !["bank", "cash_on_hand", "petty_cash"].contains(&l.kind.as_str()) {
@@ -498,6 +541,8 @@ pub struct Settings {
     pub courses: Vec<Course>,
     pub academic_year: AcademicYear,
     pub semester: SemesterInput,
+    /// A closed semester is shown, so nothing can change.
+    pub closed: bool,
     pub officers: Vec<OfficerRow>,
     pub funds: Vec<Fund>,
     pub locations: Vec<Location>,
@@ -631,6 +676,7 @@ pub fn settings(conn: &Connection) -> Res<Settings> {
         courses: courses::list(conn)?,
         academic_year,
         semester,
+        closed: crate::semesters::viewed(conn)?.is_some(),
         officers,
         funds,
         locations,

@@ -102,11 +102,15 @@ pub fn setup_input() -> SetupInput {
 }
 
 pub fn app() -> App {
+    app_with(&setup_input())
+}
+
+pub fn app_with(input: &SetupInput) -> App {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::new(dir.path());
     let mut conn = store.open().unwrap();
     assert!(!settings::is_configured(&conn).unwrap());
-    settings::setup(&mut conn, &setup_input()).unwrap();
+    settings::setup(&mut conn, input).unwrap();
     let s = settings::settings(&conn).unwrap();
     App {
         _dir: dir,

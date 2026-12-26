@@ -769,6 +769,17 @@ fn check_routing(tx: &Transaction, e: &NewEntry) -> Result<(), LedgerError> {
                     "opening balances come before any other entry in the semester",
                 ));
             }
+            // The database refuses this too, with words nobody would see.
+            let later: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM semester WHERE status = 'closed')",
+                [],
+                |r| r.get(0),
+            )?;
+            if later {
+                return Err(rule(
+                    "opening balances are only for the first semester in OrgFin",
+                ));
+            }
             Ok(())
         }
         SemesterClose | Turnover => {

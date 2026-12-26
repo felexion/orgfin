@@ -144,14 +144,29 @@ pub fn save_fee_schedule(conn: &mut Connection, items: &[FeeItem]) -> Res<()> {
             "Members are already charged by this fee schedule, so it can't change this semester.",
         ));
     }
-    if !items.iter().any(|i| !i.optional) {
-        return Err(rule("Add the fee that every member pays."));
-    }
     tx.execute(
         "DELETE FROM fee_part WHERE fee_item_id IN (SELECT id FROM fee_item WHERE semester_id = ?1)",
         [sem.id],
     )?;
     tx.execute("DELETE FROM fee_item WHERE semester_id = ?1", [sem.id])?;
+    write_fees(&tx, sem.id, items)?;
+    audit(
+        &tx,
+        "save_fee_schedule",
+        "semester",
+        Some(sem.id),
+        None,
+        Some(serde_json::to_value(items)?),
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Writes the fees of a semester that has none yet.
+pub(crate) fn write_fees(tx: &Transaction, semester: i64, items: &[FeeItem]) -> Res<()> {
+    if !items.iter().any(|i| !i.optional) {
+        return Err(rule("Add the fee that every member pays."));
+    }
     for (i, item) in items.iter().enumerate() {
         let name = required("The fee's name", &item.name)?;
         if items[..i]
@@ -166,7 +181,7 @@ pub fn save_fee_schedule(conn: &mut Connection, items: &[FeeItem]) -> Res<()> {
         total(item.parts.iter().map(|p| p.amount))?;
         tx.execute(
             "INSERT INTO fee_item (semester_id, name, optional, sort_order) VALUES (?1, ?2, ?3, ?4)",
-            params![sem.id, name, item.optional, i as i64],
+            params![semester, name, item.optional, i as i64],
         )?;
         let id = tx.last_insert_rowid();
         for (k, p) in item.parts.iter().enumerate() {
@@ -178,7 +193,7 @@ pub fn save_fee_schedule(conn: &mut Connection, items: &[FeeItem]) -> Res<()> {
             if item.parts[..k].iter().any(|o| o.fund_id == p.fund_id) {
                 return Err(rule(format!("{name} lists the same fund twice.")));
             }
-            let (fund, restricted) = crate::resolutions::check_fund(&tx, sem.id, p.fund_id)?;
+            let (fund, restricted) = crate::resolutions::check_fund(tx, semester, p.fund_id)?;
             if restricted {
                 return Err(rule(format!(
                     "{fund} is restricted, so fees can't be collected into it."
@@ -190,15 +205,6 @@ pub fn save_fee_schedule(conn: &mut Connection, items: &[FeeItem]) -> Res<()> {
             )?;
         }
     }
-    audit(
-        &tx,
-        "save_fee_schedule",
-        "semester",
-        Some(sem.id),
-        None,
-        Some(serde_json::to_value(items)?),
-    )?;
-    tx.commit()?;
     Ok(())
 }
 
@@ -1037,6 +1043,86 @@ pub fn collect(conn: &mut Connection, input: &CollectInput) -> Res<Collected> {
         entry_id,
         balance: charged - paid - input.amount,
     })
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EarlierPayment {
+    pub enrollment_id: i64,
+    /// Everything still owed on it.
+    pub amount: i64,
+    pub receipt_no: String,
+    pub date: String,
+    pub received_by: Option<String>,
+    /// The running session whose cash box the money went into.
+    pub session_id: Option<i64>,
+}
+
+/// Records the rest of the fees of a closed semester. The money goes into
+/// this semester's funds of the same kind.
+pub fn collect_earlier(conn: &mut Connection, input: &EarlierPayment) -> Res<i64> {
+    let receipt_no = required("The receipt number", &input.receipt_no)?;
+    parse_date("The date", &input.date)?;
+    let tx = conn.transaction()?;
+    let sem = open_semester(&tx)?;
+    let (member, enrolled_on): (i64, String) = tx
+        .query_row(
+            "SELECT e.member_id, e.enrolled_on FROM enrollment e JOIN semester s ON s.id = e.semester_id
+              WHERE e.id = ?1 AND s.status = 'closed'",
+            [input.enrollment_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .ok_or_else(|| rule("That is not a balance of an earlier semester."))?;
+    let name = crate::fines::member_name(&tx, member)?;
+    check_order("The enrollment", &enrolled_on, "The date", &input.date)?;
+    if open_fee_note(&tx, input.enrollment_id)?.is_some() {
+        return Err(rule(format!(
+            "{name} signed a promissory note for this. Record its payment on the Promissory notes page."
+        )));
+    }
+    let (charged, paid) = balance(&tx, input.enrollment_id)?;
+    if charged <= paid {
+        return Err(rule(format!("{name} has already paid in full.")));
+    }
+    if input.amount != charged - paid {
+        return Err(rule(format!(
+            "{name} owes {}, not {}.",
+            php(charged - paid),
+            php(input.amount)
+        )));
+    }
+    if let Some(s) = input.session_id {
+        running(&tx, s, &input.date)?;
+    }
+    let entry = postings::record_collection(
+        &tx,
+        &Collection {
+            semester_id: sem.id,
+            date: &input.date,
+            receipt_no: &receipt_no,
+            payer_member_id: Some(member),
+            payer_name: &name,
+            received_by: clean(&input.received_by).as_deref(),
+            session_id: input.session_id,
+            category_id: enrollment_category(&tx)?,
+            items: vec![Pay::Enrollment {
+                enrollment_id: input.enrollment_id,
+                amount: input.amount,
+            }],
+        },
+        &now(),
+    )?;
+    audit(
+        &tx,
+        "collect_earlier",
+        "journal_entry",
+        Some(entry),
+        None,
+        Some(serde_json::to_value(input)?),
+    )?;
+    tx.commit()?;
+    Ok(entry)
 }
 
 fn enrollment_category(conn: &Connection) -> Res<Option<i64>> {

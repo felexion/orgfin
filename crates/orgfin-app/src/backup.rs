@@ -32,6 +32,9 @@ const DATABASE: &str = "database.sqlite";
 const MANIFEST: &str = "manifest.json";
 /// Automatic backups kept in the data folder.
 const KEEP: usize = 10;
+/// Made before a semester closes. Only this one can bring it back, so it is
+/// never removed.
+pub const BEFORE_CLOSING: &str = "before-closing";
 /// scrypt cost, 2^18: about a second on an ordinary laptop. Fixed instead of
 /// measured, so a backup made on a fast machine opens on a slow one.
 const WORK_FACTOR: u8 = 18;
@@ -46,7 +49,8 @@ pub struct Manifest {
     pub app_version: String,
     pub schema_version: usize,
     pub organization: String,
-    /// `manual`, `session-end`, `before-restore` or `before-migration`.
+    /// `manual`, `session-end`, `before-closing`, `before-restore` or
+    /// `before-migration`.
     pub kind: String,
     pub created_at: String,
     /// Path inside the backup to SHA-256.
@@ -173,7 +177,8 @@ pub fn create(
     })
 }
 
-/// A backup into the data folder's own `backups`, keeping the newest ones.
+/// A backup into the data folder's own `backups`, keeping the newest ones and
+/// those made before a semester closed.
 pub fn create_automatic(
     conn: &Connection,
     store: &Store,
@@ -190,7 +195,10 @@ pub fn create_automatic(
     )?;
     let mut old: Vec<(std::time::SystemTime, PathBuf)> = fs::read_dir(store.backups())?
         .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "orgfin"))
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.ends_with(".orgfin") && !name.contains(BEFORE_CLOSING)
+        })
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
         .collect();
     old.sort();
