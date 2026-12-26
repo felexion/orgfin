@@ -16,6 +16,14 @@ const YEAR: Record<string, string> = {
 export const cell = (missed: Missed, rate: number): string =>
   missed === null ? "" : missed ? plain(rate).replace(/\.00$/, "") : "0";
 
+/** What the headings of a list of members sort by. */
+export const MEMBER_ORDER = {
+  name: (r: Listed) => r.name,
+  id: (r: Listed) => r.studentId,
+  course: (r: Listed) => r.course,
+  year: (r: Listed) => r.yearLevel,
+};
+
 /** What a click on a cell does: blank, present, missed, and blank again. */
 export const next = (missed: Missed): Missed => (missed === null ? false : missed ? null : true);
 
@@ -25,8 +33,10 @@ export function windowOf(events: number, fit: number, back: number): { from: num
   return { from: Math.max(0, to - fit), to };
 }
 
-/** Rows that have every word typed, in the name, the student ID, the year, or `also`. */
-export function matching<T extends Pick<FinesRow, "name" | "studentId" | "yearLevel">>(
+type Listed = Pick<FinesRow, "name" | "studentId" | "yearLevel" | "course">;
+
+/** Rows that have every word typed, in the name, student ID, course, year, or `also`. */
+export function matching<T extends Listed>(
   rows: T[],
   filter: string,
   also: (row: T) => string = () => "",
@@ -34,8 +44,9 @@ export function matching<T extends Pick<FinesRow, "name" | "studentId" | "yearLe
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return rows;
   return rows.filter((r) => {
-    const text =
-      `${r.name} ${r.studentId ?? ""} ${YEAR[r.yearLevel ?? ""] ?? ""} ${also(r)}`.toLowerCase();
+    const text = [r.name, r.studentId, YEAR[r.yearLevel ?? ""], r.course, also(r)]
+      .join(" ")
+      .toLowerCase();
     return words.every((w) => text.includes(w));
   });
 }

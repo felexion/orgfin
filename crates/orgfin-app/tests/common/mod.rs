@@ -64,7 +64,10 @@ pub fn setup_input() -> SetupInput {
             contingency_bp: 1000,
             receipt_due_days: 7,
             liquidation_due_days: 15,
+            privacy_contact: None,
+            retention_years: None,
         },
+        courses: vec![],
         academic_year: AcademicYear {
             label: "2026-2027".into(),
             starts_on: "2026-08-01".into(),

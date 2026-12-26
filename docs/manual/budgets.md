@@ -16,7 +16,7 @@ You can edit a resolution until a budget or a DV uses it. After that it shows **
 
 ## Attach the signed copy
 
-Click **Files** beside the resolution and choose a PDF, PNG or JPEG of up to 10 MB. Attached files are included in backups.
+Click the resolution's title to open it, and choose a PDF, PNG or JPEG of up to 10 MB. Attached files are included in backups.
 
 ## Add a project
 
@@ -39,7 +39,9 @@ Setting a budget does not move any cash. It marks part of a fund for a project.
 
 ## Return leftover money
 
-When a project ends, click **Set a budget** and choose **Return a project's money to its fund**.
+When a liquidated expense is closed, OrgFin returns what is left of its budget to the fund by itself. The **Budget entries** tab shows it as **Leftover returned on closing**. It can't be undone, because the expense is final.
+
+For a project that ends without spending its budget, return it yourself. Click **Set a budget** and choose **Return a project's money to its fund**.
 
 ## Fix a budget
 

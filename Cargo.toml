@@ -6,7 +6,7 @@ members = ["crates/orgfin-db", "crates/orgfin-app", "app/src-tauri"]
 default-members = ["crates/orgfin-db", "crates/orgfin-app"]
 
 [workspace.package]
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/felexion/orgfin"

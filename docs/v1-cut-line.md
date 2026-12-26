@@ -23,7 +23,7 @@ In:
 
 Out of the alpha, on purpose: receipts and liquidation, cash returns, everything in Enrollment Mode, promissory notes, reports, semester close, macOS and Linux builds, the updater, the docs site.
 
-Known gap: an expense can be released but not yet liquidated in the app, so receipts and the liquidation report stay on paper until v0.3. (Built in v0.2.0-alpha.)
+Known gap: an expense can be released but not yet liquidated in the app. (Built in v0.2.0-alpha.)
 
 ## v0.2.0-alpha: enrollment days, files and the new look
 
@@ -56,26 +56,26 @@ Needed before the next enrollment opens. This is the busiest day of the treasure
 - Summary of Collection PDF at session close. (Built in v0.2.0-alpha.)
 - Deposit reminder after the enrollment period.
 
-## v0.3: Reimbursements and reports
+## v0.3.0: everything a full school year needs
 
-- Reimbursement Expense Receipt, Acknowledgement Receipt, closeout of the allocation.
-- Reimbursement-first and supplemental expenses.
-- Petty cash: funding by resolution, Petty Cash Vouchers.
-- Development plan entry and PDF, budget against actual per project.
-- Statement of Cash Flows for any date range (semester and quarter presets), with generated notes and the bank and cash reconciliation.
-- Bank adjustments (interest, withholding tax).
+Planned on December 24, 2026. It ships in seven parts, each as its own test version, with `v0.3.0` when all are done.
+
+1. **Small fixes, lists and legal** (`v0.3.0-alpha.1`, built): the leftover budget returns when an expense closes; any number of courses with their own tracks; lists that sort by any column; search for receipts, notes and events; terms, privacy notices, a checklist and licenses inside the app; a copy of one member's data and removal of a former member's details.
+2. **Closing a semester:** a checklist, leftover balances to Funds from the Previous Semester, and the next semester's setup. Old semesters stay readable. Unpaid notes and fines stay with the member.
+3. **Spending:** reimbursements with a Reimbursement Expense Receipt and an Acknowledgement Receipt, spending above the release with a second DV, and petty cash with vouchers.
+4. **Cash and statements:** cash counts on any day, bank reconciliation, bank interest and charges, a receipt booklet tracker, and the Statement of Cash Flows for any dates.
+5. **Reports:** the development plan with budget against actual, an audit packet for each resolution, and a report for meetings.
+6. **Turnover and deadlines:** turning over to the next officers with a printed report, a calendar of deadlines with `.ics` export, and more reminders.
+7. **App:** updates that install themselves when you allow it, and macOS and Linux builds, best effort.
+
+Closing a semester, turnover, the calendar, the privacy tools, the updater, and the macOS and Linux builds were planned for v1.0 before.
 
 ## v1.0
 
-- Semester close and the turnover export (rolls into Funds from the Previous Administration, handover PDF with unpaid notes, unliquidated expenses and booklet status, new backup passphrase).
-- Spreadsheet import with the JITS promissory sheet preset. (Built early, in v0.2.0-alpha.)
-- Fines notes: a promissory note for fines. (Built early, in v0.2.0-alpha, like the rest of fines.)
-- Clearance check, numbered Financial Clearance, outstanding-balances list for the President. (Built early, in v0.2.0-alpha.)
-- Calendar of financial deadlines with `.ics` export.
-- Privacy tools: per-member data export, anonymization after the retention period.
-- Tauri updater (opt-in) with Philip's signing key; offline WebView2 installer.
-- macOS and Linux builds from CI, best effort.
 - Fund transfers by resolution with exact per-fund amounts.
+- An offline installer that includes WebView2.
+
+Built early, in v0.2.0-alpha: the import of old notes, notes for fines, the clearance check and the outstanding-balances list.
 
 ## After v1.0
 

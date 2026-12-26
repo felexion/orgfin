@@ -12,7 +12,7 @@ use crate::common::{internal, Res};
 use crate::store::Store;
 
 pub const PACK: &str = "jits-default";
-pub const PACK_VERSION: &str = "0.2.0";
+pub const PACK_VERSION: &str = "0.3.0";
 
 const LETTERHEAD: &str = include_str!("../templates/jits-default/letterhead.typ");
 const DV: &str = include_str!("../templates/jits-default/dv.typ");
@@ -23,6 +23,8 @@ const PN: &str = include_str!("../templates/jits-default/pn.typ");
 const CLEARANCE: &str = include_str!("../templates/jits-default/clearance.typ");
 const STATEMENT: &str = include_str!("../templates/jits-default/statement.typ");
 const BALANCES: &str = include_str!("../templates/jits-default/balances.typ");
+const MEMBER_DATA: &str = include_str!("../templates/jits-default/member-data.typ");
+const NOTICE: &str = include_str!("../templates/jits-default/notice.typ");
 const SOC: &str = include_str!("../templates/jits-default/soc.typ");
 const RECOVERY: &str = include_str!("../templates/jits-default/recovery.typ");
 
@@ -74,6 +76,8 @@ fn compile(template: &str, data: &Value, mut files: Vec<(String, Vec<u8>)>) -> R
         "clearance" => CLEARANCE,
         "statement" => STATEMENT,
         "balances" => BALANCES,
+        "member-data" => MEMBER_DATA,
+        "notice" => NOTICE,
         "soc" => SOC,
         "recovery" => RECOVERY,
         other => return Err(internal(format!("no template named {other}"))),

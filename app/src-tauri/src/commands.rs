@@ -13,10 +13,11 @@ use base64::prelude::{Engine, BASE64_STANDARD};
 use orgfin_app::cash::{self, IncomeInput, JournalEntry, OpeningInput, TransferInput};
 use orgfin_app::clearance::{self, Scope, Standing};
 use orgfin_app::common::{internal, rule};
+use orgfin_app::courses::{self, CourseInput, OldText};
 use orgfin_app::documents::{self, InCharge, Issued, Voucher};
 use orgfin_app::enrollment::{
-    self, CollectInput, Collected, CorrectionInput, FeeItem, FeeSchedule, Member, MemberInput,
-    Session, SessionDetail, SessionInput,
+    self, CollectInput, Collected, CorrectionInput, FeeItem, FeeSchedule, FoundReceipt, Member,
+    MemberInput, Session, SessionDetail, SessionInput,
 };
 use orgfin_app::expenses::{self, Expense, ExpenseInput, ExpenseRow};
 use orgfin_app::files::{self, RecordFile, Target};
@@ -27,6 +28,7 @@ use orgfin_app::membership::{self, FileKind};
 use orgfin_app::notes::{self, NoteInput, NotePayment, NotesBook, Route};
 use orgfin_app::notes_import::{self, NotesImport, NotesImported, NotesLayout, NotesPreview};
 use orgfin_app::overview::{self, Overview};
+use orgfin_app::privacy::{self, Privacy};
 use orgfin_app::resolutions::{
     self, AllocationInput, AllocationRow, Project, ProjectInput, Resolution, ResolutionInput,
 };
@@ -39,7 +41,7 @@ use orgfin_app::{backup, lock, Res, Store};
 use rusqlite::Connection;
 use serde::Serialize;
 use tauri::ipc::Invoke;
-use tauri::{AppHandle, State, Wry};
+use tauri::{AppHandle, Manager, State, Wry};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::updates::{self, Update};
@@ -303,6 +305,72 @@ fn list_members(s: S) -> Res<Vec<Member>> {
 #[tauri::command(async)]
 fn save_member(s: S, input: MemberInput) -> Res<i64> {
     with(&s, |c| enrollment::save_member(c, &input))
+}
+
+#[tauri::command(async)]
+fn save_courses(s: S, courses: Vec<CourseInput>) -> Res<()> {
+    with(&s, |c| courses::save(c, &courses))
+}
+
+/// Sets the course of many members at once.
+#[tauri::command(async)]
+fn set_course(s: S, members: Vec<i64>, course: i64) -> Res<usize> {
+    with(&s, |c| courses::set_course(c, &members, course))
+}
+
+/// Tracks typed by hand that are not on the list.
+#[tauri::command(async)]
+fn old_tracks(s: S) -> Res<Vec<OldText>> {
+    with(&s, |c| courses::old_texts(c))
+}
+
+#[tauri::command(async)]
+fn settle_track(
+    s: S,
+    text: String,
+    of: Option<i64>,
+    course: Option<i64>,
+    track: Option<i64>,
+) -> Res<()> {
+    with(&s, |c| courses::settle_text(c, &text, of, course, track))
+}
+
+// Members' personal information
+
+#[tauri::command(async)]
+fn get_privacy(s: S, today: String) -> Res<Privacy> {
+    with(&s, |c| privacy::overview(c, &today))
+}
+
+#[tauri::command(async)]
+fn check_removal(s: S, member: i64, today: String) -> Res<privacy::Standing> {
+    with(&s, |c| privacy::check(c, member, &today))
+}
+
+#[tauri::command(async)]
+fn export_member(s: S, member: i64, format: FileKind, path: PathBuf, today: String) -> Res<String> {
+    with(&s, |c| {
+        privacy::export(c, &s.store, member, format, &today, |bytes| {
+            write_new(&path, bytes)
+        })
+    })
+}
+
+/// Whoever is signed in is on record as the one who did it.
+#[tauri::command(async)]
+fn remove_member_details(s: S, member: i64, today: String) -> Res<()> {
+    let by = lock::username(&s.store)?.unwrap_or_default();
+    with(&s, |c| privacy::remove(c, &s.store, member, &by, &today))
+}
+
+#[tauri::command(async)]
+fn issue_privacy_notice(s: S, date: String) -> Res<Issued> {
+    with(&s, |c| privacy::issue_notice(c, &s.store, &date))
+}
+
+#[tauri::command(async)]
+fn find_receipts(s: S) -> Res<Vec<FoundReceipt>> {
+    with(&s, |c| enrollment::find_receipts(c))
 }
 
 #[tauri::command(async)]
@@ -762,6 +830,29 @@ fn open_web(app: AppHandle, url: String) -> Res<()> {
     app.opener().open_url(url, None::<&str>).map_err(internal)
 }
 
+/// The licenses installed with the app, by the name the window uses.
+const LICENSES: [(&str, &str); 4] = [
+    ("orgfin", "OrgFin-GPL-3.0.txt"),
+    ("arimo", "Arimo-OFL.txt"),
+    ("geist", "Geist-OFL.txt"),
+    ("packages", "third-party.txt"),
+];
+
+/// The text of one license. It needs no sign-in: nothing of the books is in it.
+#[tauri::command(async)]
+fn read_license(app: AppHandle, name: String) -> Res<String> {
+    let (_, file) = LICENSES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .ok_or_else(|| rule("There is no such license."))?;
+    let dir = app.path().resource_dir().map_err(internal)?;
+    fs::read_to_string(dir.join("licenses").join(file)).map_err(|e| {
+        internal(format!(
+            "The license file {file} is missing from the installation: {e}"
+        ))
+    })
+}
+
 // Backups
 
 #[tauri::command(async)]
@@ -865,6 +956,16 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         save_fee_schedule,
         list_members,
         save_member,
+        save_courses,
+        set_course,
+        old_tracks,
+        settle_track,
+        get_privacy,
+        check_removal,
+        export_member,
+        remove_member_details,
+        issue_privacy_notice,
+        find_receipts,
         list_sessions,
         get_session,
         start_session,
@@ -938,6 +1039,7 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         reopen_receipts,
         check_updates,
         open_web,
+        read_license,
         backup_status,
         suggest_passphrase,
         set_passphrase,

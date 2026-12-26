@@ -13,7 +13,7 @@
 #set table(stroke: rule, inset: (x: 5pt, y: 3.5pt))
 #set par(leading: 0.55em, justify: false)
 
-#let who = (d.year, d.track).filter(x => x != none).join(", ")
+#let who = (d.year, d.at("course", default: none), d.track).filter(x => x != none).join(", ")
 
 #let copy(label) = block(breakable: false, width: 100%)[
   #masthead(d.letterhead, "PROMISSORY NOTE", (

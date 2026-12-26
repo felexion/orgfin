@@ -75,6 +75,7 @@ export function Overview({ go, hasPassphrase }: { go: Go; hasPassphrase: boolean
             </div>
             <Panel title="Open expenses">
               <ExpenseTable
+                list="open expenses"
                 rows={o.openExpenses}
                 go={go}
                 empty="No expense is waiting on anything."

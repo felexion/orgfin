@@ -12,9 +12,11 @@ use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 const RELEASES: &str = "https://api.github.com/repos/felexion/orgfin/releases?per_page=30";
 /// Where OrgFin's own pages are: the download page and the documentation.
-pub const PAGES: [&str; 2] = [
+pub const PAGES: [&str; 3] = [
     "https://github.com/felexion/orgfin/",
     "https://felexion.github.io/orgfin/",
+    // The National Privacy Commission, named in the legal pages.
+    "https://privacy.gov.ph/",
 ];
 
 #[derive(Debug, Deserialize)]

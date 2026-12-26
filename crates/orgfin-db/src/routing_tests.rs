@@ -51,7 +51,7 @@ fn open_books(tx: &Transaction, o: &Org) {
 fn enroll(tx: &Transaction, o: &Org, s: &Schedule, student: &str, shirt: bool) -> i64 {
     let m = member(tx, student, "Sample", "Sam");
     let optional: &[i64] = if shirt { &[s.shirt] } else { &[] };
-    postings::enroll_member(tx, o.sem, m, optional, None, None, None, "2026-08-12").unwrap()
+    postings::enroll_member(tx, o.sem, m, optional, None, None, "2026-08-12").unwrap()
 }
 
 fn pay(tx: &Transaction, o: &Org, receipt: &str, date: &str, item: Pay) -> i64 {

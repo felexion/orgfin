@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {
   Alert,
+  Anchor,
   Button,
   Group,
   Modal,
@@ -15,6 +16,7 @@ import {
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import type { Go } from "../App";
 import {
   type AllocationInput,
   type AllocationRow,
@@ -41,6 +43,7 @@ import {
   TextField,
   today,
   useSettings,
+  useSorted,
 } from "../ui";
 import { Files } from "./Files";
 
@@ -49,11 +52,12 @@ type Dialog =
   | { is: "project" }
   | { is: "allocate" }
   | { is: "undo"; row: AllocationRow }
-  | { is: "files"; resolution: Resolution };
+  | { is: "see"; id: number };
 
 const KINDS: Record<string, string> = {
   allocate: "Budget set",
   reallocate: "Budget returned",
+  closeout: "Leftover returned on closing",
   reversal: "Undone entry",
 };
 
@@ -61,13 +65,22 @@ export const useProjects = () => useQuery({ queryKey: ["projects"], queryFn: api
 export const useResolutions = () =>
   useQuery({ queryKey: ["resolutions"], queryFn: api.resolutions });
 
-export function Resolutions() {
+/** `open` is a resolution to show. */
+export function Resolutions({ open, go }: { open: number | undefined; go: Go }) {
   const resolutions = useResolutions();
   const projects = useProjects();
   const allocations = useQuery({ queryKey: ["allocations"], queryFn: api.allocations });
   const settings = useSettings();
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(
+    open === undefined ? null : { is: "see", id: open },
+  );
+  const order = useSorted("resolutions", {
+    number: (r: Resolution) => r.number,
+    title: (r) => r.title,
+    date: (r) => r.adoptedOn,
+  });
   const close = () => setDialog(null);
+  const seeing = dialog?.is === "see" && resolutions.data?.find((r) => r.id === dialog.id);
   const fundName = (id: number) => settings.data?.funds.find((f) => f.id === id)?.name;
   return (
     <>
@@ -101,19 +114,26 @@ export function Resolutions() {
               <Table verticalSpacing="sm">
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th>No.</Table.Th>
-                    <Table.Th>Title</Table.Th>
-                    <Table.Th>Adopted</Table.Th>
+                    {order.head({ number: "No." })}
+                    {order.head({ title: "Title" })}
+                    {order.head({ date: "Adopted" })}
                     <Table.Th />
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
                   {rows.length === 0 && <Empty columns={4}>No resolutions yet.</Empty>}
-                  {rows.map((r) => (
+                  {order.rows(rows).map((r) => (
                     <Table.Tr key={r.id}>
                       <Table.Td>{r.number}</Table.Td>
                       <Table.Td>
-                        {r.title}
+                        <Anchor
+                          component="button"
+                          ta="left"
+                          size="sm"
+                          onClick={() => setDialog({ is: "see", id: r.id })}
+                        >
+                          {r.title}
+                        </Anchor>
                         {r.sponsorName && (
                           <Text size="sm" c="dimmed">
                             Sponsored by {r.sponsorName}
@@ -126,13 +146,6 @@ export function Resolutions() {
                       </Table.Td>
                       <Table.Td style={{ whiteSpace: "nowrap" }}>{showDate(r.adoptedOn)}</Table.Td>
                       <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                        <Button
-                          size="compact-xs"
-                          variant="subtle"
-                          onClick={() => setDialog({ is: "files", resolution: r })}
-                        >
-                          Files
-                        </Button>
                         {r.inUse ? (
                           <Text size="xs" c="dimmed" span>
                             In use, locked
@@ -217,18 +230,82 @@ export function Resolutions() {
           onClose={close}
         />
       )}
-      {dialog?.is === "files" && (
-        <Modal
-          opened
+      {seeing && (
+        <SeeModal
+          resolution={seeing}
+          funds={seeing.authorizedFunds.map(fundName).filter((f) => f !== undefined)}
+          budgets={(allocations.data ?? []).filter((a) => a.resolution === seeing.number)}
+          go={go}
           onClose={close}
-          size="lg"
-          title={<Text fw={600}>Files of Resolution No. {dialog.resolution.number}</Text>}
-        >
-          <Files target={{ resolution: dialog.resolution.id }} />
-        </Modal>
+        />
       )}
       {dialog?.is === "undo" && <UndoModal row={dialog.row} onClose={close} />}
     </>
+  );
+}
+
+/** One resolution: what it says, the budgets and expense under it, its files. */
+function SeeModal({
+  resolution: r,
+  funds,
+  budgets,
+  go,
+  onClose,
+}: {
+  resolution: Resolution;
+  funds: string[];
+  budgets: AllocationRow[];
+  go: Go;
+  onClose: () => void;
+}) {
+  const expense = r.expenseId;
+  return (
+    <Modal
+      opened
+      onClose={onClose}
+      size="lg"
+      title={<Text fw={600}>Resolution No. {r.number}</Text>}
+    >
+      <Stack gap="sm">
+        <Text>{r.title}</Text>
+        <Text size="sm" c="dimmed">
+          Adopted {showDate(r.adoptedOn)}
+          {r.sponsorName && `, sponsored by ${r.sponsorName}`}
+          {r.sponsorPosition && `, ${r.sponsorPosition}`}.
+          {funds.length > 0 && ` Authorizes ${funds.join(", ")}.`}
+        </Text>
+        {r.notes && <Text size="sm">{r.notes}</Text>}
+        {budgets.length > 0 && (
+          <div className="bill">
+            {budgets.flatMap((a) =>
+              a.lines.map((l) => (
+                <div className="row" key={`${a.id}|${l.project}|${l.fund}`}>
+                  <div>
+                    {l.project}, {l.fund}
+                    <Text size="xs" c="dimmed">
+                      {KINDS[a.kind] ?? a.kind}, {showDate(a.date)}
+                      {a.reversed && ", undone"}
+                    </Text>
+                  </div>
+                  <Money value={l.amount} />
+                </div>
+              )),
+            )}
+          </div>
+        )}
+        {expense !== null && (
+          <Group>
+            <Button size="xs" variant="default" onClick={() => go("expenses", expense)}>
+              Open its expense
+            </Button>
+          </Group>
+        )}
+        <Text size="sm" fw={600}>
+          Files
+        </Text>
+        <Files target={{ resolution: r.id }} />
+      </Stack>
+    </Modal>
   );
 }
 
@@ -260,7 +337,7 @@ function BudgetRow({ row: a, onUndo }: { row: AllocationRow; onUndo: () => void 
         ))}
       </Table.Td>
       <Table.Td ta="right">
-        {!a.reversed && a.kind !== "reversal" && (
+        {!a.reversed && a.kind !== "reversal" && a.kind !== "closeout" && (
           <Button size="compact-xs" variant="subtle" color="red" onClick={onUndo}>
             Undo
           </Button>

@@ -555,6 +555,9 @@ kbd {
   margin: 0 0 6px;
   font-size: 15px;
 }
+.manual nav button + h2 {
+  margin-top: 18px;
+}
 .manual nav button {
   padding: 6px 10px;
   border: 0;
@@ -711,4 +714,39 @@ kbd {
 .mark:disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+/* A heading that sorts its list */
+.sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.sort:hover {
+  text-decoration: underline;
+}
+th .or {
+  font-weight: 400;
+}
+
+/* The row the search led to */
+tr[data-found="true"] {
+  background: var(--panel2);
+}
+
+/* A license, as its file has it */
+pre.license {
+  margin: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 12px;
 }

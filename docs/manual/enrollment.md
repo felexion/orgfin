@@ -34,7 +34,7 @@ Only one session can be open at a time.
 The payment form stays on the page of the running session, and gets ready for the next student after each payment.
 
 1. Type the student's name or ID and press **Enter**. The list shows the year level, and who is not enrolled, partly paid or paid in full.
-2. If the student is not listed, choose **Add as a new student** at the end of the list. What you typed is already filled in. Complete the student ID, the name and the year level.
+2. If the student is not listed, choose **Add as a new student** at the end of the list. What you typed is already filled in. Complete the student ID, the name, the year level and the course. If there is only one course, it is already chosen.
 3. Tick the optional items they want. The bill and its total follow.
 4. Check the amount. The buttons below it fill in the full amount or the minimum.
 5. If you like, enter the **Cash handed over** to see the change to give. This is not recorded.
@@ -79,6 +79,22 @@ If the amounts differ, OrgFin records the difference but does not change the bal
 
 If the backup passphrase is set, OrgFin also makes an automatic backup. Afterwards, [deposit the cash](/manual/income#deposit-or-withdraw).
 
+## Set the course of many members
+
+If your members were added before you [listed the courses](/manual/settings#courses), set them together.
+
+1. On the **Members** page, click **Set the course of many**.
+2. Find and tick the members. The box at the top ticks everyone listed.
+3. Choose the course and click the button beside it.
+
+An enrollment that was already recorded this semester follows the new course.
+
+## Give a member their data
+
+A member may ask for a copy of what is recorded about them. Click **Data** beside their name, choose PDF or Excel, and choose where to save it. The file has their details, enrollments, payments, fines, notes and clearances. Check that it is really them who asks.
+
+The same window says when their details can be [removed](/manual/settings#remove-old-details).
+
 ## Print the Summary of Collection
 
 Open the ended session and click **Summary of Collection**. The PDF shows what was collected in fees and fines, the bills and coins you counted, and whether the cash was over or short. The collectors sign it, and the President notes it.
@@ -97,7 +113,7 @@ Open the **Members** page and click **Export members**. Choose an Excel file or 
 
 Each list you save gets its own number, such as `ORGFIN-SCS-ML-AY2627-001`.
 
-The list never shows peso amounts. A student who has paid only part of the fee is included as a confirmed member.
+The list shows each member's course, year and track, and counts the members of each course. It never shows peso amounts. A student who has paid only part of the fee is included as a confirmed member.
 
 ![A printed member list with invented names](/screens/print-members.png)
 

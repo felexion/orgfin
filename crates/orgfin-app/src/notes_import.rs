@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::common::{audit, now, open_semester, rule, Res};
+use crate::courses::{self, Course};
 use crate::fines::member_name;
 use crate::notes::policy;
 use crate::text::{long_date, php};
@@ -463,6 +464,7 @@ pub fn import(conn: &mut Connection, path: &Path, input: &NotesImport) -> Res<No
     if input.rows.is_empty() {
         return Err(rule("Choose at least one note."));
     }
+    let courses = courses::list(&tx)?;
     let rows: HashMap<u32, &OldRow> = p.rows.iter().map(|r| (r.row, r)).collect();
     let mut seen = HashSet::new();
     // Two notes of one new person make one member.
@@ -476,6 +478,9 @@ pub fn import(conn: &mut Connection, path: &Path, input: &NotesImport) -> Res<No
         let member = match member {
             Some(m) => {
                 member_name(&tx, m)?;
+                if let (_, Some(course)) = split_year(&r.year) {
+                    courses::fill(&tx, &courses, m, &course)?;
+                }
                 m
             }
             None => {
@@ -483,7 +488,7 @@ pub fn import(conn: &mut Connection, path: &Path, input: &NotesImport) -> Res<No
                 match added.get(&key) {
                     Some(m) => *m,
                     None => {
-                        let m = add_member(&tx, r)?;
+                        let m = add_member(&tx, &courses, r)?;
                         added.insert(key, m);
                         m
                     }
@@ -536,21 +541,21 @@ fn split_name(name: &str) -> Option<(String, String)> {
     (!last.is_empty() && !first.is_empty()).then(|| (last.to_owned(), first.to_owned()))
 }
 
-/// `2 BSIT` or `BSIT 2A` to the year level and the rest.
-fn split_year(text: &str) -> (Option<String>, Option<String>) {
+/// `2 BSIT` or `BSIT 2A` to the year level and the course.
+pub(crate) fn split_year(text: &str) -> (Option<String>, Option<String>) {
     let level = text.chars().find(|c| ('1'..='4').contains(c));
-    let track = text
+    let course = text
         .split_whitespace()
         .filter(|w| !w.chars().any(|c| c.is_ascii_digit()) && !w.eq_ignore_ascii_case("year"))
         .collect::<Vec<_>>()
         .join(" ");
     (
         level.map(String::from),
-        Some(track).filter(|t| !t.is_empty()),
+        Some(course).filter(|t| !t.is_empty()),
     )
 }
 
-fn add_member(tx: &Transaction, r: &OldRow) -> Res<i64> {
+fn add_member(tx: &Transaction, courses: &[Course], r: &OldRow) -> Res<i64> {
     let (last, first) = split_name(&r.name).ok_or_else(|| {
         rule(format!(
             "Row {} has no full name. Add the student on the Members page, then choose them here.",
@@ -569,11 +574,17 @@ fn add_member(tx: &Transaction, r: &OldRow) -> Res<i64> {
             r.row, r.student_id
         )));
     }
-    let (level, track) = split_year(&r.year);
+    let (level, text) = split_year(&r.year);
+    // A course that is not on the list stays as text, for the treasurer to
+    // match in Settings.
+    let (course, track, text) = match text.as_deref().and_then(|t| courses::read(courses, t)) {
+        Some((course, track)) => (Some(course), track, None),
+        None => (courses::only(tx)?, None, text),
+    };
     tx.execute(
-        "INSERT INTO member (student_id, last_name, first_name, year_level, track, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![id, last, first, level, track, now()],
+        "INSERT INTO member (student_id, last_name, first_name, year_level, course_id, track_id, track, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![id, last, first, level, course, track, text, now()],
     )?;
     let member = tx.last_insert_rowid();
     audit(tx, "save_member", "member", Some(member), None, None)?;

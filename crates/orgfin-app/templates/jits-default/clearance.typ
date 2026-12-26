@@ -19,7 +19,13 @@
 #v(14pt)
 To whom it may concern:
 
-This certifies that *#upper(d.name)*#if d.studentId != none [, student ID #d.studentId,]#if d.year != none [ #d.year#if d.track != none [, #d.track],]
+#let who = (
+  if d.studentId != none [student ID #d.studentId],
+  d.year,
+  d.at("course", default: none),
+  d.track,
+).filter(x => x != none)
+This certifies that *#upper(d.name)*#if who.len() > 0 [, #who.join(", "),]
 has no unpaid fee, fine or promissory note with *#d.letterhead.org.name* as of #d.date.
 
 This clearance covers only the financial records of the organization, and only up to its date.

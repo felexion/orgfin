@@ -22,6 +22,7 @@ import { Fines } from "./pages/Fines";
 import { Funds } from "./pages/Funds";
 import { Help } from "./pages/Help";
 import { Journal } from "./pages/Journal";
+import { BeforeSetup } from "./pages/Legal";
 import { LiquidationPage, Liquidations } from "./pages/Liquidation";
 import { Login } from "./pages/Login";
 import { Members } from "./pages/Members";
@@ -180,8 +181,10 @@ function Broken({ start }: { start: Opened }) {
 }
 
 function FirstRun() {
-  const [step, setStep] = useState<"choose" | "new" | "restore">("choose");
-  if (step === "new") return <Setup onBack={() => setStep("choose")} />;
+  const [step, setStep] = useState<"choose" | "read" | "new" | "restore">("choose");
+  if (step === "new") return <Setup onBack={() => setStep("read")} />;
+  if (step === "read")
+    return <BeforeSetup onBack={() => setStep("choose")} onNext={() => setStep("new")} />;
   return (
     <Container size="sm" py="xl">
       <Stack>
@@ -196,7 +199,7 @@ function FirstRun() {
           Keep your paper records beside it.
         </Alert>
         <Group>
-          <Button onClick={() => setStep("new")}>Set up a new organization</Button>
+          <Button onClick={() => setStep("read")}>Set up a new organization</Button>
           <Button variant="default" onClick={() => setStep("restore")}>
             Restore from a backup
           </Button>
@@ -238,12 +241,12 @@ function Main({ start, version }: { start: Opened; version: string }) {
   const pages: Record<Page, () => ReactNode> = {
     overview: () => <Overview go={go} hasPassphrase={start.hasPassphrase} />,
     funds: () => <Funds />,
-    enrollment: () => <Enrollment session={id} go={go} />,
-    members: () => <Members find={find ?? ""} />,
-    fines: () => <Fines />,
-    notes: () => <Notes />,
+    enrollment: () => <Enrollment session={id} receipt={find} go={go} />,
+    members: () => <Members find={find ?? ""} go={go} />,
+    fines: () => <Fines open={id} receipt={find} />,
+    notes: () => <Notes open={id} receipt={find} />,
     clearance: () => <Clearance />,
-    resolutions: () => <Resolutions />,
+    resolutions: () => <Resolutions open={id} go={go} />,
     expenses: () => (id === undefined ? <Expenses go={go} /> : <ExpensePage id={id} go={go} />),
     vouchers: () => <Vouchers go={go} />,
     liquidation: () =>

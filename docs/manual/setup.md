@@ -9,9 +9,9 @@ When OrgFin opens for the first time, choose a username and a password of at lea
 
 ![The page for creating a sign-in](/screens/sign-in-create.png)
 
-Then choose **Set up a new organization**. If you are moving from another computer, choose **Restore from a backup** instead. See [Backup and restore](/manual/backup#restore-from-a-backup).
+Then choose **Set up a new organization**. OrgFin first shows what it is responsible for and what you are. The full texts are under [Legal](/legal/terms). If you are moving from another computer, choose **Restore from a backup** instead. See [Backup and restore](/manual/backup#restore-from-a-backup).
 
-## The six setup steps
+## The seven setup steps
 
 ![The first setup step, Organization](/screens/setup-organization.png)
 
@@ -21,7 +21,13 @@ Enter the name and a short code. The code has 1 to 16 capital letters or digits,
 
 The usual contingency is 10%, receipts are due after 7 days, and liquidation is due after 15 days. Change them if your rules differ.
 
-### 2. School year
+### 2. Courses
+
+List every course your members come from. Give each one a short name, such as `BS IT`, and its full name for printed papers. A course can have its own tracks, or none.
+
+You can skip this and [do it later](/manual/settings#courses).
+
+### 3. School year
 
 Enter the school year, such as `2026-2027`, the semester and its dates. If you fill in **Enrollment ends**, OrgFin will remind you to deposit the cash after that date.
 
@@ -29,21 +35,21 @@ Enter the school year, such as `2026-2027`, the semester and its dates. If you f
 This version cannot change the school year or the semester dates after setup.
 :::
 
-### 3. Officers
+### 4. Officers
 
 The Treasurer, the President and the Adviser are required, because they sign the DV. The Associate Treasurer and the Auditor are optional here, but the Auditor signs liquidation reports, so add that name when you have it.
 
-### 4. Funds
+### 5. Funds
 
 Untick the funds you do not use, rename any of them, or click **Add another fund**. Tick **Restricted** for a fund that needs a resolution before it can be spent.
 
 You can add funds later, but this version cannot rename or remove them after setup.
 
-### 5. Where money is kept
+### 6. Places
 
-There is exactly one Cash on Hand and at most one Petty Cash. Add each bank account with only the last 4 digits of its number.
+Places are where the money is kept. There is exactly one Cash on Hand and at most one Petty Cash. Add each bank account with only the last 4 digits of its number.
 
-### 6. Paper
+### 7. Paper
 
 Choose the paper size and margins for printed documents. You can add letterhead images now or later in [Settings](/manual/settings#documents).
 

@@ -329,24 +329,8 @@ fn multi_fund_lifecycle() {
     );
     assert_eq!(spent_by_fund.iter().map(|x| x.1).sum::<i64>(), spent);
 
-    // The project still holds 591.80 allocated until the expense closes; the
-    // automatic closeout entry returns it to unallocated.
-    let tx = conn.transaction().unwrap();
-    tx.execute(
-        "INSERT INTO allocation_entry (semester_id, kind, entry_date, created_at)
-         VALUES (?1, 'closeout', '2026-11-20', ?2)",
-        params![o.sem, NOW],
-    )
-    .unwrap();
-    let close = tx.last_insert_rowid();
-    for (fund, amount) in [(o.mf, split[0]), (o.sa, split[1]), (o.pp, split[2])] {
-        tx.execute(
-            "INSERT INTO allocation_line (entry_id, project_id, fund_id, amount) VALUES (?1, ?2, ?3, -?4)",
-            params![close, a.project, fund, amount],
-        )
-        .unwrap();
-    }
     // Liquidation report issued, adopted, expense closed.
+    let tx = conn.transaction().unwrap();
     expect_err(
         tx.execute(
             "UPDATE expense SET closed_on = '2026-11-20' WHERE id = ?1",
@@ -370,6 +354,13 @@ fn multi_fund_lifecycle() {
     )
     .unwrap();
     assert_eq!(stage(&tx, a.expense), "closed");
+    // The project still holds 591.80 allocated; closing returns it.
+    assert!(postings::close_out(&tx, a.expense, "2026-11-20", NOW)
+        .unwrap()
+        .is_some());
+    assert!(postings::close_out(&tx, a.expense, "2026-11-20", NOW)
+        .unwrap()
+        .is_none());
     tx.commit().unwrap();
     assert_eq!(unalloc(&conn, o.mf), 10_800_00 - MF_SHARE + split[0]);
     assert_eq!(unalloc(&conn, o.mf), fund_balance(&conn, o.mf));
@@ -526,4 +517,72 @@ fn journal_and_issued_documents_are_locked() {
     let tx = conn.transaction().unwrap();
     let n2 = numbering::next_number(&tx, "CRR", "2627", "2026-11-13").unwrap();
     assert_eq!(n2.number, "ORGFIN-SCS-CRR-AY2627-002");
+}
+
+/// Books made with 0.2.0, where closing an expense left its budget reserved.
+#[test]
+fn an_expense_closed_before_the_upgrade_returns_its_budget() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    orgfin_db::configure(&conn).unwrap();
+    orgfin_db::migrations().to_version(&mut conn, 7).unwrap();
+    let o = seed(&conn);
+    opening_balances(&mut conn, &o, 73_800_00);
+    let a = adopt_multi_fund(&mut conn, &o);
+    let tx = conn.transaction().unwrap();
+    let paper = |kind: &str, seq: i64| {
+        tx.execute(
+            "INSERT INTO document (doc_type, number, period_key, seq, issued_on, data_json, template_pack,
+                                   template_version, created_at)
+             VALUES (?1, ?1 || '-1', '2627', ?2, '2026-10-21', '{}', 'jits-default', '0.2.0', ?3)",
+            params![kind, seq, NOW],
+        )
+        .unwrap();
+        tx.last_insert_rowid()
+    };
+    let (dv, lr) = (paper("DV", 1), paper("LR", 1));
+    tx.execute(
+        "UPDATE expense SET dv_document_id = ?1 WHERE id = ?2",
+        params![dv, a.expense],
+    )
+    .unwrap();
+    tx.execute(
+        "UPDATE expense SET dv_signed_on = '2026-10-22' WHERE id = ?1",
+        [a.expense],
+    )
+    .unwrap();
+    postings::withdraw_for_expense(&tx, a.expense, o.bank, "2026-11-03", None, NOW).unwrap();
+    postings::release_expense(&tx, a.expense, "2026-11-04", NOW).unwrap();
+    tx.execute(
+        "INSERT INTO expense_receipt (expense_id, receipt_date, reference, particulars, amount, created_at)
+         VALUES (?1, '2026-11-07', 'OR-1', 'Van rental', ?2, ?3)",
+        params![a.expense, TOTAL - 591_80, NOW],
+    )
+    .unwrap();
+    postings::complete_receipts(&tx, a.expense, "2026-11-12", NOW).unwrap();
+    tx.execute(
+        "UPDATE expense SET lr_document_id = ?1, lr_adopted_on = '2026-11-19', closed_on = '2026-11-20'
+          WHERE id = ?2",
+        params![lr, a.expense],
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    let reserved = |conn: &Connection| -> i64 {
+        conn.query_row(
+            "SELECT SUM(allocated_remaining) FROM fund_allocation",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+    };
+    assert_eq!(reserved(&conn), 591_80);
+    orgfin_db::migrations().to_latest(&mut conn).unwrap();
+    assert_eq!(reserved(&conn), 0);
+    let (date, expense): (String, i64) = conn
+        .query_row(
+            "SELECT entry_date, expense_id FROM allocation_entry WHERE kind = 'closeout'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((date.as_str(), expense), ("2026-11-20", a.expense));
 }

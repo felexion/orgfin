@@ -17,6 +17,7 @@ use serde_json::json;
 use crate::common::{
     audit, check_order, clean, now, open_semester, parse_date, required, rule, total, Res,
 };
+use crate::courses;
 use crate::notes::{check_no_note_after, open_fee_note};
 use crate::soc::save_count;
 use crate::text::php;
@@ -215,7 +216,11 @@ pub struct MemberInput {
     pub middle_name: Option<String>,
     pub suffix: Option<String>,
     pub year_level: String,
-    pub track: Option<String>,
+    /// Filled in when the organization has only one course.
+    pub course_id: Option<i64>,
+    pub track_id: Option<i64>,
+    /// What is left of a track typed before there was a list.
+    pub old_track: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -228,7 +233,12 @@ pub struct Member {
     pub middle_name: Option<String>,
     pub suffix: Option<String>,
     pub year_level: Option<String>,
+    pub course_id: Option<i64>,
+    pub course: Option<String>,
+    pub track_id: Option<i64>,
     pub track: Option<String>,
+    /// A track typed by hand that is not on the list yet.
+    pub old_track: Option<String>,
     /// `Cruz, Ana M. Jr.`
     pub name: String,
     /// This semester: charged and paid so far, when enrolled.
@@ -258,7 +268,8 @@ pub(crate) fn full_name(
 }
 
 /// Creates or edits a member. The open semester's enrollment follows the
-/// correction; earlier semesters keep the year level they were recorded with.
+/// correction; earlier semesters keep the year level and course they were
+/// recorded with.
 pub fn save_member(conn: &mut Connection, m: &MemberInput) -> Res<i64> {
     let student_id = required("The student ID", &m.student_id)?;
     let last = required("The last name", &m.last_name)?;
@@ -278,28 +289,22 @@ pub fn save_member(conn: &mut Connection, m: &MemberInput) -> Res<i64> {
             "Student ID {student_id} already belongs to {name}."
         )));
     }
-    let (middle, suffix, track) = (clean(&m.middle_name), clean(&m.suffix), clean(&m.track));
+    let (middle, suffix) = (clean(&m.middle_name), clean(&m.suffix));
+    let before = tx
+        .query_row(
+            "SELECT course_id, track_id FROM member WHERE id = ?1",
+            [m.id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .unwrap_or_default();
+    let (course, track) = courses::check(&tx, (m.course_id, m.track_id), before)?;
+    let old_track = clean(&m.old_track).filter(|_| track.is_none());
     let id = match m.id {
         Some(id) => {
             let changed = tx.execute(
                 "UPDATE member SET student_id = ?1, last_name = ?2, first_name = ?3, middle_name = ?4,
-                        suffix = ?5, year_level = ?6, track = ?7 WHERE id = ?8",
-                params![student_id, last, first, middle, suffix, m.year_level, track, id],
-            )?;
-            if changed == 0 {
-                return Err(rule("That member does not exist."));
-            }
-            tx.execute(
-                "UPDATE enrollment SET year_level = ?1, track = ?2
-                  WHERE member_id = ?3 AND semester_id IN (SELECT id FROM semester WHERE status = 'open')",
-                params![m.year_level, track, id],
-            )?;
-            id
-        }
-        None => {
-            tx.execute(
-                "INSERT INTO member (student_id, last_name, first_name, middle_name, suffix, year_level, track, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                        suffix = ?5, year_level = ?6, course_id = ?7, track_id = ?8, track = ?9 WHERE id = ?10",
                 params![
                     student_id,
                     last,
@@ -307,7 +312,38 @@ pub fn save_member(conn: &mut Connection, m: &MemberInput) -> Res<i64> {
                     middle,
                     suffix,
                     m.year_level,
+                    course,
                     track,
+                    old_track,
+                    id
+                ],
+            )?;
+            if changed == 0 {
+                return Err(rule("That member does not exist."));
+            }
+            tx.execute(
+                "UPDATE enrollment SET year_level = ?1
+                  WHERE member_id = ?2 AND semester_id IN (SELECT id FROM semester WHERE status = 'open')",
+                params![m.year_level, id],
+            )?;
+            courses::follow(&tx, id)?;
+            id
+        }
+        None => {
+            tx.execute(
+                "INSERT INTO member (student_id, last_name, first_name, middle_name, suffix, year_level,
+                                     course_id, track_id, track, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    student_id,
+                    last,
+                    first,
+                    middle,
+                    suffix,
+                    m.year_level,
+                    course,
+                    track,
+                    old_track,
                     now()
                 ],
             )?;
@@ -337,9 +373,12 @@ pub fn list_members(conn: &Connection) -> Res<Vec<Member>> {
     let mut rows: Vec<Member> = conn
         .prepare(
             "SELECT m.id, m.student_id, m.last_name, m.first_name, m.middle_name, m.suffix, m.year_level,
-                    m.track, b.charged, b.paid,
-                    (SELECT n.id FROM promissory_note n WHERE n.enrollment_id = b.enrollment_id AND n.status = 'open')
+                    b.charged, b.paid,
+                    (SELECT n.id FROM promissory_note n WHERE n.enrollment_id = b.enrollment_id AND n.status = 'open'),
+                    m.course_id, c.name, m.track_id, t.name, m.track
                FROM member m
+               LEFT JOIN course c ON c.id = m.course_id
+               LEFT JOIN track t ON t.id = m.track_id
                LEFT JOIN enrollment_balance b ON b.member_id = m.id AND b.semester_id = ?1
               WHERE m.anonymized_at IS NULL
               ORDER BY m.last_name COLLATE NOCASE, m.first_name COLLATE NOCASE, m.id",
@@ -356,11 +395,15 @@ pub fn list_members(conn: &Connection) -> Res<Vec<Member>> {
                 middle_name: middle,
                 suffix,
                 year_level: r.get(6)?,
-                track: r.get(7)?,
-                charged: r.get(8)?,
-                paid: r.get(9)?,
+                charged: r.get(7)?,
+                paid: r.get(8)?,
                 items: Vec::new(),
-                note_id: r.get(10)?,
+                note_id: r.get(9)?,
+                course_id: r.get(10)?,
+                course: r.get(11)?,
+                track_id: r.get(12)?,
+                track: r.get(13)?,
+                old_track: r.get(14)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -427,11 +470,23 @@ pub struct ReceiptRow {
     pub pays: Option<String>,
 }
 
+/// Members of one course who have paid.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CourseCount {
+    /// `None` for members who have no course yet.
+    pub course: Option<String>,
+    pub full: i64,
+    pub partial: i64,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionDetail {
     #[serde(flatten)]
     pub session: Session,
+    /// In the order of the course list. Empty while no member has a course.
+    pub courses: Vec<CourseCount>,
     /// Newest first.
     pub receipts: Vec<ReceiptRow>,
     /// Skipped booklet numbers, such as `105` or `107 to 109`.
@@ -558,6 +613,44 @@ pub(crate) fn receipt_rows(
     Ok(rows)
 }
 
+/// A booklet receipt, and enough to open it where it was recorded.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundReceipt {
+    pub id: i64,
+    pub receipt_no: String,
+    pub date: String,
+    pub payer: String,
+    pub session_id: Option<i64>,
+    /// `fees`, `fines` or `note`. A spoiled receipt pays for nothing.
+    pub pays: Option<String>,
+}
+
+/// Every receipt of the open semester, newest first, for the search.
+pub fn find_receipts(conn: &Connection) -> Res<Vec<FoundReceipt>> {
+    let sem = open_semester(conn)?;
+    let rows = conn
+        .prepare(
+            "SELECT c.id, c.receipt_no, c.receipt_date, c.payer_name, c.session_id,
+                    (SELECT CASE WHEN p.fine_id IS NOT NULL THEN 'fines'
+                                 WHEN p.promissory_note_id IS NOT NULL THEN 'note' ELSE 'fees' END
+                       FROM payment p WHERE p.entry_id = c.entry_id LIMIT 1)
+               FROM collection_receipt c WHERE c.semester_id = ?1 ORDER BY c.id DESC",
+        )?
+        .query_map([sem.id], |r| {
+            Ok(FoundReceipt {
+                id: r.get(0)?,
+                receipt_no: r.get(1)?,
+                date: r.get(2)?,
+                payer: r.get(3)?,
+                session_id: r.get(4)?,
+                pays: r.get(5)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(rows)
+}
+
 pub fn get_session(conn: &Connection, id: i64) -> Res<SessionDetail> {
     let session = load_session(conn, id)?;
     let receipts = receipt_rows(conn, "c.session_id = ?1", id)?;
@@ -574,8 +667,28 @@ pub fn get_session(conn: &Connection, id: i64) -> Res<SessionDetail> {
             .map(|(_, next)| next),
         None => session.first_receipt_no.clone(),
     };
+    let mut courses: Vec<CourseCount> = conn
+        .prepare(
+            "SELECT c.name, SUM(b.paid >= b.charged), SUM(b.paid < b.charged)
+               FROM enrollment e JOIN enrollment_balance b ON b.enrollment_id = e.id
+               LEFT JOIN course c ON c.id = e.course_id
+              WHERE e.session_id = ?1 AND b.paid > 0
+              GROUP BY e.course_id ORDER BY c.id IS NULL, c.sort_order, c.id",
+        )?
+        .query_map([id], |r| {
+            Ok(CourseCount {
+                course: r.get(0)?,
+                full: r.get(1)?,
+                partial: r.get(2)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    if courses.iter().all(|c| c.course.is_none()) {
+        courses.clear();
+    }
     Ok(SessionDetail {
         gaps: gaps(conn, &session)?,
+        courses,
         session,
         receipts,
         next_receipt_no,
@@ -837,7 +950,7 @@ pub fn collect(conn: &mut Connection, input: &CollectInput) -> Res<Collected> {
     let session = running(&tx, input.session_id, &input.date)?;
     let member = tx
         .query_row(
-            "SELECT last_name, first_name, middle_name, suffix, year_level, track FROM member
+            "SELECT last_name, first_name, middle_name, suffix, year_level FROM member
               WHERE id = ?1 AND anonymized_at IS NULL",
             [input.member_id],
             |r| {
@@ -846,12 +959,11 @@ pub fn collect(conn: &mut Connection, input: &CollectInput) -> Res<Collected> {
                 Ok((
                     full_name(&last, &first, middle.as_deref(), suffix.as_deref()),
                     r.get::<_, Option<String>>(4)?,
-                    r.get::<_, Option<String>>(5)?,
                 ))
             },
         )
         .optional()?;
-    let (name, level, track) = member.ok_or_else(|| rule("That member does not exist."))?;
+    let (name, level) = member.ok_or_else(|| rule("That member does not exist."))?;
     let existing: Option<(i64, i64)> = tx
         .query_row(
             "SELECT enrollment_id, paid FROM enrollment_balance WHERE semester_id = ?1 AND member_id = ?2",
@@ -864,9 +976,10 @@ pub fn collect(conn: &mut Connection, input: &CollectInput) -> Res<Collected> {
             // Everything paid earlier was undone, so this is a new start.
             postings::set_optional_items(&tx, id, &input.optional_items)?;
             tx.execute(
-                "UPDATE enrollment SET session_id = ?1, enrolled_on = ?2, year_level = ?3, track = ?4 WHERE id = ?5",
-                params![session.id, input.date, level, track, id],
+                "UPDATE enrollment SET session_id = ?1, enrolled_on = ?2, year_level = ?3 WHERE id = ?4",
+                params![session.id, input.date, level, id],
             )?;
+            courses::follow(&tx, input.member_id)?;
             (id, true)
         }
         Some((id, _)) => {
@@ -886,7 +999,6 @@ pub fn collect(conn: &mut Connection, input: &CollectInput) -> Res<Collected> {
                 &input.optional_items,
                 Some(session.id),
                 level.as_deref(),
-                track.as_deref(),
                 &input.date,
             )?;
             (id, true)

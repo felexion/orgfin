@@ -6,8 +6,21 @@ import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
 import { api, type Standing } from "../api";
 import { php, sum } from "../money";
-import { Chip, Empty, Loaded, later, Money, PageTitle, Panel, Stats, showDate, today } from "../ui";
-import { matching } from "./attendance";
+import {
+  Chip,
+  CourseFilter,
+  Empty,
+  Loaded,
+  later,
+  Money,
+  PageTitle,
+  Panel,
+  Stats,
+  showDate,
+  today,
+  useSorted,
+} from "../ui";
+import { MEMBER_ORDER, matching } from "./attendance";
 import { DocumentButtons } from "./Documents";
 import { FIRST_ROWS } from "./Fines";
 import { yearOf } from "./NotesForms";
@@ -39,13 +52,18 @@ const Balance = ({ standing: s }: { standing: Standing }) =>
 function Home({ all }: { all: Standing[] }) {
   const [typed, setTyped] = useState("");
   const [which, setWhich] = useState("all");
+  const [course, setCourse] = useState("");
+  const order = useSorted("clearance", { ...MEMBER_ORDER, owed: (s: Standing) => s.owed });
   const [more, setMore] = useState(false);
   // Kept as it was when opened, so the paper stays on screen once made.
   const [seeing, setSeeing] = useState<Standing | null>(null);
   const filter = useDeferredValue(typed);
   const owing = all.filter((s) => s.owed > 0);
-  const rows = matching(all, filter).filter(
-    (s) => which === "all" || s.owed > 0 === (which === "owing"),
+  const rows = order.rows(
+    matching(all, filter).filter(
+      (s) =>
+        (which === "all" || s.owed > 0 === (which === "owing")) && (!course || s.course === course),
+    ),
   );
   const listed = more ? rows : rows.slice(0, FIRST_ROWS);
   return (
@@ -60,11 +78,12 @@ function Home({ all }: { all: Standing[] }) {
       <Group wrap="nowrap">
         <TextInput
           style={{ flex: 1 }}
-          placeholder="Find by name, student ID or year"
+          placeholder="Find by name, student ID, course or year"
           aria-label="Find members"
           value={typed}
           onChange={(e) => setTyped(e.currentTarget.value)}
         />
+        <CourseFilter value={course} onChange={setCourse} />
         <SegmentedControl
           aria-label="Which members"
           data={[
@@ -80,10 +99,10 @@ function Home({ all }: { all: Standing[] }) {
         <Table verticalSpacing={6}>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>Member</Table.Th>
+              {order.head({ name: "Member", id: "ID", course: "Course", year: "Year" })}
               <Table.Th>Standing</Table.Th>
               <Table.Th>What is owed</Table.Th>
-              <Table.Th ta="right">Total</Table.Th>
+              {order.head({ owed: "Total" }, { ta: "right" })}
               <Table.Th />
             </Table.Tr>
           </Table.Thead>

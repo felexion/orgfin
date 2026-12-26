@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # What is built, what is next
 
-OrgFin is at `v0.2.0-alpha.1`, an early test version. Keep your paper records beside it.
+OrgFin is at `v0.3.0-alpha.1`, an early test version. Keep your paper records beside it.
 
 ## Working now
 
@@ -11,15 +11,18 @@ OrgFin is at `v0.2.0-alpha.1`, an early test version. Keep your paper records be
 - Expenses from proposal to released cash, with a printed DV, and a list of every DV
 - Receipts, cash returns and liquidation reports, up to adoption and closing
 - One numbering pattern for every document
+- Any number of courses, each with its own tracks
 - Enrollment sessions, members, fees, full and partial payments, and receipt corrections
 - Events, attendance and fines, with collection, waivers and an import from Excel
 - Promissory notes for fees and fines, with on-time and late payments, and an import of old notes from Excel
 - Clearances, statements of what a member owes, and the list of all balances
 - Summary of Collection of each enrollment session
 - Member list for the Secretary General, as Excel or PDF
+- A copy of one member's data, removal of a former member's details, and a privacy notice for members
+- Lists that sort by any column, and a search for members, receipts, notes, events and documents
 - Files attached to resolutions and expenses
 - Sign-in, encrypted backups and restore
-- The user manual inside the app, and a button that checks for updates
+- The user manual, terms, privacy notice and licenses inside the app, and a button that checks for updates
 - Light and dark themes, with the organization's logo and accent color
 
 ## Not built yet
@@ -28,11 +31,12 @@ Do these on paper for now.
 
 | Upcoming | Planned for |
 | --- | --- |
+| Closing a semester and turning over to the next officers | v0.3 |
 | Reimbursements, spending above the release and Petty Cash Vouchers | v0.3 |
 | Statement of Cash Flows and other reports | v0.3 |
-| Closing a semester and turning over to the next officers | v1.0 |
-| A calendar of deadlines | v1.0 |
-| Updates that install themselves, macOS and Linux builds | v1.0 |
+| A calendar of deadlines | v0.3 |
+| Updates that install themselves, macOS and Linux builds | v0.3 |
+| Transfers between funds by resolution | v1.0 |
 
 Encrypting the books on the computer is planned without a version.
 

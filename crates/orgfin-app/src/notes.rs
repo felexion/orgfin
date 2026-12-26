@@ -33,6 +33,7 @@ pub struct Note {
     pub student_id: Option<String>,
     pub name: String,
     pub year_level: Option<String>,
+    pub course: Option<String>,
     pub amount: i64,
     pub issued_on: String,
     pub due_on: String,
@@ -144,7 +145,8 @@ pub fn book(conn: &Connection) -> Res<NotesBook> {
             "SELECT n.id, n.kind, n.member_id, m.student_id, m.last_name, m.first_name, m.middle_name, m.suffix,
                     m.year_level, n.amount, n.issued_on, n.due_on, n.status, n.reason, n.explanation,
                     n.approved_by, n.imported, n.import_reference, n.document_id, d.number,
-                    c.receipt_date, c.receipt_no, n.voided_on, n.void_reason
+                    c.receipt_date, c.receipt_no, n.voided_on, n.void_reason,
+                    (SELECT name FROM course WHERE id = m.course_id)
                FROM promissory_note n JOIN member m ON m.id = n.member_id
                LEFT JOIN document d ON d.id = n.document_id
                LEFT JOIN payment p ON p.promissory_note_id = n.id AND p.voids_payment_id IS NULL
@@ -179,6 +181,7 @@ pub fn book(conn: &Connection) -> Res<NotesBook> {
                 receipt_no: r.get(21)?,
                 voided_on: r.get(22)?,
                 void_reason: r.get(23)?,
+                course: r.get(24)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -424,7 +427,10 @@ fn check_fee(
 /// A member as a document names them.
 pub(crate) fn person(conn: &Connection, member: i64) -> Res<Value> {
     conn.query_row(
-        "SELECT first_name, middle_name, last_name, suffix, student_id, year_level, track FROM member WHERE id = ?1",
+        "SELECT m.first_name, m.middle_name, m.last_name, m.suffix, m.student_id, m.year_level,
+                COALESCE(t.name, m.track), COALESCE(c.full_name, c.name)
+           FROM member m LEFT JOIN course c ON c.id = m.course_id LEFT JOIN track t ON t.id = m.track_id
+          WHERE m.id = ?1",
         [member],
         |r| {
             let mut name: String = r.get(0)?;
@@ -441,6 +447,7 @@ pub(crate) fn person(conn: &Connection, member: i64) -> Res<Value> {
                 "name": name,
                 "studentId": r.get::<_, Option<String>>(4)?,
                 "year": level.as_deref().map(|l| year_label(Some(l))),
+                "course": r.get::<_, Option<String>>(7)?,
                 "track": r.get::<_, Option<String>>(6)?,
             }))
         },

@@ -708,9 +708,89 @@ pub fn correct_collection(
     }
 }
 
+/// Returns what a closed expense leaves of its budget to its funds, free to
+/// budget again. Returns the entry, or `None` when nothing is left.
+///
+/// One resolution has one DV, so whatever that resolution budgeted and the
+/// expense did not spend can't be used anymore. Budget that another resolution
+/// or the development plan gave the project stays, and so does what the
+/// project's other expenses still have to release.
+pub fn close_out(tx: &Transaction, expense_id: i64, date: &str, now: &str) -> R<Option<i64>> {
+    let semester = expense_semester(tx, expense_id)?;
+    let (project, project_name): (i64, String) = tx.query_row(
+        "SELECT p.id, p.name FROM expense x JOIN project p ON p.id = x.project_id WHERE x.id = ?1",
+        [expense_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let lines: Vec<(i64, i64)> = tx
+        .prepare(
+            "SELECT fund_id, MIN(MAX(share, by_resolution) - spent, remaining - waiting) AS leftover FROM (
+                 SELECT r.fund_id, r.remaining,
+                        COALESCE((SELECT s.amount FROM expense_fund_share s
+                                   WHERE s.expense_id = x.id AND s.fund_id = r.fund_id), 0) AS share,
+                        COALESCE((SELECT SUM(l.amount) FROM allocation_line l
+                                    JOIN allocation_entry a ON a.id = l.entry_id
+                                   WHERE a.resolution_id = x.resolution_id AND l.project_id = x.project_id
+                                     AND l.fund_id = r.fund_id), 0) AS by_resolution,
+                        COALESCE((SELECT -SUM(l.amount) FROM journal_line l
+                                    JOIN journal_entry e ON e.id = l.entry_id
+                                   WHERE e.expense_id = x.id AND l.fund_id = r.fund_id), 0) AS spent,
+                        COALESCE((SELECT SUM(s.amount) FROM expense_fund_share s
+                                    JOIN expense o ON o.id = s.expense_id
+                                   WHERE o.project_id = x.project_id AND o.id <> x.id
+                                     AND s.fund_id = r.fund_id
+                                     AND o.released_on IS NULL AND o.cancelled_on IS NULL), 0) AS waiting
+                   FROM expense x JOIN project_fund_remaining r ON r.project_id = x.project_id
+                  WHERE x.id = ?1)
+              WHERE leftover > 0 ORDER BY fund_id",
+        )?
+        .query_map([expense_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    if lines.is_empty() {
+        return Ok(None);
+    }
+    tx.execute(
+        "INSERT INTO allocation_entry (semester_id, kind, entry_date, expense_id, memo, created_at)
+         VALUES (?1, 'closeout', ?2, ?3, ?4, ?5)",
+        params![
+            semester,
+            date,
+            expense_id,
+            format!("Left over from {project_name}"),
+            now
+        ],
+    )?;
+    let entry = tx.last_insert_rowid();
+    for (fund, amount) in lines {
+        tx.execute(
+            "INSERT INTO allocation_line (entry_id, project_id, fund_id, amount) VALUES (?1, ?2, ?3, ?4)",
+            params![entry, project, fund, -amount],
+        )?;
+    }
+    Ok(Some(entry))
+}
+
+/// [`close_out`] for every expense that closed before OrgFin did it on
+/// closing. Runs once, as part of a migration.
+pub(crate) fn close_out_past(tx: &Transaction) -> rusqlite::Result<()> {
+    let closed: Vec<(i64, String, String)> = tx
+        .prepare(
+            "SELECT id, closed_on, strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM expense
+              WHERE closed_on IS NOT NULL AND cancelled_on IS NULL ORDER BY closed_on, id",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<Result<_, _>>()?;
+    for (id, date, now) in closed {
+        close_out(tx, id, &date, &now).map_err(|e| {
+            rusqlite::Error::ToSqlConversionFailure(format!("closing expense {id}: {e}").into())
+        })?;
+    }
+    Ok(())
+}
+
 /// A member's enrollment for the semester, charged the mandatory fee items
-/// plus the optional ones listed. The charge per item is the item's total.
-#[allow(clippy::too_many_arguments)]
+/// plus the optional ones listed. The charge per item is the item's total. The
+/// course and track are the member's own, as of now.
 pub fn enroll_member(
     tx: &Transaction,
     semester_id: i64,
@@ -718,20 +798,13 @@ pub fn enroll_member(
     optional_items: &[i64],
     session_id: Option<i64>,
     year_level: Option<&str>,
-    track: Option<&str>,
     enrolled_on: &str,
 ) -> R<i64> {
     tx.execute(
-        "INSERT INTO enrollment (semester_id, member_id, year_level, track, enrolled_on, session_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![
-            semester_id,
-            member_id,
-            year_level,
-            track,
-            enrolled_on,
-            session_id
-        ],
+        "INSERT INTO enrollment (semester_id, member_id, year_level, enrolled_on, session_id,
+                                 course_id, track_id, track)
+         SELECT ?1, id, ?3, ?4, ?5, course_id, track_id, track FROM member WHERE id = ?2",
+        params![semester_id, member_id, year_level, enrolled_on, session_id],
     )?;
     let enrollment = tx.last_insert_rowid();
     let items: Vec<(i64, bool)> = {

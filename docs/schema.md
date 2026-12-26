@@ -12,6 +12,7 @@ The schema lives in `crates/orgfin-db/migrations/` as ordered SQL scripts. The `
 | `0005_liquidation.sql` | one number pattern for every document type, the member list as a numbered document, the Cash Return Receipt on an expense |
 | `0006_fines.sql` | attendance on `fine`: present, missed, or NULL for a blank cell; the date of a waiver; a paid or promised fine can't change; the income category of fines |
 | `0007_notes.sql` | the income category of notes; the Statement of Account and Outstanding Balances documents; when and why a note was voided; one unpaid new note per kind, old notes aside; a fine is on one note in force; the pieces of each bill and coin at session end |
+| `0008_members.sql` | courses and their tracks, on the member and on each enrollment; the expense behind a budget returned at closing; who members ask about their data and how long it is kept; the Member Data and Member Privacy Notice documents; taking a former member's details out of the stored text of issued documents |
 
 ## The model in five rules
 
@@ -42,7 +43,7 @@ The schema is in third normal form. Every non-key column depends on the key, the
 |---|---|---|
 | `fund.code`, `name`, `role`, `restricted` | `fund_template` | Funds are recreated each semester. Renaming a template must not rename last semester's funds. |
 | `enrollment_charge.amount` | the fee item's total | The charge as made. The schedule locks once used, but the record should not depend on that. |
-| `enrollment.year_level`, `track` | `member` | The member's standing that semester, a different fact from their current standing. |
+| `enrollment.year_level`, `course_id`, `track_id` | `member` | The member's standing that semester, a different fact from their current standing. |
 | `collection_receipt.payer_name` | `member` name | What is written on the paper receipt; also covers payers who are not members. |
 | `semester.pn_*` policy columns | the previous semester | The policy in force that semester. |
 | `document.data_json`, `number` | everything printed | The signed document, frozen. A reprint uses this, never live data. |
@@ -145,7 +146,7 @@ Allocations are earmarks, not cash. `allocation_line` rows add (positive) or ret
 - `dev_plan`: the adopted development plan's project budgets.
 - `allocate` / `reallocate`: by resolution. A multi-fund allocation is one entry with one line per fund.
 - `petty_cash`: the petty cash resolution. The cash itself moves to the Petty Cash location with a `location_transfer` entry, and each PCV is a `petty_cash_spend` against the petty cash project.
-- `closeout`: written automatically when an expense closes. It returns whatever the project didn't spend to the fund's unallocated balance. It needs no resolution because no new spending is authorized.
+- `closeout`: written automatically when an expense closes. It returns whatever the project didn't spend to the fund's unallocated balance. It needs no resolution because no new spending is authorized. `allocation_entry.expense_id` names the expense, once each. Opening books made with 0.2.0 writes the missing ones for expenses that are already closed.
 
 A fund's unallocated balance is its cash minus what is still allocated to projects. It can go negative when the body allocates more than the fund holds; the app warns, and the cash check at release is what blocks.
 
@@ -193,6 +194,8 @@ Every payment goes through `postings::record_collection`; the test compares the 
 - **An on-time payment on a note from a closed semester** (possible with a custom scholarship due date) goes to the current semester's fund made from the same fund template.
 - **The fee schedule locks** once any enrollment uses it, so payments already split never shift. Enforced by triggers.
 - **Duplicate or skipped booklet receipt numbers are flagged, not refused.** Real booklets do repeat, and a refusal at the enrollment table would stop the queue.
+- **Tracks typed before 0.3.0 stay in `track`** as text until the treasurer matches them to the course list. A text that equals a listed track is matched when the list is saved.
+- **Removing a member's details keeps the row.** `member.anonymized_at` is set and the names are blanked, so every amount still has an owner. The stored text and PDF of their notes, clearances and statements are blanked too (`document.redacted_at`), which is the only change an issued document allows besides voiding. Refused while the member owes anything, is enrolled in the open semester, or is within the retention period.
 - **Member student ID is nullable** because the spreadsheet import has none. The app asks for it at the member's next enrollment.
 
 ## Settled after review

@@ -8,8 +8,11 @@ import { type Go, NAV } from "../App";
 import { api } from "../api";
 import { showDate } from "../ui";
 import { useMembers, useSessions } from "./Enrollment";
+import { useFines } from "./Fines";
 import { useLiquidations } from "./Liquidation";
-import { MANUAL } from "./manual";
+import { LEGAL, MANUAL } from "./manual";
+import { useNotes } from "./NotesForms";
+import { noteName } from "./promises";
 import { useResolutions } from "./Resolutions";
 
 interface Hit {
@@ -27,6 +30,9 @@ export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
   const members = useMembers();
   const sessions = useSessions();
   const liquidations = useLiquidations();
+  const receipts = useQuery({ queryKey: ["receipts"], queryFn: api.receipts });
+  const notes = useNotes();
+  const fines = useFines();
   const [text, setText] = useState("");
   const [at, setAt] = useState(0);
 
@@ -47,7 +53,13 @@ export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
       key: `r${r.id}`,
       label: `No. ${r.number}: ${r.title}`,
       kind: "Resolution",
-      open: () => go("resolutions"),
+      open: () => go("resolutions", r.id),
+    })),
+    ...(fines.data?.events ?? []).map((e) => ({
+      key: `e${e.id}`,
+      label: `${e.name}, ${showDate(e.date)}`,
+      kind: "Event",
+      open: () => go("fines", e.id),
     })),
     ...(sessions.data ?? []).map((s) => ({
       key: `s${s.id}`,
@@ -67,10 +79,27 @@ export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
       kind: "Liquidation",
       open: () => go("liquidation", l.expenseId),
     })),
-    ...MANUAL.map((m) => ({
+    ...(notes.data?.notes ?? []).map((n) => ({
+      key: `n${n.id}`,
+      label: [noteName(n), n.name].join(", "),
+      kind: "Promissory note",
+      open: () => go("notes", n.id),
+    })),
+    ...(receipts.data ?? []).map((r) => ({
+      key: `c${r.id}`,
+      label: `${r.receiptNo}, ${r.payer || "spoiled page"}, ${showDate(r.date)}`,
+      kind: "Receipt",
+      open: () =>
+        r.pays === "fines"
+          ? go("fines", undefined, r.receiptNo)
+          : r.pays === "note"
+            ? go("notes", undefined, r.receiptNo)
+            : go("enrollment", r.sessionId ?? undefined, r.receiptNo),
+    })),
+    ...[...MANUAL, ...LEGAL].map((m) => ({
       key: `h${m.slug}`,
       label: m.title,
-      kind: "User Manual",
+      kind: m.slug.startsWith("legal/") ? "Legal" : "User Manual",
       open: () => go("help", undefined, m.slug),
     })),
   ];
@@ -88,7 +117,7 @@ export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
       <TextInput
         data-autofocus
         aria-label="Search"
-        placeholder="Page, member, student ID, document number, resolution"
+        placeholder="Page, member, student ID, receipt, document number, event"
         value={text}
         onChange={(e) => {
           setText(e.currentTarget.value);

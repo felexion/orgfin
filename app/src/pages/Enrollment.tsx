@@ -17,6 +17,7 @@ import {
   Problem,
   Stats,
   showDate,
+  showRow,
   type Tone,
   useAction,
   useSettings,
@@ -57,8 +58,17 @@ const State = ({ state }: { state: Session["state"] }) => (
   <Chip tone={STATES[state][1]}>{STATES[state][0]}</Chip>
 );
 
-export function Enrollment({ session, go }: { session: number | undefined; go: Go }) {
-  if (session !== undefined) return <SessionPage id={session} go={go} />;
+/** `receipt` is a number to point out in the session. */
+export function Enrollment({
+  session,
+  receipt,
+  go,
+}: {
+  session: number | undefined;
+  receipt: string | undefined;
+  go: Go;
+}) {
+  if (session !== undefined) return <SessionPage id={session} find={receipt} go={go} />;
   return <EnrollmentHome go={go} />;
 }
 
@@ -219,7 +229,7 @@ function SessionTable({ rows, go }: { rows: Session[]; go: Go }) {
 
 type SessionDialog = "end" | "export" | "void" | "note" | "soc" | null;
 
-function SessionPage({ id, go }: { id: number; go: Go }) {
+function SessionPage({ id, find, go }: { id: number; find: string | undefined; go: Go }) {
   const query = useQuery({ queryKey: ["session", id], queryFn: () => api.session(id) });
   const sessions = useSessions();
   const members = useMembers();
@@ -330,6 +340,18 @@ function SessionPage({ id, go }: { id: number; go: Go }) {
                     ]),
               ]}
             />
+            {s.courses.length > 1 && (
+              <Text size="sm" c="dimmed">
+                By course:{" "}
+                {s.courses
+                  .map(
+                    (c) =>
+                      `${c.course ?? "no course yet"} ${c.full + c.partial} (${c.full} in full, ${c.partial} in part)`,
+                  )
+                  .join(", ")}
+                .
+              </Text>
+            )}
             {s.state === "running" ? (
               <div className="grid2 desk">
                 <Stack gap="md">
@@ -360,6 +382,7 @@ function SessionPage({ id, go }: { id: number; go: Go }) {
                 </Stack>
                 <Receipts
                   rows={s.receipts}
+                  find={find}
                   shown={6}
                   onFix={setFixing}
                   note={
@@ -370,7 +393,7 @@ function SessionPage({ id, go }: { id: number; go: Go }) {
                 />
               </div>
             ) : (
-              <Receipts rows={s.receipts} onFix={setFixing} note="newest first" />
+              <Receipts rows={s.receipts} find={find} onFix={setFixing} note="newest first" />
             )}
           </Stack>
         )}
@@ -474,17 +497,20 @@ function FixButtons({ receipt: r, onFix }: { receipt: ReceiptRow; onFix: (f: Fix
 
 function Receipts({
   rows,
+  find,
   shown,
   note,
   onFix,
 }: {
   rows: ReceiptRow[];
+  /** A receipt number to point out. */
+  find: string | undefined;
   /** Only this many, until someone asks for the rest. */
   shown?: number;
   note: ReactNode;
   onFix: (f: Fixing) => void;
 }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(find !== undefined);
   const listed = shown && !all ? rows.slice(0, shown) : rows;
   return (
     <Panel title={shown ? "Latest receipts" : "Receipts"} note={note}>
@@ -499,7 +525,11 @@ function Receipts({
         <Table.Tbody>
           {rows.length === 0 && <Empty columns={3}>No payment yet.</Empty>}
           {listed.map((r, i) => (
-            <Table.Tr key={r.entryId ?? `void${i}`}>
+            <Table.Tr
+              key={r.entryId ?? `void${i}`}
+              data-found={r.receiptNo === find}
+              ref={r.receiptNo === find ? showRow : undefined}
+            >
               <Table.Td className="num">{r.receiptNo}</Table.Td>
               <Table.Td>
                 <Group gap={6}>
