@@ -2,7 +2,7 @@
 // Every command of the shell, typed. Field names follow the Rust structs.
 // Amounts are centavos; dates are YYYY-MM-DD. A blank string is an empty field.
 
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type Text = string | null;
 
@@ -813,11 +813,17 @@ export interface PettyVoucherInput {
   lines: { particulars: string; reference: Text; amount: number }[];
 }
 
+export interface UpdateProgress {
+  received: number;
+  total: number | null;
+}
+
 export interface Update {
   latest: Text;
   publishedOn: Text;
   notes: string;
   newer: boolean;
+  canInstall: boolean;
 }
 
 export interface BackupStatus {
@@ -1476,6 +1482,9 @@ export const api = {
   ) => invoke<Issued>("issue_statement", { kind, from, to, date, inCharge }),
 
   checkUpdates: () => invoke<Update>("check_updates"),
+  /** Backs up the books, installs `version` and opens OrgFin again. */
+  installUpdate: (version: string, onProgress: (p: UpdateProgress) => void) =>
+    invoke<void>("install_update", { version, progress: new Channel(onProgress) }),
   openWeb: (url: string) => invoke<void>("open_web", { url }),
   license: (name: License) => invoke<string>("read_license", { name }),
 

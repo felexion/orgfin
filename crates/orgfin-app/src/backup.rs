@@ -501,12 +501,14 @@ fn swap(store: &Store, staging: &Store) -> Res<Connection> {
 
 /// Opens the store, first backing up a database that an older version wrote
 /// and this one is about to migrate. Without a saved passphrase the copy is a
-/// plain database in the same private folder.
+/// plain database in the same private folder. If the update of the books fails
+/// partway, they are put back as they were.
 pub fn open_with_migration_backup(store: &Store, passphrase: Option<&str>) -> Res<Connection> {
     if let Some(v) = store.schema_on_disk()? {
         if v > 0 && v < orgfin_db::SCHEMA_VERSION {
             fs::create_dir_all(store.backups())?;
             let old = Connection::open(store.database())?;
+            let before = snapshot(&old, store)?;
             match passphrase {
                 Some(p) => {
                     create_automatic(&old, store, p, "before-migration")?;
@@ -515,9 +517,21 @@ pub fn open_with_migration_backup(store: &Store, passphrase: Option<&str>) -> Re
                     let to = store
                         .backups()
                         .join(format!("before-migration-v{v}.sqlite"));
-                    write_new(&to, &snapshot(&old, store)?)?;
+                    // A copy from an earlier try is the same books.
+                    if !to.exists() {
+                        write_new(&to, &before)?;
+                    }
                 }
             }
+            drop(old);
+            return store.open().or_else(|e| {
+                remove_database(&store.database())?;
+                write_new(&store.database(), &before)?;
+                Err(rule(format!(
+                    "This version could not update the books, so they were put back as they were. Nothing is lost. Install the version you had before, and report this: {}",
+                    e.message
+                )))
+            });
         }
     }
     store.open()

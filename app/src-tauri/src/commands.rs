@@ -52,11 +52,11 @@ use orgfin_app::turnover::{self, Handover};
 use orgfin_app::{backup, lock, Res, Store};
 use rusqlite::Connection;
 use serde::Serialize;
-use tauri::ipc::Invoke;
+use tauri::ipc::{Channel, Invoke};
 use tauri::{AppHandle, Manager, State, Wry};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::updates::{self, Update};
+use crate::updates::{self, Progress, Update};
 use crate::{vault, Books, Shell};
 
 type S<'a> = State<'a, Shell>;
@@ -69,7 +69,7 @@ fn books<'a>(s: &'a S) -> MutexGuard<'a, Books> {
 
 /// The books, for someone signed in. Every command that reads or changes
 /// anything goes through here.
-fn unlocked<'a>(s: &'a S) -> Res<MutexGuard<'a, Books>> {
+pub fn unlocked<'a>(s: &'a S) -> Res<MutexGuard<'a, Books>> {
     if s.unlocked.load(Relaxed) {
         Ok(books(s))
     } else {
@@ -77,7 +77,7 @@ fn unlocked<'a>(s: &'a S) -> Res<MutexGuard<'a, Books>> {
     }
 }
 
-fn with<T>(s: &S, f: impl FnOnce(&mut Connection) -> Res<T>) -> Res<T> {
+pub fn with<T>(s: &S, f: impl FnOnce(&mut Connection) -> Res<T>) -> Res<T> {
     let mut b = unlocked(s)?;
     match b.conn.as_mut() {
         Some(c) => f(c),
@@ -171,7 +171,8 @@ fn start(s: S) -> Res<Start> {
             username: lock::username(&s.store)?.unwrap_or_default(),
             problem: b.problem.clone(),
             configured,
-            has_passphrase: vault::load(&s.store)?.is_some(),
+            // A computer without a credential store can still open the books.
+            has_passphrase: vault::load(&s.store).ok().flatten().is_some(),
             folder: s.store.dir.clone(),
         }),
         _ => None,
@@ -1146,11 +1147,17 @@ fn issue_meeting_report(
 
 // Updates
 
-/// The only command that uses the internet, and only when someone asks.
+// The only commands that use the internet, and only when someone asks.
+
 #[tauri::command(async)]
-fn check_updates(s: S) -> Res<Update> {
+fn check_updates(app: AppHandle, s: S) -> Res<Update> {
     drop(unlocked(&s)?);
-    updates::check()
+    updates::check(&app)
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle, version: String, progress: Channel<Progress>) -> Res<()> {
+    updates::install(app, version, progress).await
 }
 
 /// Opens one of the project's own pages in the browser, and no other address.
@@ -1422,6 +1429,7 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         get_meeting_report,
         issue_meeting_report,
         check_updates,
+        install_update,
         open_web,
         read_license,
         backup_status,

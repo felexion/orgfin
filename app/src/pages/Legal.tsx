@@ -24,7 +24,8 @@ export function BeforeSetup({ onBack, onNext }: { onBack: () => void; onNext: ()
           </List.Item>
           <List.Item>
             <b>The books stay on this computer.</b> OrgFin sends no records or telemetry to its
-            developers. The books are not encrypted here, so keep a password on the Windows account.
+            developers. The books are not encrypted here, so keep a password on your computer
+            account.
           </List.Item>
           <List.Item>
             <b>Backups are yours to make.</b> Each opens only with its passphrase, so print the

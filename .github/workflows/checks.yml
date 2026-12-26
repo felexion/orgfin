@@ -83,6 +83,44 @@ jobs:
       - run: cargo clippy --locked -p orgfin-desktop --all-targets -- -D warnings
       - run: cargo test --locked -p orgfin-desktop
 
+  # Best effort, like the builds for these systems.
+  others:
+    name: App on ${{ matrix.name }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, runner: macos-latest }
+          - { name: Linux, runner: ubuntu-latest }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - name: Libraries for the window
+        if: matrix.name == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libayatana-appindicator3-dev librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ matrix.name }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ matrix.name }}-
+      - name: Build the screens
+        working-directory: app
+        run: |
+          npx --yes pnpm@12.30.1 install --frozen-lockfile
+          npx --yes pnpm@12.30.1 build
+      - run: cargo clippy --locked -p orgfin-desktop --all-targets -- -D warnings
+      - run: cargo test --locked -p orgfin-desktop
+
   advisories:
     name: Known vulnerabilities
     runs-on: ubuntu-latest

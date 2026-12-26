@@ -14,7 +14,7 @@ export function TitleBar() {
       stop.then((f) => f());
     };
   }, []);
-  // Like other Windows title bars, the buttons are not in the Tab order.
+  // As on other title bars, the buttons are not in the Tab order.
   const button = (label: string, icon: string, act: () => Promise<void>) => (
     <button type="button" tabIndex={-1} aria-label={label} title={label} onClick={act}>
       <svg viewBox="0 0 10 10" aria-hidden="true">

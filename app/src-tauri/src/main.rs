@@ -62,6 +62,8 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // Used from Rust only: the window has no permission to call it.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             // ORGFIN_DATA_DIR points OrgFin at other books, for practice and
             // development.
