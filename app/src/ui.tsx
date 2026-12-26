@@ -38,8 +38,17 @@ export function today(): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
+/** Under a date that is planned and not needed. */
+export const IF_KNOWN = "Only if you know it";
+
 /** The later of two dates. */
 export const later = (a: string, b: string): string => (a > b ? a : b);
+
+/** The day after a date. */
+export function dayAfter(iso: string): string {
+  const [y = 0, m = 1, d = 1] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+}
 
 export function showDate(iso: string | null): string {
   if (!iso) return "";

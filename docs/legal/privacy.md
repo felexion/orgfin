@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Privacy Notice of the app
 
-Version 1, December 26, 2026
+Version 1, December 27, 2026
 
 This notice is about the OrgFin app and the people who make it. What an organization does with its members' details is in that organization's own notice, which OrgFin can [print](/manual/settings#privacy) from **Settings**, under **Privacy**.
 
@@ -14,7 +14,7 @@ This notice is about the OrgFin app and the people who make it. What an organiza
 
 ## What is stored, and where
 
-OrgFin stores what you type: the organization, its officers, its members, their payments, fines and notes, the people and sellers it pays, and the organization's money. The books are in one folder on your computer:
+OrgFin stores what you type: the organization, its officers, its members, their payments, fines and notes, the people and sellers it pays, the people who pay it, and the organization's money. The books are in one folder on your computer:
 
 `%APPDATA%\io.github.felexion.orgfin`
 

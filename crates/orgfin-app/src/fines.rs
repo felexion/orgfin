@@ -13,11 +13,12 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::booklets::suggest_anywhere;
 use crate::common::{
     audit, check_order, clean, now, open_semester, parse_date, required, rule, term_label, total,
     Res,
 };
-use crate::enrollment::{following, full_name, receipt_rows, running, ReceiptRow};
+use crate::enrollment::{full_name, receipt_rows, running, ReceiptRow};
 use crate::text::php;
 
 // ---------------------------------------------------------------------------
@@ -230,10 +231,13 @@ pub fn sheet(conn: &Connection) -> Res<FinesSheet> {
     Ok(FinesSheet {
         events: list_events(conn, sem.id)?,
         rows,
-        next_receipt_no: receipts
-            .iter()
-            .find(|r| r.status != "reversed")
-            .and_then(|r| following(&r.receipt_no)),
+        next_receipt_no: suggest_anywhere(
+            conn,
+            receipts
+                .iter()
+                .find(|r| r.status != "reversed")
+                .map(|r| r.receipt_no.as_str()),
+        )?,
         receipts,
         earlier: match crate::semesters::viewed(conn)? {
             // Those are collected in the current semester.

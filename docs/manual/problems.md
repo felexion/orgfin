@@ -27,12 +27,18 @@ If the passphrase is lost and you can no longer open the books, the backups cann
 | A budget | [Undo it](/manual/budgets#fix-a-budget) |
 | A DV that was issued | [Cancel it](/manual/expenses#cancel-an-expense) and make a corrected copy |
 | Receipts or a liquidation report | [Open the receipts again](/manual/liquidation#fix-a-mistake) |
+| Bank interest, tax or a charge | [Undo it](/manual/income#undo-an-entry) and record it again |
+| A cash count or passbook check | [Remove it](/manual/counts#fix-a-mistake) and check again |
 | A petty cash voucher | [Void it](/manual/petty#attach-the-receipts) and issue a correct one |
 | Opening balances | [Undo them](/manual/setup#enter-the-opening-balances) before recording anything else |
 
 ## Everything is locked and the buttons are gone
 
 You are looking at a closed semester. Click **Back to the current semester** at the top of the page. See [closed semesters](/manual/semesters#look-at-a-closed-semester).
+
+## The cash or the passbook does not match the books
+
+Look for a receipt, deposit, withdrawal or release that is not recorded, and for interest, tax or a charge that only the passbook shows. See [Cash and passbook](/manual/counts).
 
 ## I can't issue a DV
 

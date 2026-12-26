@@ -71,12 +71,12 @@ pub fn setup_input() -> SetupInput {
         academic_year: AcademicYear {
             label: "2026-2027".into(),
             starts_on: "2026-08-01".into(),
-            ends_on: "2027-07-31".into(),
+            ends_on: Some("2027-07-31".into()),
         },
         semester: SemesterInput {
             term: "1".into(),
             starts_on: "2026-08-10".into(),
-            ends_on: "2026-12-18".into(),
+            ends_on: Some("2026-12-18".into()),
             enrollment_ends_on: Some("2026-08-31".into()),
         },
         officers: vec![

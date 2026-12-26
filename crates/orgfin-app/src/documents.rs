@@ -104,6 +104,8 @@ fn template(doc_type: &str) -> Res<&'static str> {
         "FC" => Ok("clearance"),
         "SA" => Ok("statement"),
         "SOC" => Ok("soc"),
+        "SCF" => Ok("cashflow"),
+        "FM" => Ok("movement"),
         "MPN" => Ok("notice"),
         other => Err(internal(format!("no template for {other}"))),
     }

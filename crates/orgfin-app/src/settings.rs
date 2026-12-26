@@ -36,7 +36,8 @@ pub struct AcademicYear {
     /// `2026-2027`; the code `2627` is taken from it.
     pub label: String,
     pub starts_on: String,
-    pub ends_on: String,
+    /// Planned, if it is known.
+    pub ends_on: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,7 +45,8 @@ pub struct AcademicYear {
 pub struct SemesterInput {
     pub term: String,
     pub starts_on: String,
-    pub ends_on: String,
+    /// Planned, if it is known. Of a closed semester, the day it closed.
+    pub ends_on: Option<String>,
     pub enrollment_ends_on: Option<String>,
 }
 
@@ -217,42 +219,41 @@ fn year_code(label: &str) -> Res<String> {
     Ok(format!("{}{}", &a[2..], &b[2..]))
 }
 
-const SAME_DAY: &str = "A year or semester can't start and end on the same day.";
-
-/// Checks an academic year and returns its code.
-pub(crate) fn check_year(y: &AcademicYear) -> Res<String> {
-    let code = year_code(y.label.trim())?;
-    check_order(
-        "The academic year's start",
-        &y.starts_on,
-        "The academic year's end",
-        &y.ends_on,
-    )?;
-    if y.starts_on == y.ends_on {
-        return Err(rule(SAME_DAY));
+/// Checks when a year or semester starts and, if it is known, ends. Returns the end.
+fn check_days(what: &str, starts_on: &str, ends_on: &Option<String>) -> Res<Option<String>> {
+    let start = format!("{what}'s start");
+    parse_date(&start, starts_on)?;
+    let end = clean(ends_on);
+    if let Some(end) = &end {
+        check_order(&start, starts_on, &format!("{what}'s end"), end)?;
+        if end == starts_on {
+            return Err(rule(
+                "A year or semester can't start and end on the same day.",
+            ));
+        }
     }
-    Ok(code)
+    Ok(end)
 }
 
-/// Checks a semester's term and dates, and returns when enrollment ends.
-pub(crate) fn check_semester(s: &SemesterInput) -> Res<Option<String>> {
+/// Checks an academic year and returns its code and its planned end.
+pub(crate) fn check_year(y: &AcademicYear) -> Res<(String, Option<String>)> {
+    let code = year_code(y.label.trim())?;
+    let end = check_days("The academic year", &y.starts_on, &y.ends_on)?;
+    Ok((code, end))
+}
+
+/// Checks a semester's term and dates. Returns its planned end and when
+/// enrollment ends.
+pub(crate) fn check_semester(s: &SemesterInput) -> Res<(Option<String>, Option<String>)> {
     if !["1", "2", "summer"].contains(&s.term.as_str()) {
         return Err(rule("Choose the 1st semester, 2nd semester or summer."));
     }
-    check_order(
-        "The semester's start",
-        &s.starts_on,
-        "The semester's end",
-        &s.ends_on,
-    )?;
-    if s.starts_on == s.ends_on {
-        return Err(rule(SAME_DAY));
-    }
+    let end = check_days("The semester", &s.starts_on, &s.ends_on)?;
     let enrollment_ends = clean(&s.enrollment_ends_on);
     if let Some(d) = &enrollment_ends {
         parse_date("The end of enrollment", d)?;
     }
-    Ok(enrollment_ends)
+    Ok((end, enrollment_ends))
 }
 
 /// Sets up the whole organization in one transaction: profile, academic year,
@@ -266,9 +267,9 @@ pub fn setup(conn: &mut Connection, input: &SetupInput) -> Res<()> {
     check_organization(o)?;
     let y = &input.academic_year;
     let label = y.label.trim();
-    let code = check_year(y)?;
+    let (code, year_end) = check_year(y)?;
     let s = &input.semester;
-    let enrollment_ends = check_semester(s)?;
+    let (end, enrollment_ends) = check_semester(s)?;
     for role in ["treasurer", "president", "adviser"] {
         if !input
             .officers
@@ -306,13 +307,13 @@ pub fn setup(conn: &mut Connection, input: &SetupInput) -> Res<()> {
     )?;
     tx.execute(
         "INSERT INTO academic_year (code, label, starts_on, ends_on) VALUES (?1, ?2, ?3, ?4)",
-        params![code, label, y.starts_on, y.ends_on],
+        params![code, label, y.starts_on, year_end],
     )?;
     let ay = tx.last_insert_rowid();
     tx.execute(
         "INSERT INTO semester (academic_year_id, term, starts_on, ends_on, enrollment_ends_on, status)
          VALUES (?1, ?2, ?3, ?4, ?5, 'open')",
-        params![ay, s.term, s.starts_on, s.ends_on, enrollment_ends],
+        params![ay, s.term, s.starts_on, end, enrollment_ends],
     )?;
     let sem = tx.last_insert_rowid();
     if o.retention_years.is_some() || clean(&o.privacy_contact).is_some() {
@@ -575,8 +576,10 @@ pub fn settings(conn: &Connection) -> Res<Settings> {
         },
     )?;
     let (academic_year, semester) = conn.query_row(
-        "SELECT y.label, y.starts_on, y.ends_on, s.term, s.starts_on, s.ends_on, s.enrollment_ends_on
-           FROM semester s JOIN academic_year y ON y.id = s.academic_year_id WHERE s.id = ?1",
+        "SELECT y.label, y.starts_on, y.ends_on, s.term, s.starts_on, COALESCE(c.closed_on, s.ends_on),
+                s.enrollment_ends_on
+           FROM semester s JOIN academic_year y ON y.id = s.academic_year_id
+           LEFT JOIN semester_closing c ON c.semester_id = s.id WHERE s.id = ?1",
         [sem.id],
         |r| {
             Ok((

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # What is built, what is next
 
-OrgFin is at `v0.3.0-alpha.3`, an early test version. Keep your paper records beside it.
+OrgFin is at `v0.3.0-alpha.4`, an early test version. Keep your paper records beside it.
 
 ## Working now
 
@@ -13,6 +13,9 @@ OrgFin is at `v0.3.0-alpha.3`, an early test version. Keep your paper records be
 - Reimbursements, with a Reimbursement Expense Receipt, and an Acknowledgement Receipt for sellers who can't issue an official one
 - Payments for spending above the release, with their own resolution and DV
 - Petty cash, with numbered vouchers and a refill reminder
+- Cash counts on any day, passbook checks, and bank interest, tax and charges
+- A list of receipt booklets, with the next number, skipped numbers and a reminder when they are nearly used up
+- The Statement of Cash Flows and the Fund Movement Report for any dates, with notes made from the records
 - One numbering pattern for every document
 - Any number of courses, each with its own tracks
 - Enrollment sessions, members, fees, full and partial payments, and receipt corrections
@@ -23,7 +26,7 @@ OrgFin is at `v0.3.0-alpha.3`, an early test version. Keep your paper records be
 - Member list for the Secretary General, as Excel or PDF
 - A copy of one member's data, removal of a former member's details, and a privacy notice for members
 - Lists that sort by any column, and a search for members, receipts, notes, events and documents
-- Closing a semester, with a checklist, a last cash count and the setup of the next one. Closed semesters can be read and printed
+- Ending a semester or a school year, with a checklist, a last cash count and the setup of the next one. Their end dates don't have to be known in advance. Closed semesters can be read and printed
 - Files attached to resolutions, expenses and petty cash vouchers
 - Sign-in, encrypted backups and restore
 - The user manual, terms, privacy notice and licenses inside the app, and a button that checks for updates
@@ -36,7 +39,7 @@ Do these on paper for now.
 | Upcoming | Planned for |
 | --- | --- |
 | Turning over to the next officers, with a report | v0.3 |
-| Statement of Cash Flows and other reports | v0.3 |
+| Budget against actual, audit packets and a report for meetings | v0.3 |
 | A calendar of deadlines | v0.3 |
 | Updates that install themselves, macOS and Linux builds | v0.3 |
 | Transfers between funds by resolution | v1.0 |

@@ -83,7 +83,139 @@ export interface FoundReceipt {
   date: string;
   payer: string;
   sessionId: number | null;
-  pays: "fees" | "fines" | "note" | null;
+  pays: "fees" | "fines" | "note" | "income" | null;
+}
+
+/** A check of a place that nothing was recorded after. */
+export interface Standing {
+  date: string;
+  /** The counted cash or the passbook balance. */
+  found: number;
+  /** In the books and not in the passbook yet. */
+  pending: number;
+  expected: number;
+  note: Text;
+}
+
+export interface CheckedPlace {
+  locationId: number;
+  name: string;
+  kind: LocationKind;
+  balance: number;
+  checked: Standing | null;
+}
+
+export interface Check {
+  id: number;
+  place: string;
+  kind: LocationKind;
+  date: string;
+  by: string;
+  expected: number;
+  found: number;
+  pending: number;
+  /** Over when above zero, short when below. */
+  difference: number;
+  note: Text;
+  pieces: [denomination: number, pieces: number][];
+}
+
+export interface CheckSheet {
+  expected: number;
+  lastCheck: Text;
+  /** Only for a bank account. */
+  lines: {
+    entryId: number;
+    date: string;
+    kind: string;
+    reference: Text;
+    project: Text;
+    amount: number;
+    waiting: boolean;
+  }[];
+}
+
+export type BankKind = "interest" | "tax" | "charge";
+
+export interface Booklet {
+  id: number;
+  firstNo: string;
+  lastNo: string;
+  startedOn: string;
+  finishedOn: Text;
+  used: number;
+  spoiled: number;
+  gaps: string[];
+  nextNo: Text;
+  left: number;
+}
+
+export interface Booklets {
+  booklets: Booklet[];
+  nextNo: Text;
+  left: number;
+  few: boolean;
+  /** Receipts whose number is in no booklet. */
+  loose: { receiptNo: string; date: string; payer: string }[];
+}
+
+/** Statement of Cash Flows, or Fund Movement Report. */
+export type StatementKind = "SCF" | "FM";
+
+export interface Period {
+  label: string;
+  from: string;
+  to: string;
+}
+
+export interface StatementRow {
+  name: string;
+  note: number;
+  amount: number;
+  items: { date: string; reference: Text; particulars: string; amount: number }[];
+}
+
+export interface CashFlow {
+  places: {
+    name: string;
+    kind: LocationKind;
+    beginning: number;
+    ending: number;
+    checked: Standing | null;
+  }[];
+  beginning: number;
+  receipts: StatementRow[];
+  received: number;
+  projects: StatementRow[];
+  others: StatementRow[];
+  paid: number;
+  ending: number;
+  /** Null until every place is checked. */
+  actual: number | null;
+  difference: number | null;
+}
+
+export interface FundMovement {
+  name: string;
+  restricted: boolean;
+  opening: number;
+  received: number;
+  spent: number;
+  transferred: number;
+  closing: number;
+}
+
+export interface Statements {
+  periods: Period[];
+  issued: {
+    documentId: number;
+    kind: StatementKind;
+    number: string;
+    date: string;
+    from: string;
+    to: string;
+    voided: boolean;
+  }[];
 }
 
 export type License = "orgfin" | "arimo" | "geist" | "packages";
@@ -122,8 +254,9 @@ export interface PageSetup {
 export interface SetupInput {
   organization: Organization;
   courses: CourseInput[];
-  academicYear: { label: string; startsOn: string; endsOn: string };
-  semester: { term: string; startsOn: string; endsOn: string; enrollmentEndsOn: Text };
+  /** The ends are planned, and null when nobody knows them yet. */
+  academicYear: { label: string; startsOn: string; endsOn: Text };
+  semester: { term: string; startsOn: string; endsOn: Text; enrollmentEndsOn: Text };
   officers: Officer[];
   funds: FundInput[];
   locations: LocationInput[];
@@ -165,7 +298,8 @@ export interface SemesterRow {
   id: number;
   label: string;
   startsOn: string;
-  endsOn: string;
+  /** The day it closed, or the planned end if it is known. */
+  endsOn: Text;
   /** Null for the current semester. */
   closing: {
     date: string;
@@ -189,6 +323,7 @@ export interface Preparation {
       | "resolutions"
       | "clearance"
       | "petty"
+      | "counts"
       | null;
   }[];
   places: { locationId: number; name: string; expected: number }[];
@@ -253,6 +388,7 @@ export interface JournalEntry {
   project: Text;
   dvNumber: Text;
   pcvNumber: Text;
+  bankType: BankKind | null;
   reason: Text;
   recordedBy: Text;
   reverses: number | null;
@@ -954,7 +1090,7 @@ export const api = {
   }) => invoke<number>("correct_receipt", { input }),
   undoReceipt: (id: number, date: string, reason: string, by: string) =>
     invoke<number>("undo_receipt", { id, date, reason, by }),
-  voidReceipt: (session: number, receiptNo: string, date: string) =>
+  voidReceipt: (session: number | null, receiptNo: string, date: string) =>
     invoke<void>("void_receipt", { session, receiptNo, date }),
   exportMembers: (session: number | null, format: "xlsx" | "pdf", path: string, today: string) =>
     invoke<string>("export_members", { session, format, path, today }),
@@ -1047,6 +1183,9 @@ export const api = {
     date: string;
     reference: string;
     shares: Share[];
+    /** The booklet receipt given for it, and who paid. */
+    receiptNo: Text;
+    payer: Text;
   }) => invoke<number>("record_income", { input }),
   transfer: (input: {
     fromLocation: number;
@@ -1127,6 +1266,48 @@ export const api = {
     invoke<Issued>("issue_pcv", { input, inCharge }),
   voidPcv: (id: number, date: string, reason: string, by: string) =>
     invoke<void>("void_pcv", { id, date, reason, by }),
+
+  checks: () => invoke<{ places: CheckedPlace[]; checks: Check[] }>("list_checks"),
+  checkSheet: (location: number, date: string) =>
+    invoke<CheckSheet>("check_sheet", { location, date }),
+  saveCheck: (input: {
+    locationId: number;
+    date: string;
+    found: number;
+    by: string;
+    note: Text;
+    pieces: [number, number][];
+    pending: number[];
+  }) => invoke<number>("save_check", { input }),
+  removeCheck: (id: number) => invoke<void>("remove_check", { id }),
+  recordBank: (input: {
+    locationId: number;
+    kind: BankKind;
+    fundId: number;
+    amount: number;
+    date: string;
+    reference: Text;
+  }) => invoke<number>("record_bank", { input }),
+
+  booklets: () => invoke<Booklets>("list_booklets"),
+  saveBooklet: (input: { id: number | null; firstNo: string; lastNo: string; startedOn: string }) =>
+    invoke<number>("save_booklet", { input }),
+  putAwayBooklet: (id: number, on: Text) => invoke<void>("put_away_booklet", { id, on }),
+  removeBooklet: (id: number) => invoke<void>("remove_booklet", { id }),
+
+  statements: (today: string) => invoke<Statements>("list_statements", { today }),
+  statement: (from: string, to: string) =>
+    invoke<{ from: string; to: string; cash: CashFlow; funds: FundMovement[] }>("get_statement", {
+      from,
+      to,
+    }),
+  issueStatement: (
+    kind: StatementKind,
+    from: string,
+    to: string,
+    date: string,
+    inCharge: InCharge,
+  ) => invoke<Issued>("issue_statement", { kind, from, to, date, inCharge }),
 
   checkUpdates: () => invoke<Update>("check_updates"),
   openWeb: (url: string) => invoke<void>("open_web", { url }),

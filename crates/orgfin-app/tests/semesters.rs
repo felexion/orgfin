@@ -165,12 +165,12 @@ fn input(counts: Vec<i64>) -> CloseInput {
             academic_year: AcademicYear {
                 label: "2026-2027".into(),
                 starts_on: "2026-08-01".into(),
-                ends_on: "2027-07-31".into(),
+                ends_on: Some("2027-07-31".into()),
             },
             semester: SemesterInput {
                 term: "2".into(),
                 starts_on: "2027-01-11".into(),
-                ends_on: "2027-05-28".into(),
+                ends_on: Some("2027-05-28".into()),
                 enrollment_ends_on: None,
             },
             expected_members: Some(4),
@@ -403,6 +403,8 @@ fn a_closed_semester_is_read_and_printed_but_not_changed() {
                 amount: 1_00,
                 date: "2027-01-12".into(),
                 reference: "x".into(),
+                receipt_no: None,
+                payer: None,
                 shares: vec![orgfin_app::cash::Share {
                     fund_id: mf,
                     amount: 1_00,
@@ -453,7 +455,7 @@ fn a_new_academic_year_keeps_the_officers_and_gets_a_fund_for_leftovers() {
     let mut s = setup_input();
     s.semester.term = "summer".into();
     s.semester.starts_on = "2027-06-07".into();
-    s.semester.ends_on = "2027-07-23".into();
+    s.semester.ends_on = Some("2027-07-23".into());
     // Setup allows leaving this fund out.
     s.funds.retain(|f| f.code != "PREV_SEM");
     s.funds.push(FundInput {
@@ -473,7 +475,7 @@ fn a_new_academic_year_keeps_the_officers_and_gets_a_fund_for_leftovers() {
     i.next.semester = SemesterInput {
         term: "1".into(),
         starts_on: "2027-08-09".into(),
-        ends_on: "2027-12-17".into(),
+        ends_on: Some("2027-12-17".into()),
         enrollment_ends_on: Some("2027-08-31".into()),
     };
     // Nothing moved, so there is no entry, and it still closes.
@@ -482,4 +484,55 @@ fn a_new_academic_year_keeps_the_officers_and_gets_a_fund_for_leftovers() {
     assert_eq!(a.s.officers[0].full_name, "Alex Sample");
     assert!(a.s.funds.iter().any(|f| f.code == "PREV_SEM_LEFT"));
     assert!(a.s.funds.iter().any(|f| f.name == "Something else"));
+}
+
+#[test]
+fn a_semester_needs_no_planned_end() {
+    let mut s = setup_input();
+    s.academic_year.ends_on = None;
+    s.semester.ends_on = Some(String::new());
+    let mut a = app_with(&s);
+    let dates = settings::settings(a.db()).unwrap();
+    assert_eq!(dates.semester.ends_on, None);
+    assert_eq!(dates.academic_year.ends_on, None);
+
+    // Nothing to compare the day with, and all four quarters are there.
+    let p = semesters::prepare(a.db(), "2026-12-04").unwrap();
+    assert!(!p.checks.iter().any(|c| c.title.contains("planned to end")));
+    assert_eq!(p.following_year.ends_on, None);
+    let long = orgfin_app::statements::statements(a.db(), "2027-07-31").unwrap();
+    let last = long.periods.last().unwrap();
+    assert_eq!(
+        (last.label.as_str(), last.from.as_str(), last.to.as_str()),
+        ("Quarter 4", "2027-05-01", "2027-07-31")
+    );
+
+    let mut next = p.next;
+    next.academic_year = p.following_year;
+    next.semester.term = "1".into();
+    next.semester.starts_on = "2026-12-05".into();
+    let id = semesters::list(a.db()).unwrap()[0].id;
+    let counts = p
+        .places
+        .iter()
+        .map(|x| Count {
+            location_id: x.location_id,
+            counted: x.expected,
+            note: None,
+        })
+        .collect();
+    let input = CloseInput {
+        date: "2026-12-04".into(),
+        by: "Alex Sample".into(),
+        counts,
+        next,
+    };
+    semesters::close(a.db(), &input, |_| Ok(())).unwrap();
+    let rows = semesters::list(a.db()).unwrap();
+    assert_eq!(rows[0].ends_on, None);
+    // The day it was ended is the day it ended.
+    assert_eq!(rows[1].ends_on.as_deref(), Some("2026-12-04"));
+    semesters::view(a.db(), Some(id)).unwrap();
+    let old = settings::settings(a.db()).unwrap();
+    assert_eq!(old.semester.ends_on.as_deref(), Some("2026-12-04"));
 }

@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use base64::prelude::{Engine, BASE64_STANDARD};
 
+use orgfin_app::booklets::{self, BookletInput, Booklets};
 use orgfin_app::cash::{self, IncomeInput, JournalEntry, OpeningInput, TransferInput};
+use orgfin_app::checks::{self, BankInput, CheckInput, Checks, Sheet};
 use orgfin_app::clearance::{self, Scope, Standing};
 use orgfin_app::common::{internal, rule};
 use orgfin_app::courses::{self, CourseInput, OldText};
@@ -39,6 +41,7 @@ use orgfin_app::settings::{
     self, Appearance, FundInput, LocationInput, Settings, SettingsInput, SetupInput,
 };
 use orgfin_app::soc;
+use orgfin_app::statements::{self, Statement, Statements};
 use orgfin_app::store::write_new;
 use orgfin_app::{backup, lock, Res, Store};
 use rusqlite::Connection;
@@ -487,7 +490,7 @@ fn undo_receipt(s: S, id: i64, date: String, reason: String, by: String) -> Res<
 }
 
 #[tauri::command(async)]
-fn void_receipt(s: S, session: i64, receipt_no: String, date: String) -> Res<()> {
+fn void_receipt(s: S, session: Option<i64>, receipt_no: String, date: String) -> Res<()> {
     with(&s, |c| {
         enrollment::void_receipt(c, session, &receipt_no, &date)
     })
@@ -912,6 +915,79 @@ fn void_pcv(s: S, id: i64, date: String, reason: String, by: String) -> Res<()> 
     with(&s, |c| petty::void_voucher(c, id, &date, &reason, &by))
 }
 
+// Cash counts, passbook checks and receipt booklets
+
+#[tauri::command(async)]
+fn list_checks(s: S) -> Res<Checks> {
+    with(&s, |c| checks::checks(c))
+}
+
+#[tauri::command(async)]
+fn check_sheet(s: S, location: i64, date: String) -> Res<Sheet> {
+    with(&s, |c| checks::sheet(c, location, &date))
+}
+
+#[tauri::command(async)]
+fn save_check(s: S, input: CheckInput) -> Res<i64> {
+    with(&s, |c| checks::save(c, &input))
+}
+
+#[tauri::command(async)]
+fn remove_check(s: S, id: i64) -> Res<()> {
+    with(&s, |c| checks::remove(c, id))
+}
+
+#[tauri::command(async)]
+fn record_bank(s: S, input: BankInput) -> Res<i64> {
+    with(&s, |c| checks::record_bank(c, &input))
+}
+
+#[tauri::command(async)]
+fn list_booklets(s: S) -> Res<Booklets> {
+    with(&s, |c| booklets::booklets(c))
+}
+
+#[tauri::command(async)]
+fn save_booklet(s: S, input: BookletInput) -> Res<i64> {
+    with(&s, |c| booklets::save(c, &input))
+}
+
+#[tauri::command(async)]
+fn put_away_booklet(s: S, id: i64, on: Option<String>) -> Res<()> {
+    with(&s, |c| booklets::put_away(c, id, on.as_deref()))
+}
+
+#[tauri::command(async)]
+fn remove_booklet(s: S, id: i64) -> Res<()> {
+    with(&s, |c| booklets::remove(c, id))
+}
+
+// Statements
+
+#[tauri::command(async)]
+fn list_statements(s: S, today: String) -> Res<Statements> {
+    with(&s, |c| statements::statements(c, &today))
+}
+
+#[tauri::command(async)]
+fn get_statement(s: S, from: String, to: String) -> Res<Statement> {
+    with(&s, |c| statements::statement(c, &from, &to))
+}
+
+#[tauri::command(async)]
+fn issue_statement(
+    s: S,
+    kind: String,
+    from: String,
+    to: String,
+    date: String,
+    in_charge: InCharge,
+) -> Res<Issued> {
+    printing(&s, |c| {
+        statements::issue(c, &s.store, &kind, (&from, &to), &date, &in_charge)
+    })
+}
+
 // Updates
 
 /// The only command that uses the internet, and only when someone asks.
@@ -1154,6 +1230,18 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         set_petty_cash_reminder,
         issue_pcv,
         void_pcv,
+        list_checks,
+        check_sheet,
+        save_check,
+        remove_check,
+        record_bank,
+        list_booklets,
+        save_booklet,
+        put_away_booklet,
+        remove_booklet,
+        list_statements,
+        get_statement,
+        issue_statement,
         check_updates,
         open_web,
         read_license,

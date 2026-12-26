@@ -148,6 +148,8 @@ pub fn overview(conn: &Connection, today: &str) -> Res<Overview> {
         ));
     }
 
+    reminders.extend(crate::booklets::reminder(conn)?);
+
     let (has_opening_balances, started): (bool, bool) = conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM journal_entry e JOIN journal_entry_audit a ON a.entry_id = e.id
                          WHERE e.semester_id = ?1 AND e.kind = 'opening_balance' AND a.status = 'active'),

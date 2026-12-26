@@ -17,7 +17,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type FundInput, type ImageSlot, type LocationInput, type SetupInput } from "../api";
-import { DateField, Loaded, nextKey, Problem, TextField, today, useAction } from "../ui";
+import { DateField, IF_KNOWN, Loaded, nextKey, Problem, TextField, today, useAction } from "../ui";
 import { type CourseEdit, CourseFields, toCourses } from "./Courses";
 import {
   FundFields,
@@ -65,9 +65,9 @@ function Wizard({ defaults, onBack }: { defaults: FundInput[]; onBack: () => voi
       academicYear: {
         label: `${first}-${first + 1}`,
         startsOn: `${first}-08-01`,
-        endsOn: `${first + 1}-07-31`,
+        endsOn: null,
       },
-      semester: { term: "1", startsOn: "", endsOn: "", enrollmentEndsOn: "" },
+      semester: { term: "1", startsOn: "", endsOn: null, enrollmentEndsOn: "" },
       officers: [],
       page: {
         paper: "a4",
@@ -147,7 +147,7 @@ function Wizard({ defaults, onBack }: { defaults: FundInput[]; onBack: () => voi
           )}
           {step === 2 && (
             <>
-              <Group grow>
+              <Group grow align="flex-start">
                 <TextField
                   label="Academic year"
                   placeholder="2026-2027"
@@ -163,8 +163,9 @@ function Wizard({ defaults, onBack }: { defaults: FundInput[]; onBack: () => voi
                 />
                 <DateField
                   label="Ends"
-                  required
-                  value={v.academicYear.endsOn}
+                  description={IF_KNOWN}
+                  inputWrapperOrder={["label", "input", "description"]}
+                  value={v.academicYear.endsOn ?? ""}
                   onChange={(endsOn) => set({ academicYear: { ...v.academicYear, endsOn } })}
                 />
               </Group>
@@ -188,8 +189,9 @@ function Wizard({ defaults, onBack }: { defaults: FundInput[]; onBack: () => voi
                 />
                 <DateField
                   label="Ends"
-                  required
-                  value={v.semester.endsOn}
+                  description={IF_KNOWN}
+                  inputWrapperOrder={["label", "input", "description"]}
+                  value={v.semester.endsOn ?? ""}
                   onChange={(endsOn) => set({ semester: { ...v.semester, endsOn } })}
                 />
                 <DateField

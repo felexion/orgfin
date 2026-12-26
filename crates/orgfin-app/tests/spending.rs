@@ -565,7 +565,7 @@ fn petty_cash_needs_a_new_resolution_each_semester() {
             semester: SemesterInput {
                 term: "2".into(),
                 starts_on: "2027-01-11".into(),
-                ends_on: "2027-05-28".into(),
+                ends_on: Some("2027-05-28".into()),
                 enrollment_ends_on: None,
             },
             ..next

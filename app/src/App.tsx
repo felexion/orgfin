@@ -15,7 +15,9 @@ import { Fragment, type ReactNode, useCallback, useEffect, useState } from "reac
 import { type Appearance, api, type Opened } from "./api";
 import { php } from "./money";
 import { Backup, RestoreModal } from "./pages/Backup";
+import { Booklets } from "./pages/Booklets";
 import { Clearance } from "./pages/Clearance";
+import { Counts } from "./pages/Counts";
 import { Enrollment } from "./pages/Enrollment";
 import { ExpensePage, Expenses } from "./pages/Expenses";
 import { Fines } from "./pages/Fines";
@@ -34,6 +36,7 @@ import { Search } from "./pages/Search";
 import { Semesters } from "./pages/Semesters";
 import { Settings } from "./pages/Settings";
 import { Setup } from "./pages/Setup";
+import { Statements } from "./pages/Statements";
 import { Vouchers } from "./pages/Vouchers";
 import { TitleBar } from "./TitleBar";
 import { shades } from "./theme";
@@ -63,6 +66,9 @@ export type Page =
   | "liquidation"
   | "petty"
   | "journal"
+  | "counts"
+  | "booklets"
+  | "statements"
   | "semesters"
   | "backup"
   | "settings"
@@ -108,6 +114,9 @@ export const NAV: { part: string | null; items: Item[] }[] = [
     items: [
       ["funds", "Funds", "M3 6h18v13H3zM3 10h18M7 15h3"],
       ["journal", "Income and deposits", "M12 3v14M6 11l6 6 6-6M4 21h16"],
+      ["counts", "Cash and passbook", "M4 5h16v14H4zM8 9h4M8 13h4M15 13l2 2 3-4"],
+      ["booklets", "Receipt booklets", "M7 3h12v15H7zM7 7H4v14h12v-3M10 8h6M10 12h6"],
+      ["statements", "Statements", "M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"],
       ["semesters", "Semesters", "M5 4h14v17H5zM9 2v4M15 2v4M9 11h6M9 15h4"],
     ],
   },
@@ -268,7 +277,7 @@ function Main({ start, version }: { start: Opened; version: string }) {
   }, []);
   const pages: Record<Page, () => ReactNode> = {
     overview: () => <Overview go={go} hasPassphrase={start.hasPassphrase} />,
-    funds: () => <Funds />,
+    funds: () => <Funds go={go} />,
     enrollment: () => <Enrollment session={id} receipt={find} go={go} />,
     members: () => <Members find={find ?? ""} go={go} />,
     fines: () => <Fines open={id} receipt={find} />,
@@ -280,7 +289,10 @@ function Main({ start, version }: { start: Opened; version: string }) {
     liquidation: () =>
       id === undefined ? <Liquidations go={go} /> : <LiquidationPage id={id} go={go} />,
     petty: () => <PettyCash open={id} go={go} />,
-    journal: () => <Journal go={go} />,
+    journal: () => <Journal key={find} go={go} find={find} />,
+    counts: () => <Counts />,
+    booklets: () => <Booklets />,
+    statements: () => <Statements kind={find} go={go} />,
     semesters: () => <Semesters go={go} hasPassphrase={start.hasPassphrase} />,
     backup: () => <Backup hasPassphrase={start.hasPassphrase} />,
     settings: () => <Settings username={start.username} tab={find} />,

@@ -14,6 +14,8 @@ use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::booklets::suggest;
+use crate::checks::check_pieces;
 use crate::common::{
     audit, check_order, clean, now, open_semester, parse_date, required, rule, total, Res,
 };
@@ -628,7 +630,7 @@ pub struct FoundReceipt {
     pub date: String,
     pub payer: String,
     pub session_id: Option<i64>,
-    /// `fees`, `fines` or `note`. A spoiled receipt pays for nothing.
+    /// `fees`, `fines`, `note` or `income`. A spoiled receipt pays for nothing.
     pub pays: Option<String>,
 }
 
@@ -638,9 +640,10 @@ pub fn find_receipts(conn: &Connection) -> Res<Vec<FoundReceipt>> {
     let rows = conn
         .prepare(
             "SELECT c.id, c.receipt_no, c.receipt_date, c.payer_name, c.session_id,
-                    (SELECT CASE WHEN p.fine_id IS NOT NULL THEN 'fines'
-                                 WHEN p.promissory_note_id IS NOT NULL THEN 'note' ELSE 'fees' END
-                       FROM payment p WHERE p.entry_id = c.entry_id LIMIT 1)
+                    COALESCE((SELECT CASE WHEN p.fine_id IS NOT NULL THEN 'fines'
+                                          WHEN p.promissory_note_id IS NOT NULL THEN 'note' ELSE 'fees' END
+                                FROM payment p WHERE p.entry_id = c.entry_id LIMIT 1),
+                             CASE WHEN c.entry_id IS NOT NULL THEN 'income' END)
                FROM collection_receipt c WHERE c.semester_id = ?1 ORDER BY c.id DESC",
         )?
         .query_map([sem.id], |r| {
@@ -667,10 +670,13 @@ pub fn get_session(conn: &Connection, id: i64) -> Res<SessionDetail> {
         .filter(|r| r.status != "reversed")
         .peekable();
     let next_receipt_no = match live.peek() {
-        Some(_) => live
-            .filter_map(|r| Some((r.receipt_no.parse::<i64>().ok()?, following(&r.receipt_no)?)))
-            .max()
-            .map(|(_, next)| next),
+        Some(_) => {
+            let highest = live
+                .filter_map(|r| Some((r.receipt_no.parse::<i64>().ok()?, r.receipt_no.as_str())))
+                .max()
+                .map(|(_, no)| no);
+            suggest(conn, highest)?
+        }
         None => session.first_receipt_no.clone(),
     };
     let mut courses: Vec<CourseCount> = conn
@@ -736,9 +742,14 @@ fn gaps(conn: &Connection, s: &Session) -> Res<Vec<String>> {
         .collect::<Result<_, _>>()?;
     // As printed in the booklet, leading zeros included.
     let width = s.first_receipt_no.as_deref().map_or(0, str::len);
+    Ok(number_ranges(&used, from, width))
+}
+
+/// The numbers missing from a sorted list that should start at `from`.
+pub(crate) fn number_ranges(used: &[i64], from: i64, width: usize) -> Vec<String> {
     let mut expected = from;
     let mut out = Vec::new();
-    for n in used {
+    for &n in used {
         match n - expected {
             0 => {}
             1 => out.push(format!("{expected:0width$}")),
@@ -746,7 +757,7 @@ fn gaps(conn: &Connection, s: &Session) -> Res<Vec<String>> {
         }
         expected = n + 1;
     }
-    Ok(out)
+    out
 }
 
 pub fn start_session(conn: &mut Connection, input: &SessionInput) -> Res<i64> {
@@ -873,20 +884,7 @@ pub fn end_session(
     counted_cash: i64,
     pieces: &[(i64, i64)],
 ) -> Res<Session> {
-    if counted_cash < 0 {
-        return Err(rule("The counted cash can't be negative."));
-    }
-    let pieces: Vec<(i64, i64)> = pieces.iter().copied().filter(|p| p.1 != 0).collect();
-    if pieces.iter().any(|(d, n)| *d <= 0 || *n < 0) {
-        return Err(rule("The number of bills and coins can't be negative."));
-    }
-    if !pieces.is_empty()
-        && total(pieces.iter().map(|(d, n)| d.saturating_mul(*n)))? != counted_cash
-    {
-        return Err(rule(
-            "The bills and coins don't add up to the counted cash.",
-        ));
-    }
+    let pieces = check_pieces(pieces, counted_cash)?;
     let tx = conn.transaction()?;
     let s = load_session(&tx, id)?;
     if s.state == "ended" {
@@ -1319,16 +1317,24 @@ pub fn undo(conn: &mut Connection, entry: i64, date: &str, reason: &str, by: &st
 }
 
 /// Records a spoiled booklet page, so its number is not reported as skipped.
+/// Outside an enrollment session it has no session.
 pub fn void_receipt(
     conn: &mut Connection,
-    session_id: i64,
+    session_id: Option<i64>,
     receipt_no: &str,
     date: &str,
 ) -> Res<()> {
     let receipt_no = required("The receipt number", receipt_no)?;
     let tx = conn.transaction()?;
     let sem = open_semester(&tx)?;
-    running(&tx, session_id, date)?;
+    match session_id {
+        Some(id) => {
+            running(&tx, id, date)?;
+        }
+        None => {
+            parse_date("The date", date)?;
+        }
+    }
     let used: bool = tx.query_row(
         "SELECT EXISTS (SELECT 1 FROM collection_receipt_audit
                          WHERE semester_id = ?1 AND receipt_no = ?2 AND status <> 'reversed')",
