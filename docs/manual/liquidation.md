@@ -21,15 +21,37 @@ OrgFin points out a quantity and cost that do not match the amount, and a date o
 
 You can attach photos or scans of the receipts at the bottom of the page.
 
+## No official receipt
+
+Some sellers can't issue an official receipt, such as a tricycle driver or a market vendor. Leave the receipt number blank, add the line, then click **None? Make an AR** and type the seller's name.
+
+OrgFin makes a numbered Acknowledgement Receipt (AR). Print it and have the seller sign it. Its number is used as the receipt number on the report.
+
+A line with an AR can't change. To correct it, click **Void** beside the AR first.
+
+![A printed Acknowledgement Receipt with invented details](/screens/print-ar.png)
+
 ## Return the unspent cash
 
 When every receipt is in, click **The receipts are complete**. If the payee spent less than what was released, count the cash they give back and click **Receive**.
 
 The cash goes to Cash on Hand and back to the funds it came from. OrgFin issues a Cash Return Receipt (CRR) for the payee.
 
-::: warning
-The receipts cannot add up to more than what was released. Reimbursing a payee who spent more is not in OrgFin yet.
-:::
+## Pay for spending above the release
+
+If the receipts add up to more than what was released, the excess needs a new resolution and its own DV.
+
+1. Enter all the receipts, then click **Prepare the additional payment**. The amount is what the receipts are above the release.
+2. Choose the new resolution, enter the purpose, and choose the funds that pay for it.
+3. Issue its DV, have it signed and release the cash, with the same checks as any [expense](/manual/expenses#check-it).
+4. Print the Reimbursement Expense Receipt (RER) for the payee and the Treasurer to sign.
+5. Go back to the first expense and click **The receipts are complete**.
+
+![A liquidation with spending above the release](/screens/overspent.png)
+
+There is one liquidation report. It shows both payments.
+
+If the organization will not pay for the excess, leave it out of the receipts.
 
 ## Issue the report
 
@@ -47,5 +69,7 @@ After a meeting adopts the report, click **Record the adoption** and enter the d
 ## Fix a mistake
 
 Before the report is adopted, click **Open the receipts again** and enter the reason. The report and the Cash Return Receipt become void, and their numbers are not used again. The returned cash is taken out of Cash on Hand until you record it again.
+
+For a reimbursement, click **Take the report back** instead. The receipts stay as they were paid. To correct those, [cancel the DV](/manual/expenses#cancel-an-expense).
 
 After the adoption, the expense stays closed.

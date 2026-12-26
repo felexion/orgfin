@@ -9,6 +9,7 @@ At the end of a semester, close it and open the next one on the **Semesters** pa
 
 - Finish every expense: release it and [liquidate it](/manual/liquidation), or cancel it.
 - [Deposit](/manual/income) the cash that is still in Cash on Hand.
+- [Give back](/manual/petty#give-cash-back) the petty cash that was not spent.
 - Set the [backup passphrase](/manual/backup). OrgFin makes a backup before it closes, and will not close without one.
 
 ## Close it
@@ -33,7 +34,7 @@ A closed semester can't be opened again to change it. The only way back is to [r
 | --- | --- |
 | Leftover money | All of it goes to Funds from the Previous Semester. The cash stays where it is, in the bank or on hand |
 | Funds | The same funds, starting at zero. Add more in [Settings](/manual/settings) |
-| Budgets | They end. Set new ones by resolution |
+| Budgets | They end, petty cash included. Set new ones by resolution |
 | Fees | The ones you entered in step 4 |
 | Members | The same members, not enrolled yet |
 | Officers | The same names. Change them in [Settings](/manual/settings) |

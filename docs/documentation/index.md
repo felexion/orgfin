@@ -62,6 +62,10 @@ An expense goes through six stages.
 5. **Cash ready**: the amount moved from the bank to Cash on Hand. This is skipped when the cash is already on hand.
 6. **Released**: the payee has the cash. Only now do the funds go down.
 
+Two kinds of expense come after the spending. A **reimbursement** pays back receipts that someone already paid. An **additional payment** pays what the receipts of a release came to above it, with a new resolution and a second DV. Both go through the same stages and checks, and both end with a Reimbursement Expense Receipt.
+
+**Petty cash** has its own budget, set by one resolution. The whole budget is kept in the Petty Cash box, so a voucher needs no fund check of its own beyond what is left there.
+
 Contingency is a percentage of the budget lines, 10% unless you change it.
 
 ## How fees are split

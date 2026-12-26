@@ -188,6 +188,7 @@ export interface Preparation {
       | "journal"
       | "resolutions"
       | "clearance"
+      | "petty"
       | null;
   }[];
   places: { locationId: number; name: string; expected: number }[];
@@ -251,6 +252,7 @@ export interface JournalEntry {
   expenseId: number | null;
   project: Text;
   dvNumber: Text;
+  pcvNumber: Text;
   reason: Text;
   recordedBy: Text;
   reverses: number | null;
@@ -320,8 +322,15 @@ export type Stage =
   | "closed"
   | "cancelled";
 
+/**
+ * A `reimbursement` pays back receipts that are already in. A `supplemental`
+ * one pays what was spent above another expense's release.
+ */
+export type ExpenseKind = "standard" | "reimbursement" | "supplemental";
+
 export interface ExpenseRow {
   id: number;
+  kind: ExpenseKind;
   stage: Stage;
   project: string;
   payee: string;
@@ -336,6 +345,11 @@ export interface ExpenseRow {
 
 export interface ExpenseInput {
   id: number | null;
+  kind: ExpenseKind;
+  /** The expense that a supplemental one adds to. */
+  parentId: number | null;
+  /** Of a reimbursement, in place of `lines`. */
+  receipts: ReceiptInput[];
   projectId: number;
   resolutionId: number | null;
   payeeName: string;
@@ -355,6 +369,12 @@ export interface ExpenseInput {
 
 export interface Expense {
   id: number;
+  kind: ExpenseKind;
+  parentId: number | null;
+  parentDv: Text;
+  rerDocumentId: number | null;
+  rerNumber: Text;
+  receipts: Receipt[];
   stage: Stage;
   projectId: number;
   project: string;
@@ -421,13 +441,26 @@ export interface ReceiptInput {
   amount: number;
 }
 
-export interface Receipt extends Omit<ReceiptInput, "expenseId"> {
+/** One line that can have an Acknowledgement Receipt. */
+export interface PaidLine {
+  id: number;
+  reference: Text;
+  particulars: string;
+  amount: number;
+  /** Who signed the Acknowledgement Receipt. */
+  vendor: Text;
+  arDocumentId: number | null;
+  arNumber: Text;
+}
+
+export interface Receipt extends Omit<ReceiptInput, "expenseId">, PaidLine {
   id: number;
   flags: string[];
 }
 
 export interface Liquidation {
   expenseId: number;
+  kind: "standard" | "reimbursement";
   stage: "released" | "receipts_in" | "liquidated" | "closed";
   project: string;
   payee: string;
@@ -453,6 +486,66 @@ export interface LiquidationDetail extends Liquidation {
   activityEndsOn: Text;
   receipts: Receipt[];
   funds: { fund: string; released: number; returned: number }[];
+  rerDocumentId: number | null;
+  rerNumber: Text;
+  /** Payments for what was spent above the release. */
+  additional: {
+    expenseId: number;
+    stage: Stage;
+    dvNumber: Text;
+    releasedOn: Text;
+    amount: number;
+    rerDocumentId: number | null;
+    rerNumber: Text;
+  }[];
+}
+
+export interface PettyVoucher {
+  id: number;
+  documentId: number;
+  number: string;
+  date: string;
+  payee: string;
+  purpose: string;
+  fund: string;
+  total: number;
+  files: number;
+  voidedOn: Text;
+  voidReason: Text;
+  lines: PaidLine[];
+}
+
+export interface PettyFunding {
+  id: number;
+  date: string;
+  resolution: string;
+  /** Below zero when it was given back. */
+  amount: number;
+  funds: Share[];
+  undone: boolean;
+}
+
+export interface PettyCash {
+  /** Null when Settings has no such place. */
+  location: Text;
+  balance: number;
+  /** What the vouchers may still use. */
+  budget: number;
+  /** Cash in the box that no resolution covers this semester. */
+  loose: number;
+  low: number | null;
+  refill: boolean;
+  funds: { fundId: number; fund: string; allocated: number; spent: number; remaining: number }[];
+  vouchers: PettyVoucher[];
+  fundings: PettyFunding[];
+}
+
+export interface PettyVoucherInput {
+  date: string;
+  purpose: string;
+  payee: string;
+  fundId: number;
+  lines: { particulars: string; reference: Text; amount: number }[];
 }
 
 export interface Update {
@@ -783,7 +876,7 @@ export interface Standing {
   clearance: { documentId: number; number: string; date: string } | null;
 }
 
-export type FileTarget = { resolution: number } | { expense: number };
+export type FileTarget = { resolution: number } | { expense: number } | { voucher: number };
 
 export interface RecordFile {
   id: number;
@@ -988,7 +1081,8 @@ export const api = {
   markSigned: (id: number, date: string) => invoke<void>("mark_signed", { id, date }),
   withdraw: (id: number, bankId: number, date: string, slipNo: string) =>
     invoke<number>("withdraw", { id, bankId, date, slipNo }),
-  release: (id: number, date: string) => invoke<number>("release", { id, date }),
+  release: (id: number, date: string, inCharge: InCharge) =>
+    invoke<Issued | null>("release", { id, date, inCharge }),
   cancelExpense: (id: number, date: string, reason: string, by: string, redo: boolean) =>
     invoke<number | null>("cancel_expense", { id, date, reason, by, redo }),
 
@@ -1007,6 +1101,32 @@ export const api = {
     invoke<void>("adopt_report", { id, adoptedOn, today }),
   reopenReceipts: (id: number, date: string, reason: string, by: string) =>
     invoke<void>("reopen_receipts", { id, date, reason, by }),
+  issueAr: (receipt: number, vendor: string, date: string) =>
+    invoke<Issued>("issue_ar", { receipt, vendor, date }),
+  voidAr: (receipt: number, date: string, reason: string) =>
+    invoke<void>("void_ar", { receipt, date, reason }),
+
+  pettyCash: () => invoke<PettyCash>("get_petty_cash"),
+  fundPettyCash: (input: {
+    resolutionId: number;
+    date: string;
+    funds: Share[];
+    fromLocation: number | null;
+    reference: Text;
+  }) => invoke<number>("fund_petty_cash", { input }),
+  giveBackPettyCash: (input: {
+    date: string;
+    funds: Share[];
+    toLocation: number;
+    reference: Text;
+  }) => invoke<number>("give_back_petty_cash", { input }),
+  undoPettyCash: (id: number, date: string, reason: string, by: string) =>
+    invoke<void>("undo_petty_cash", { id, date, reason, by }),
+  setPettyCashReminder: (low: number | null) => invoke<void>("set_petty_cash_reminder", { low }),
+  issuePcv: (input: PettyVoucherInput, inCharge: InCharge) =>
+    invoke<Issued>("issue_pcv", { input, inCharge }),
+  voidPcv: (id: number, date: string, reason: string, by: string) =>
+    invoke<void>("void_pcv", { id, date, reason, by }),
 
   checkUpdates: () => invoke<Update>("check_updates"),
   openWeb: (url: string) => invoke<void>("open_web", { url }),

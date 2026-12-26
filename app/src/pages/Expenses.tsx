@@ -17,7 +17,14 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import type { Go } from "../App";
-import { api, type Expense, type ExpenseRow, type Settings, type Stage } from "../api";
+import {
+  api,
+  type Expense,
+  type ExpenseKind,
+  type ExpenseRow,
+  type Settings,
+  type Stage,
+} from "../api";
 import { php, quantity } from "../money";
 import {
   Chip,
@@ -31,8 +38,9 @@ import {
   useSettings,
   useSorted,
 } from "../ui";
+import { ReceiptNo } from "./Acknowledgement";
 import { DocumentButtons } from "./Documents";
-import { ExpenseForm } from "./ExpenseForm";
+import { AdditionalForm, ExpenseForm } from "./ExpenseForm";
 import { CancelModal, IssueModal, ReleaseModal, SignModal, WithdrawModal } from "./ExpenseSteps";
 import { Files } from "./Files";
 import { useProjects } from "./Resolutions";
@@ -66,6 +74,13 @@ const StageBadge = ({ stage }: { stage: Stage }) => (
 );
 
 const PLACE = Object.keys(STAGES);
+
+/** What to call an expense that is not released before it is spent. */
+export const KIND: Record<ExpenseKind, string | null> = {
+  standard: null,
+  reimbursement: "Reimbursement",
+  supplemental: "Additional payment",
+};
 
 export function ExpenseTable({
   list,
@@ -106,9 +121,11 @@ export function ExpenseTable({
               <Anchor component="button" ta="left" size="sm" onClick={() => go("expenses", x.id)}>
                 {x.project}
               </Anchor>
-              {x.resolution && (
+              {(x.resolution || KIND[x.kind]) && (
                 <Text size="xs" c="dimmed">
-                  Resolution No. {x.resolution}
+                  {[KIND[x.kind], x.resolution && `Resolution No. ${x.resolution}`]
+                    .filter(Boolean)
+                    .join(", ")}
                 </Text>
               )}
             </Table.Td>
@@ -203,6 +220,8 @@ function ExpenseView({
   const close = () => setStep(null);
   const cancelled = x.stage === "cancelled";
   const liquidating = LIQUIDATING.includes(x.stage);
+  // The receipts of a reimbursement are in from the start.
+  const undoable = !liquidating || (x.kind === "reimbursement" && x.stage === "receipts_in");
   return (
     <Stack gap="lg" mt="xs">
       <Group justify="space-between" align="flex-start">
@@ -211,6 +230,7 @@ function ExpenseView({
             {x.project}
           </Text>
           <Group gap="xs" mt={4}>
+            {KIND[x.kind] && <Chip>{KIND[x.kind]}</Chip>}
             <StageBadge stage={x.stage} />
             <Text size="sm" className="num">
               {x.dvNumber}
@@ -231,6 +251,14 @@ function ExpenseView({
             onClick={() => go("expenses", x.replaces ?? undefined)}
           >
             See the original
+          </Anchor>
+        </Alert>
+      )}
+      {x.parentId && (
+        <Alert color="gray">
+          This pays what was spent above the release of {x.parentDv}.{" "}
+          <Anchor component="button" size="sm" onClick={() => go("liquidation", x.parentId ?? 0)}>
+            See its receipts
           </Anchor>
         </Alert>
       )}
@@ -270,7 +298,10 @@ function ExpenseView({
             {x.dvDocumentId && x.dvNumber && (
               <DocumentButtons id={x.dvDocumentId} number={x.dvNumber} what="DV" />
             )}
-            {!cancelled && !liquidating && (
+            {x.rerDocumentId && x.rerNumber && (
+              <DocumentButtons id={x.rerDocumentId} number={x.rerNumber} what="RER" />
+            )}
+            {!cancelled && undoable && (
               <Button variant="subtle" color="red" onClick={() => setStep("cancel")}>
                 {x.dvNumber ? "Cancel this DV" : "Cancel this expense"}
               </Button>
@@ -281,36 +312,40 @@ function ExpenseView({
 
       <Grid>
         <Grid.Col span={7}>
-          <Panel title="Budget">
-            <Table>
-              <Table.Tbody>
-                {x.lines.map((l, i) => (
-                  <Table.Tr key={i}>
-                    <Table.Td>
-                      {l.particulars}
-                      {l.quantityMilli !== null && l.unitCost !== null && (
-                        <Text span size="sm" c="dimmed">
-                          {" "}
-                          ({quantity(l.quantityMilli)} at {php(l.unitCost)})
-                        </Text>
-                      )}
-                    </Table.Td>
-                    <Table.Td ta="right">
-                      <Money value={l.amount} />
-                    </Table.Td>
+          {x.kind === "reimbursement" ? (
+            <PaidReceipts expense={x} />
+          ) : (
+            <Panel title="Budget">
+              <Table>
+                <Table.Tbody>
+                  {x.lines.map((l, i) => (
+                    <Table.Tr key={i}>
+                      <Table.Td>
+                        {l.particulars}
+                        {l.quantityMilli !== null && l.unitCost !== null && (
+                          <Text span size="sm" c="dimmed">
+                            {" "}
+                            ({quantity(l.quantityMilli)} at {php(l.unitCost)})
+                          </Text>
+                        )}
+                      </Table.Td>
+                      <Table.Td ta="right">
+                        <Money value={l.amount} />
+                      </Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+                <Table.Tfoot>
+                  <Table.Tr>
+                    <Table.Th>Total</Table.Th>
+                    <Table.Th ta="right">
+                      <Money value={x.total} />
+                    </Table.Th>
                   </Table.Tr>
-                ))}
-              </Table.Tbody>
-              <Table.Tfoot>
-                <Table.Tr>
-                  <Table.Th>Total</Table.Th>
-                  <Table.Th ta="right">
-                    <Money value={x.total} />
-                  </Table.Th>
-                </Table.Tr>
-              </Table.Tfoot>
-            </Table>
-          </Panel>
+                </Table.Tfoot>
+              </Table>
+            </Panel>
+          )}
           <Space h="md" />
           <Panel title="Charged to">
             <Table>
@@ -367,13 +402,51 @@ function ExpenseView({
         </Grid.Col>
       </Grid>
 
-      {step === "edit" && <ExpenseForm edit={x} onClose={close} />}
+      {step === "edit" &&
+        (x.parentId ? (
+          <AdditionalForm parentId={x.parentId} edit={x} onClose={close} />
+        ) : (
+          <ExpenseForm edit={x} onClose={close} />
+        ))}
       {step === "issue" && <IssueModal expense={x} settings={settings} onClose={close} />}
       {step === "sign" && <SignModal expense={x} onClose={close} />}
       {step === "withdraw" && <WithdrawModal expense={x} settings={settings} onClose={close} />}
-      {step === "release" && <ReleaseModal expense={x} onClose={close} />}
+      {step === "release" && <ReleaseModal expense={x} settings={settings} onClose={close} />}
       {step === "cancel" && <CancelModal expense={x} settings={settings} go={go} onClose={close} />}
     </Stack>
+  );
+}
+
+/** What a reimbursement pays back. */
+function PaidReceipts({ expense: x }: { expense: Expense }) {
+  const fixed = ["liquidated", "closed", "cancelled"].includes(x.stage);
+  return (
+    <Panel title="Receipts already paid" note={`by ${x.payeeName}`}>
+      <Table>
+        <Table.Tbody>
+          {x.receipts.map((r) => (
+            <Table.Tr key={r.id}>
+              <Table.Td style={{ whiteSpace: "nowrap" }}>{showDate(r.date)}</Table.Td>
+              <Table.Td>
+                <ReceiptNo line={r} date={r.date} fixed={fixed} />
+              </Table.Td>
+              <Table.Td>{r.particulars}</Table.Td>
+              <Table.Td ta="right">
+                <Money value={r.amount} />
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+        <Table.Tfoot>
+          <Table.Tr>
+            <Table.Th colSpan={3}>Total</Table.Th>
+            <Table.Th ta="right">
+              <Money value={x.total} />
+            </Table.Th>
+          </Table.Tr>
+        </Table.Tfoot>
+      </Table>
+    </Panel>
   );
 }
 
@@ -402,6 +475,7 @@ export function Notes({ color, title, items }: { color: string; title: string; i
 
 function NextStep({ expense: x, open, go }: { expense: Expense; open: (s: Step) => void; go: Go }) {
   const { blocks, warnings } = x.readiness;
+  const signsRer = x.kind !== "standard";
   switch (x.stage) {
     case "proposed":
     case "approved":
@@ -434,6 +508,7 @@ function NextStep({ expense: x, open, go }: { expense: Expense; open: (s: Step) 
         <>
           <Text size="sm">
             Withdraw the amount from the bank, or release it now if Cash on Hand already has it.
+            {signsRer && " The payee also signs a Reimbursement Expense Receipt."}
           </Text>
           <Group gap="xs">
             <Button onClick={() => open("withdraw")}>Record the withdrawal</Button>
@@ -447,7 +522,8 @@ function NextStep({ expense: x, open, go }: { expense: Expense; open: (s: Step) 
       return (
         <>
           <Text size="sm">
-            The cash is ready. Hand it to {x.payeeName} and have them sign Received By on the DV.
+            The cash is ready. Hand it to {x.payeeName} and have them sign Received By on the DV
+            {signsRer && ", and the Reimbursement Expense Receipt that the next step makes"}.
           </Text>
           <Button onClick={() => open("release")}>Record the release</Button>
         </>
@@ -458,9 +534,15 @@ function NextStep({ expense: x, open, go }: { expense: Expense; open: (s: Step) 
           <Text size="sm">
             {x.stage === "closed"
               ? "The liquidation report was adopted and this expense is closed."
-              : `The cash was released on ${showDate(x.releasedOn)}. Its receipts and liquidation report come next.`}
+              : x.kind === "reimbursement"
+                ? `Paid back on ${showDate(x.releasedOn)}. Its liquidation report comes next.`
+                : x.parentId
+                  ? `Paid on ${showDate(x.releasedOn)}. It is reported with the first release.`
+                  : `The cash was released on ${showDate(x.releasedOn)}. Its receipts and liquidation report come next.`}
           </Text>
-          <Button onClick={() => go("liquidation", x.id)}>Open the liquidation</Button>
+          <Button onClick={() => go("liquidation", x.parentId ?? x.id)}>
+            Open the liquidation
+          </Button>
         </>
       );
   }

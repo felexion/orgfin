@@ -62,7 +62,7 @@ Planned on December 24, 2026. It ships in seven parts, each as its own test vers
 
 1. **Small fixes, lists and legal** (`v0.3.0-alpha.1`, built): the leftover budget returns when an expense closes; any number of courses with their own tracks; lists that sort by any column; search for receipts, notes and events; terms, privacy notices, a checklist and licenses inside the app; a copy of one member's data and removal of a former member's details.
 2. **Closing a semester** (`v0.3.0-alpha.2`, built): a checklist, leftover balances to Funds from the Previous Semester, and the next semester's setup. Old semesters stay readable. Unpaid notes and fines stay with the member.
-3. **Spending:** reimbursements with a Reimbursement Expense Receipt and an Acknowledgement Receipt, spending above the release with a second DV, and petty cash with vouchers.
+3. **Spending** (`v0.3.0-alpha.3`, built): reimbursements with a Reimbursement Expense Receipt and an Acknowledgement Receipt, spending above the release with a second DV, and petty cash with vouchers.
 4. **Cash and statements:** cash counts on any day, bank reconciliation, bank interest and charges, a receipt booklet tracker, and the Statement of Cash Flows for any dates.
 5. **Reports:** the development plan with budget against actual, an audit packet for each resolution, and a report for meetings.
 6. **Turnover and deadlines:** turning over to the next officers with a printed report, a calendar of deadlines with `.ics` export, and more reminders.

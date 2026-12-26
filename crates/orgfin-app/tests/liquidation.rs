@@ -71,6 +71,9 @@ fn released() -> (App, i64) {
     let x = expenses::save_expense(
         a.db(),
         &ExpenseInput {
+            kind: "standard".into(),
+            parent_id: None,
+            receipts: vec![],
             id: None,
             project_id,
             resolution_id: Some(resolution_id),
@@ -94,7 +97,7 @@ fn released() -> (App, i64) {
     documents::issue_dv(a.db(), &store, x, "2026-10-21", &InCharge::default()).unwrap();
     expenses::mark_signed(a.db(), x, "2026-10-22").unwrap();
     expenses::withdraw(a.db(), x, bank, "2026-11-03", "WS-1").unwrap();
-    expenses::release(a.db(), x, "2026-11-04").unwrap();
+    expenses::release(a.db(), &store, x, "2026-11-04", &InCharge::default()).unwrap();
     (a, x)
 }
 
@@ -332,6 +335,9 @@ fn budgeted() -> (App, i64) {
     expenses::save_expense(
         a.db(),
         &ExpenseInput {
+            kind: "standard".into(),
+            parent_id: None,
+            receipts: vec![],
             id: None,
             project_id: project,
             resolution_id: Some(second),

@@ -2,6 +2,11 @@
 //! The expense workflow up to release: proposed, approved, DV issued, DV
 //! signed, cash withdrawn (or N/A), released. Plus cancel and replace. What
 //! comes after is in [`crate::liquidation`].
+//!
+//! Three kinds go through the same steps. A `standard` expense is released
+//! before the money is spent. A `reimbursement` pays back receipts that are
+//! already in. A `supplemental` one pays what the receipts of a released
+//! expense came to above its release.
 
 use std::collections::BTreeSet;
 
@@ -11,8 +16,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::cash::Share;
-use crate::common::{audit, check_order, clean, now, open_semester, required, rule, total, Res};
+use crate::common::{
+    audit, check_order, clean, now, open_semester, parse_date, required, rule, total, Res,
+};
+use crate::documents::{InCharge, Issued};
+use crate::liquidation::{self, Receipt, ReceiptInput};
+use crate::papers;
 use crate::resolutions::{activity_dates, authorizes, check_fund};
+use crate::store::Store;
 use crate::text::php;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -30,6 +41,11 @@ pub struct LineInput {
 pub struct ExpenseInput {
     /// Set when editing an expense whose DV is not issued yet.
     pub id: Option<i64>,
+    /// `standard`, `reimbursement` or `supplemental`. It never changes.
+    pub kind: String,
+    /// The expense that a supplemental one adds to. Project, payee and
+    /// amount then come from that expense, and `lines` is ignored.
+    pub parent_id: Option<i64>,
     pub project_id: i64,
     /// Empty while the expense is only proposed.
     pub resolution_id: Option<i64>,
@@ -39,6 +55,10 @@ pub struct ExpenseInput {
     pub activity_starts_on: Option<String>,
     pub activity_ends_on: Option<String>,
     pub lines: Vec<LineInput>,
+    /// What the payee already paid for. Only a reimbursement has these here,
+    /// and they become its lines.
+    #[serde(default)]
+    pub receipts: Vec<ReceiptInput>,
     /// Adds the contingency line. OrgFin computes its amount.
     pub contingency: bool,
     pub shares: Vec<Share>,
@@ -47,6 +67,36 @@ pub struct ExpenseInput {
 /// Creates or edits an expense. Its lines and shares lock once the DV is
 /// issued.
 pub fn save_expense(conn: &mut Connection, input: &ExpenseInput) -> Res<i64> {
+    let mut input = input.clone();
+    let tx = conn.transaction()?;
+    let sem = open_semester(&tx)?;
+    match input.kind.as_str() {
+        "standard" => {}
+        "reimbursement" => {
+            if input.contingency {
+                return Err(rule("A reimbursement is for the exact amount paid."));
+            }
+            if input.receipts.is_empty() {
+                return Err(rule("Add the receipts that were paid."));
+            }
+            input.lines = input
+                .receipts
+                .iter()
+                .map(|r| LineInput {
+                    particulars: r.particulars.clone(),
+                    quantity_milli: r.quantity_milli,
+                    unit_cost: r.unit_cost,
+                    amount: r.amount,
+                })
+                .collect();
+        }
+        "supplemental" => supplement(&tx, &mut input)?,
+        _ => return Err(rule("Choose what kind of expense this is.")),
+    }
+    if input.kind != "supplemental" && input.parent_id.is_some() {
+        return Err(rule("Only an additional payment adds to another expense."));
+    }
+    let input = &input;
     let payee = required("The payee", &input.payee_name)?;
     let purpose = required("The purpose", &input.purpose)?;
     let (starts, ends) = (
@@ -70,10 +120,8 @@ pub fn save_expense(conn: &mut Connection, input: &ExpenseInput) -> Res<i64> {
     }
     let budget = total(input.lines.iter().map(|l| l.amount))?;
 
-    let tx = conn.transaction()?;
-    let sem = open_semester(&tx)?;
     let in_semester: bool = tx.query_row(
-        "SELECT EXISTS (SELECT 1 FROM project WHERE id = ?1 AND semester_id = ?2)",
+        "SELECT EXISTS (SELECT 1 FROM project WHERE id = ?1 AND semester_id = ?2 AND kind = 'activity')",
         [input.project_id, sem.id],
         |r| r.get(0),
     )?;
@@ -98,15 +146,14 @@ pub fn save_expense(conn: &mut Connection, input: &ExpenseInput) -> Res<i64> {
 
     let id = match input.id {
         Some(id) => {
-            let (dv, cancelled, project, res): (Option<i64>, bool, i64, Option<i64>) = tx
-                .query_row(
-                    "SELECT dv_document_id, cancelled_on IS NOT NULL, project_id, resolution_id
-                       FROM expense WHERE id = ?1",
-                    [id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-                )
-                .optional()?
-                .ok_or_else(|| rule("That expense does not exist."))?;
+            let old = load(&tx, id)?;
+            let (dv, cancelled) = (old.dv_document_id, old.cancelled_on.is_some());
+            let (project, res) = (old.project_id, old.resolution_id);
+            if old.kind != input.kind || old.parent_id != input.parent_id {
+                return Err(rule(
+                    "An expense can't become another kind. Cancel it and make a new one.",
+                ));
+            }
             if cancelled {
                 return Err(rule("A cancelled expense can't be edited."));
             }
@@ -140,8 +187,8 @@ pub fn save_expense(conn: &mut Connection, input: &ExpenseInput) -> Res<i64> {
         None => {
             tx.execute(
                 "INSERT INTO expense (project_id, resolution_id, payee_name, payee_position, purpose,
-                                      activity_starts_on, activity_ends_on, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                                      activity_starts_on, activity_ends_on, created_at, kind, parent_expense_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     input.project_id,
                     input.resolution_id,
@@ -150,7 +197,9 @@ pub fn save_expense(conn: &mut Connection, input: &ExpenseInput) -> Res<i64> {
                     purpose,
                     starts,
                     ends,
-                    now()
+                    now(),
+                    input.kind,
+                    input.parent_id
                 ],
             )?;
             tx.last_insert_rowid()
@@ -189,6 +238,9 @@ pub fn save_expense(conn: &mut Connection, input: &ExpenseInput) -> Res<i64> {
             )?;
         }
     }
+    if input.kind == "reimbursement" {
+        save_paid_receipts(&tx, id, &input.receipts)?;
+    }
     let mut seen = BTreeSet::new();
     for s in &input.shares {
         check_fund(&tx, sem.id, s.fund_id)?;
@@ -209,10 +261,78 @@ pub fn save_expense(conn: &mut Connection, input: &ExpenseInput) -> Res<i64> {
     Ok(id)
 }
 
+/// Fills an additional payment from the expense it adds to. Its amount is
+/// what the receipts are above everything released so far.
+fn supplement(conn: &Connection, input: &mut ExpenseInput) -> Res<()> {
+    let parent = load(
+        conn,
+        input
+            .parent_id
+            .ok_or_else(|| rule("Choose the expense that was overspent."))?,
+    )?;
+    let over = overspent(conn, &parent)?;
+    let open: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM expense WHERE parent_expense_id = ?1 AND released_on IS NULL
+                           AND cancelled_on IS NULL AND id IS NOT ?2)",
+        params![parent.id, input.id],
+        |r| r.get(0),
+    )?;
+    if open {
+        return Err(rule(
+            "An additional payment for this expense is already being prepared.",
+        ));
+    }
+    let dv = parent.dv_number.unwrap_or_default();
+    input.project_id = parent.project_id;
+    input.payee_name = parent.payee_name;
+    input.payee_position = parent.payee_position;
+    input.activity_starts_on = parent.activity_starts_on;
+    input.activity_ends_on = parent.activity_ends_on;
+    input.contingency = false;
+    input.lines = vec![LineInput {
+        particulars: format!("Spent above the release under DV No. {dv}, by the receipts"),
+        quantity_milli: None,
+        unit_cost: None,
+        amount: over,
+    }];
+    Ok(())
+}
+
+/// How much the receipts of a released expense are above what was released.
+fn overspent(conn: &Connection, parent: &Expense) -> Res<i64> {
+    if parent.kind != "standard" || parent.stage != "released" {
+        return Err(rule(
+            "An additional payment is for a released expense whose receipts are still open.",
+        ));
+    }
+    let over = liquidation::spent(conn, parent.id)? - liquidation::released(conn, parent.id)?;
+    if over <= 0 {
+        return Err(rule("The receipts are not more than what was released."));
+    }
+    Ok(over)
+}
+
+/// Writes the receipts of a reimbursement as they are on the form.
+fn save_paid_receipts(conn: &Connection, expense_id: i64, receipts: &[ReceiptInput]) -> Res<()> {
+    let kept: BTreeSet<i64> = receipts.iter().filter_map(|r| r.id).collect();
+    let old: Vec<i64> = conn
+        .prepare("SELECT id FROM expense_receipt WHERE expense_id = ?1")?
+        .query_map([expense_id], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    for id in old.into_iter().filter(|id| !kept.contains(id)) {
+        liquidation::delete_receipt_row(conn, expense_id, id)?;
+    }
+    for r in receipts {
+        liquidation::write_receipt(conn, expense_id, r)?;
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExpenseRow {
     pub id: i64,
+    pub kind: String,
     pub stage: String,
     pub project: String,
     pub payee: String,
@@ -231,7 +351,8 @@ pub fn list_expenses(conn: &Connection) -> Res<Vec<ExpenseRow>> {
         .prepare(
             "SELECT x.id, s.stage, p.name, x.payee_name, r.number, d.number,
                     (SELECT COALESCE(SUM(amount), 0) FROM expense_line WHERE expense_id = x.id),
-                    x.activity_ends_on, x.released_on, COALESCE(d.issued_on, substr(x.created_at, 1, 10))
+                    x.activity_ends_on, x.released_on, COALESCE(d.issued_on, substr(x.created_at, 1, 10)),
+                    x.kind
                FROM expense x
                JOIN expense_status s ON s.expense_id = x.id
                JOIN project p ON p.id = x.project_id
@@ -251,6 +372,7 @@ pub fn list_expenses(conn: &Connection) -> Res<Vec<ExpenseRow>> {
                 activity_ends_on: r.get(7)?,
                 released_on: r.get(8)?,
                 date: r.get(9)?,
+                kind: r.get(10)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -290,6 +412,10 @@ pub struct Readiness {
 #[serde(rename_all = "camelCase")]
 pub struct Expense {
     pub id: i64,
+    pub kind: String,
+    /// The expense that an additional payment adds to, and its DV.
+    pub parent_id: Option<i64>,
+    pub parent_dv: Option<String>,
     pub stage: String,
     pub project_id: i64,
     pub project: String,
@@ -309,12 +435,16 @@ pub struct Expense {
     pub withdrawn_on: Option<String>,
     pub withdrawal_slip_no: Option<String>,
     pub released_on: Option<String>,
+    pub rer_document_id: Option<i64>,
+    pub rer_number: Option<String>,
     pub cancelled_on: Option<String>,
     pub cancel_reason: Option<String>,
     pub replaces: Option<i64>,
     pub replaced_by: Option<i64>,
     pub total: i64,
     pub lines: Vec<ExpenseLine>,
+    /// What a reimbursement pays back.
+    pub receipts: Vec<Receipt>,
     pub shares: Vec<FundShare>,
     pub readiness: Readiness,
 }
@@ -335,12 +465,16 @@ pub(crate) fn load(conn: &Connection, id: i64) -> Res<Expense> {
                     x.payee_name, x.payee_position, x.purpose, x.activity_starts_on, x.activity_ends_on,
                     x.dv_document_id, d.number, d.issued_on, x.dv_signed_on, x.withdrawn_on,
                     x.withdrawal_slip_no, x.released_on, x.cancelled_on, d.void_reason, x.replaces_expense_id,
-                    (SELECT id FROM expense n WHERE n.replaces_expense_id = x.id)
+                    (SELECT id FROM expense n WHERE n.replaces_expense_id = x.id),
+                    x.kind, x.parent_expense_id, md.number, x.rer_document_id, rd.number
                FROM expense x
                JOIN expense_status s ON s.expense_id = x.id
                JOIN project p ON p.id = x.project_id
                LEFT JOIN resolution r ON r.id = x.resolution_id
                LEFT JOIN document d ON d.id = x.dv_document_id
+               LEFT JOIN document rd ON rd.id = x.rer_document_id
+               LEFT JOIN expense m ON m.id = x.parent_expense_id
+               LEFT JOIN document md ON md.id = m.dv_document_id
               WHERE x.id = ?1",
             [id],
             |r| {
@@ -369,8 +503,14 @@ pub(crate) fn load(conn: &Connection, id: i64) -> Res<Expense> {
                     cancel_reason: r.get(21)?,
                     replaces: r.get(22)?,
                     replaced_by: r.get(23)?,
+                    kind: r.get(24)?,
+                    parent_id: r.get(25)?,
+                    parent_dv: r.get(26)?,
+                    rer_document_id: r.get(27)?,
+                    rer_number: r.get(28)?,
                     total: 0,
                     lines: Vec::new(),
+                    receipts: Vec::new(),
                     shares: Vec::new(),
                     readiness: Readiness::default(),
                 })
@@ -409,6 +549,9 @@ pub(crate) fn load(conn: &Connection, id: i64) -> Res<Expense> {
             })
         })?
         .collect::<Result<_, _>>()?;
+    if x.kind == "reimbursement" {
+        x.receipts = liquidation::receipts(conn, &x)?;
+    }
     Ok(x)
 }
 
@@ -422,6 +565,27 @@ pub(crate) fn readiness(tx: &rusqlite::Transaction, x: &Expense) -> Res<Readines
     let shares = total(x.shares.iter().map(|s| s.amount))?;
     if x.total <= 0 {
         out.blocks.push("The DV total is zero.".to_owned());
+    }
+    if x.kind == "reimbursement" {
+        let paid = total(x.receipts.iter().map(|r| r.amount))?;
+        if paid != x.total {
+            out.blocks.push(format!(
+                "The receipts add up to {}, but the DV total is {}.",
+                php(paid),
+                php(x.total)
+            ));
+        }
+    }
+    if let Some(parent) = x.parent_id {
+        match overspent(tx, &load(tx, parent)?) {
+            Ok(over) if over == x.total => {}
+            Ok(over) => out.blocks.push(format!(
+                "The receipts are now {} above the release, not {}. Edit this payment to bring it up to date.",
+                php(over),
+                php(x.total)
+            )),
+            Err(e) => out.blocks.push(e.message),
+        }
     }
     if shares != x.total {
         out.blocks.push(format!(
@@ -572,8 +736,16 @@ pub fn withdraw(
     Ok(entry)
 }
 
-/// Hands the cash to the payee: the funds are charged here.
-pub fn release(conn: &mut Connection, id: i64, date: &str) -> Res<i64> {
+/// Hands the cash to the payee: the funds are charged here. Someone who is
+/// paid back also signs a numbered Reimbursement Expense Receipt, which is
+/// returned.
+pub fn release(
+    conn: &mut Connection,
+    store: &Store,
+    id: i64,
+    date: &str,
+    in_charge: &InCharge,
+) -> Res<Option<Issued>> {
     let tx = conn.transaction()?;
     let x = load(&tx, id)?;
     let (what, earliest) = match (&x.withdrawn_on, &x.dv_signed_on) {
@@ -583,16 +755,21 @@ pub fn release(conn: &mut Connection, id: i64, date: &str) -> Res<i64> {
     };
     check_order(what, earliest, "The release date", date)?;
     let entry = postings::release_expense(&tx, id, date, &now())?;
+    let rer = if x.kind == "standard" {
+        None
+    } else {
+        Some(papers::issue_rer(&tx, store, &x, date, in_charge)?)
+    };
     audit(
         &tx,
         "release",
         "expense",
         Some(id),
         None,
-        Some(json!({ "date": date, "entry": entry })),
+        Some(json!({ "date": date, "entry": entry, "receipt": rer.as_ref().map(|r| &r.number) })),
     )?;
     tx.commit()?;
-    Ok(entry)
+    Ok(rer)
 }
 
 /// Cancels an expense at any stage before liquidation. A release is reversed
@@ -610,7 +787,13 @@ pub fn cancel(
     let by = required("Who recorded it", by)?;
     let tx = conn.transaction()?;
     let x = load(&tx, id)?;
-    if ["receipts_in", "liquidated", "closed"].contains(&x.stage.as_str()) {
+    // The receipts of a reimbursement are in from the start.
+    let liquidating = if x.kind == "reimbursement" {
+        ["liquidated", "closed"].contains(&x.stage.as_str())
+    } else {
+        ["receipts_in", "liquidated", "closed"].contains(&x.stage.as_str())
+    };
+    if liquidating {
         return Err(rule(
             "This expense is being liquidated. Open its receipts again first, on the Liquidation Reports page.",
         ));
@@ -627,7 +810,7 @@ pub fn cancel(
     match last {
         Some(last) => check_order("The last step", last, "The date", date)?,
         None => {
-            crate::common::parse_date("The date", date)?;
+            parse_date("The date", date)?;
         }
     }
     let at = now();

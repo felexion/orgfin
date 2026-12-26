@@ -12,6 +12,7 @@ import { useFines } from "./Fines";
 import { useLiquidations } from "./Liquidation";
 import { LEGAL, MANUAL } from "./manual";
 import { useNotes } from "./NotesForms";
+import { usePettyCash } from "./PettyCash";
 import { noteName } from "./promises";
 import { useResolutions } from "./Resolutions";
 
@@ -32,6 +33,7 @@ export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
   const sessions = useSessions();
   const liquidations = useLiquidations();
   const receipts = useQuery({ queryKey: ["receipts"], queryFn: api.receipts });
+  const petty = usePettyCash();
   const notes = useNotes();
   const fines = useFines();
   const [text, setText] = useState("");
@@ -81,6 +83,12 @@ export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
       label: [l.lrNumber, l.project, l.payee].filter(Boolean).join(", "),
       kind: "Liquidation",
       open: () => go("liquidation", l.expenseId),
+    })),
+    ...(petty.data?.vouchers ?? []).map((v) => ({
+      key: `v${v.id}`,
+      label: [v.number, v.purpose, v.payee].join(", "),
+      kind: "Petty cash voucher",
+      open: () => go("petty", v.id),
     })),
     ...(notes.data?.notes ?? []).map((n) => ({
       key: `n${n.id}`,

@@ -24,6 +24,8 @@ pub mod membership;
 pub mod notes;
 pub mod notes_import;
 pub mod overview;
+pub mod papers;
+pub mod petty;
 pub mod privacy;
 pub mod render;
 pub mod resolutions;

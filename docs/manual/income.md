@@ -29,6 +29,8 @@ Collect fines on the [Events and fines](/manual/fines) page, so OrgFin knows who
 
 This moves money between places. It does not change how much each fund has in total.
 
+Cash goes into Petty Cash only with a resolution, on the [Petty Cash](/manual/petty) page.
+
 To take out cash for an approved expense, record the withdrawal on the [expense](/manual/expenses#record-the-withdrawal) instead.
 
 ## Undo an entry

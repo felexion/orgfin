@@ -28,6 +28,7 @@ import { Login } from "./pages/Login";
 import { Members } from "./pages/Members";
 import { Notes } from "./pages/Notes";
 import { Overview } from "./pages/Overview";
+import { PettyCash } from "./pages/PettyCash";
 import { Resolutions } from "./pages/Resolutions";
 import { Search } from "./pages/Search";
 import { Semesters } from "./pages/Semesters";
@@ -60,6 +61,7 @@ export type Page =
   | "expenses"
   | "vouchers"
   | "liquidation"
+  | "petty"
   | "journal"
   | "semesters"
   | "backup"
@@ -98,6 +100,7 @@ export const NAV: { part: string | null; items: Item[] }[] = [
       ["expenses", "Expenses", "M3 12h4l3-8 4 16 3-8h4"],
       ["vouchers", "Disbursement Vouchers", "M3 6h18v12H3zM7 10h6M7 14h4M16 14h2"],
       ["liquidation", "Liquidation Reports", "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6"],
+      ["petty", "Petty Cash", "M3 8h18v12H3zM8 8V4h8v4M3 13h7M14 13h7M10 11h4v4h-4z"],
     ],
   },
   {
@@ -276,6 +279,7 @@ function Main({ start, version }: { start: Opened; version: string }) {
     vouchers: () => <Vouchers go={go} />,
     liquidation: () =>
       id === undefined ? <Liquidations go={go} /> : <LiquidationPage id={id} go={go} />,
+    petty: () => <PettyCash open={id} go={go} />,
     journal: () => <Journal go={go} />,
     semesters: () => <Semesters go={go} hasPassphrase={start.hasPassphrase} />,
     backup: () => <Backup hasPassphrase={start.hasPassphrase} />,

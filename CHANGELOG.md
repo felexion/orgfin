@@ -3,6 +3,30 @@
 
 What changed in each published version of OrgFin. The section of a version is also its release notes on GitHub.
 
+## [0.3.0-alpha.3]
+
+The third test version on the way to 0.3.0. Books made with earlier versions open in it. OrgFin makes a backup first, then updates them. They can't be opened with an earlier version afterwards.
+
+### New
+
+- **Pay someone back** who already paid with their own money. Enter their receipts, then issue the DV as usual. OrgFin prints a numbered Reimbursement Expense Receipt for them to sign.
+- **Pay for spending above the release.** The excess gets a new resolution and its own DV, and the liquidation report shows both payments.
+- **Acknowledgement Receipts** for sellers who can't issue an official receipt.
+- **Petty Cash** has its own page. A resolution sets it up or refills it, and each purchase needs only a numbered voucher. You can attach the receipts to the voucher and be reminded when to refill.
+
+### Changed
+
+- Cash can no longer be moved into Petty Cash from **Income and deposits**. Use the **Petty Cash** page, which asks for the resolution.
+
+### Check after updating
+
+- Cash that is already in Petty Cash has no budget yet, so vouchers can't use it. Set up petty cash with its resolution. OrgFin counts the cash already there first.
+
+### Limits
+
+- A petty cash voucher can't be edited. Void it and issue a new one.
+- The other limits of 0.3.0-alpha.2 below still apply. Keep your paper records. The books on the computer are not encrypted.
+
 ## [0.3.0-alpha.2]
 
 The second test version on the way to 0.3.0. Books made with earlier versions open in it. OrgFin makes a backup first, then updates them. They can't be opened with an earlier version afterwards.

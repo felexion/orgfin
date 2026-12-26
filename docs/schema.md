@@ -14,6 +14,7 @@ The schema lives in `crates/orgfin-db/migrations/` as ordered SQL scripts. The `
 | `0007_notes.sql` | the income category of notes; the Statement of Account and Outstanding Balances documents; when and why a note was voided; one unpaid new note per kind, old notes aside; a fine is on one note in force; the pieces of each bill and coin at session end |
 | `0008_members.sql` | courses and their tracks, on the member and on each enrollment; the expense behind a budget returned at closing; who members ask about their data and how long it is kept; the Member Data and Member Privacy Notice documents; taking a former member's details out of the stored text of issued documents |
 | `0009_closing.sql` | when each semester was closed, by whom and how much moved on; the last cash count of each place; locks on the records of a closed semester; opening balances only in the first semester |
+| `0010_spending.sql` | additional payments that follow their parent expense's stage, one open at a time; the RER of an expense; the vendor and AR of a receipt line; locks on paid receipts and on issued petty cash vouchers; one petty cash project per semester, the refill reminder, and the cash entry behind each refill; files on a petty cash voucher |
 
 ## The model in five rules
 
@@ -146,7 +147,7 @@ Allocations are earmarks, not cash. `allocation_line` rows add (positive) or ret
 
 - `dev_plan`: the adopted development plan's project budgets.
 - `allocate` / `reallocate`: by resolution. A multi-fund allocation is one entry with one line per fund.
-- `petty_cash`: the petty cash resolution. The cash itself moves to the Petty Cash location with a `location_transfer` entry, and each PCV is a `petty_cash_spend` against the petty cash project.
+- `petty_cash`: the petty cash resolution. The cash itself moves to the Petty Cash location with a `location_transfer` entry, and each PCV is a `petty_cash_spend` against the petty cash project. `petty_cash_funding` pairs the two entries, so they are undone together. The Petty Cash balance never falls under what is left of its budget.
 - `closeout`: written automatically when an expense closes. It returns whatever the project didn't spend to the fund's unallocated balance. It needs no resolution because no new spending is authorized. `allocation_entry.expense_id` names the expense, once each. Opening books made with 0.2.0 writes the missing ones for expenses that are already closed.
 
 A fund's unallocated balance is its cash minus what is still allocated to projects. It can go negative when the body allocates more than the fund holds; the app warns, and the cash check at release is what blocks.

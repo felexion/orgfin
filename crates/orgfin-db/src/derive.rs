@@ -478,6 +478,16 @@ pub(crate) fn cash_return_lines(tx: &Transaction, expense_id: i64) -> R<Vec<Deri
     if !st.released {
         return Err(rule("nothing has been released for this expense"));
     }
+    let added: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM expense WHERE parent_expense_id = ?1 AND cancelled_on IS NULL)",
+        [expense_id],
+        |r| r.get(0),
+    )?;
+    if added {
+        return Err(rule(
+            "an expense with an additional payment is spent in full, so no cash comes back",
+        ));
+    }
     let net = released_net(tx, expense_id)?;
     let receipts: i64 = tx.query_row(
         "SELECT COALESCE(SUM(amount), 0) FROM expense_receipt WHERE expense_id = ?1",
@@ -506,4 +516,67 @@ pub(crate) fn cash_return_lines(tx: &Transaction, expense_id: i64) -> R<Vec<Deri
             amount: v,
         })
         .collect())
+}
+
+/// What a petty cash voucher takes: its lines' total, out of Petty Cash and
+/// its fund. Refused above what is left of the budget that a resolution set.
+/// Also returns the resolution that last put this fund in petty cash.
+pub(crate) fn petty_cash_lines(tx: &Transaction, document_id: i64) -> R<(i64, Vec<Derived>)> {
+    let (project, fund, posted, amount): (i64, i64, bool, i64) = tx
+        .query_row(
+            "SELECT project_id, fund_id, entry_id IS NOT NULL,
+                    (SELECT COALESCE(SUM(amount), 0) FROM expense_receipt WHERE petty_cash_voucher_id = v.id)
+               FROM petty_cash_voucher v WHERE document_id = ?1",
+            [document_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()?
+        .ok_or_else(|| rule("petty cash is spent only with a voucher"))?;
+    if posted {
+        return Err(rule("this petty cash voucher is already paid"));
+    }
+    if amount <= 0 {
+        return Err(rule("a petty cash voucher must be more than zero"));
+    }
+    let resolution: i64 = tx
+        .query_row(
+            "SELECT a.resolution_id FROM allocation_entry a JOIN allocation_line l ON l.entry_id = a.id
+              WHERE a.kind = 'petty_cash' AND l.project_id = ?1 AND l.fund_id = ?2 AND l.amount > 0
+                AND NOT EXISTS (SELECT 1 FROM allocation_entry v WHERE v.reverses_id = a.id)
+              ORDER BY a.id DESC LIMIT 1",
+            [project, fund],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| rule("no resolution has put this fund in petty cash"))?;
+    let left: i64 = tx
+        .query_row(
+            "SELECT remaining FROM project_fund_remaining WHERE project_id = ?1 AND fund_id = ?2",
+            [project, fund],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or(0);
+    if amount > left {
+        return Err(rule(format!(
+            "the voucher is {amount} but the petty cash budget has {left} left"
+        )));
+    }
+    let petty: i64 = tx
+        .query_row(
+            "SELECT id FROM location WHERE kind = 'petty_cash'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| rule("there is no Petty Cash location"))?;
+    Ok((
+        resolution,
+        vec![Derived {
+            fund_id: Some(fund),
+            location_id: Some(petty),
+            fee_part_id: None,
+            amount: -amount,
+        }],
+    ))
 }
