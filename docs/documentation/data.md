@@ -39,7 +39,7 @@ It is encrypted with the backup passphrase in the open [age](https://age-encrypt
 
 The passphrase is kept in Windows Credential Manager on your computer and printed on the recovery sheet. **If both are lost, nobody can open the backups**, including the makers of OrgFin.
 
-Automatic backups are made when an enrollment session ends, before a restore, and before a new version changes the books. The newest 10 are kept on the same computer, so they don't help if the laptop is lost. Before a passphrase is set, no encrypted backup can be made.
+Automatic backups are made when an enrollment session ends, before a semester closes, before a restore, and before a new version changes the books. The newest 10, and every one made before a semester closed, are kept on the same computer, so they don't help if the laptop is lost. Before a passphrase is set, no encrypted backup can be made.
 
 ## Members' personal information
 

@@ -3,6 +3,27 @@
 
 What changed in each published version of OrgFin. The section of a version is also its release notes on GitHub.
 
+## [0.3.0-alpha.2]
+
+The second test version on the way to 0.3.0. Books made with earlier versions open in it. OrgFin makes a backup first, then updates them. They can't be opened with an earlier version afterwards.
+
+### New
+
+- **Close a semester** on the new **Semesters** page. A checklist shows what is unfinished, you count the cash one last time, and you enter the next semester's dates, fees and expected members. OrgFin makes a backup before it closes.
+- **Leftover money** moves to Funds from the Previous Semester. The next semester has the same funds.
+- **Look at a closed semester** at any time. You can read it and print from it, but not change it.
+- **Unpaid notes, fines and fees** stay with the member, still block a clearance, and can be collected in the new semester.
+
+### Changed
+
+- The terms, privacy notice and data privacy checklist no longer have a draft notice.
+
+### Limits
+
+- A closed semester can't be opened again to change it, except by restoring the backup made before closing.
+- Turning over to new officers has no report yet. A new academic year starts with the same officers, and you change them in Settings.
+- The other limits of 0.2.0-alpha.1 below still apply. Keep your paper records. The books on the computer are not encrypted.
+
 ## [0.3.0-alpha.1]
 
 The first of several test versions on the way to 0.3.0. Books made with 0.2.0 open in it. OrgFin makes a backup first, then updates them. They can't be opened with 0.2.0 afterwards.
@@ -13,7 +34,7 @@ The first of several test versions on the way to 0.3.0. Books made with 0.2.0 op
 - **Set the course of many members** at once, on the Members page. Members from 0.2.0 have no course yet.
 - **Sort any list** by clicking its column headings. Each list remembers its order.
 - **Search** with Ctrl+K also finds booklet receipts, promissory notes and events, and opens the resolution you choose.
-- **Terms, privacy and licenses** under Help and on the website, with a data privacy checklist for the organization. They are drafts written with AI help, not legal advice.
+- **Terms, privacy and licenses** under Help and on the website, with a data privacy checklist for the organization.
 - **A privacy notice for members** to print, with your contact and how long you keep details.
 - **A member's data:** save a copy of everything recorded about one member, and remove a former member's details once the years you set have passed and nothing is owed.
 

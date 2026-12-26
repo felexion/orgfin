@@ -65,6 +65,8 @@ The money goes to Cash on Hand and the Fines Fund. If an enrollment session is r
 
 A student who can't pay yet can sign a note instead. Click **Write a promissory note** in the same window.
 
+Fines left from a [closed semester](/manual/semesters) are on the **Earlier semesters** tab.
+
 ## Waive a fine
 
 Click **Collect** beside the student, choose **Waive**, and enter the reason. The student no longer owes the chosen fines. **Take back the waiver** makes them owed again.

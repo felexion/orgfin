@@ -72,6 +72,7 @@ The **Clearance** page lists every member with everything they still owe: fees, 
 
 - **Clearance** makes a numbered Financial Clearance for a member who owes nothing. The Treasurer signs it.
 - **Statement** makes a Statement of Account that lists what the member still owes.
+- **Collect** takes a fee balance that was left in a [closed semester](/manual/semesters). It appears only beside those members.
 - **Print all balances** saves the list of everyone who owes, for the President.
 
 A member who has not enrolled this semester owes no fee for it. The page says so beside their name, so you can decide.

@@ -32,7 +32,7 @@ You can skip this and [do it later](/manual/settings#courses).
 Enter the school year, such as `2026-2027`, the semester and its dates. If you fill in **Enrollment ends**, OrgFin will remind you to deposit the cash after that date.
 
 ::: warning Check these dates
-This version cannot change the school year or the semester dates after setup.
+These dates cannot change after setup. You enter the next semester when you [close this one](/manual/semesters).
 :::
 
 ### 4. Officers

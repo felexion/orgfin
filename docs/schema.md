@@ -13,6 +13,7 @@ The schema lives in `crates/orgfin-db/migrations/` as ordered SQL scripts. The `
 | `0006_fines.sql` | attendance on `fine`: present, missed, or NULL for a blank cell; the date of a waiver; a paid or promised fine can't change; the income category of fines |
 | `0007_notes.sql` | the income category of notes; the Statement of Account and Outstanding Balances documents; when and why a note was voided; one unpaid new note per kind, old notes aside; a fine is on one note in force; the pieces of each bill and coin at session end |
 | `0008_members.sql` | courses and their tracks, on the member and on each enrollment; the expense behind a budget returned at closing; who members ask about their data and how long it is kept; the Member Data and Member Privacy Notice documents; taking a former member's details out of the stored text of issued documents |
+| `0009_closing.sql` | when each semester was closed, by whom and how much moved on; the last cash count of each place; locks on the records of a closed semester; opening balances only in the first semester |
 
 ## The model in five rules
 
