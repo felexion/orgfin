@@ -15,7 +15,8 @@ All names, numbers and amounts in the pictures are invented.
 6. [Record resolutions, projects and budgets](/manual/budgets).
 7. [Spend money](/manual/expenses): prepare the expense, issue the Disbursement Voucher (DV), and release the cash.
 8. [Liquidate it](/manual/liquidation): enter the receipts, take back the unspent cash, and issue the report.
-9. [Close the semester](/manual/semesters) and open the next one.
+9. [Use petty cash](/manual/petty) for small purchases.
+10. [Close the semester](/manual/semesters) and open the next one.
 
 ## The Overview page
 
@@ -29,12 +30,13 @@ OrgFin reminds you when:
 - there is no backup yet
 - enrollment has ended and money is still in Cash on Hand
 - receipts or a liquidation report are due, or overdue
+- petty cash is running low
 
 ## Finding things
 
 Press **Ctrl+K** or click **Search** in the sidebar. Type a name, a number or a title. Use the arrow keys to choose a result and press **Enter** to open it.
 
-It finds members, booklet receipts, events, promissory notes, resolutions, expenses, printed documents and pages of this manual.
+It finds members, booklet receipts, events, promissory notes, resolutions, expenses, petty cash vouchers, printed documents and pages of this manual.
 
 ![Search results for the word tech](/screens/search.png)
 
@@ -68,6 +70,9 @@ The sign-in keeps other people out of the app window. It does not encrypt the bo
 | DV | Disbursement Voucher, the numbered paper that is signed before money is released |
 | LR | Liquidation Report, which shows how the released cash was spent |
 | CRR | Cash Return Receipt, for unspent cash that came back |
+| RER | Reimbursement Expense Receipt, signed by someone who is paid back |
+| AR | Acknowledgement Receipt, signed by a seller who can't issue an official receipt |
+| PCV | Petty Cash Voucher, for small purchases from petty cash |
 | ML | A numbered member list |
 | MD | A numbered copy of one member's data |
 | MPN | The privacy notice that the organization gives to members |

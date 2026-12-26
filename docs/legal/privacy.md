@@ -14,7 +14,7 @@ This notice is about the OrgFin app and the people who make it. What an organiza
 
 ## What is stored, and where
 
-OrgFin stores what you type: the organization, its officers, its members, their payments, fines and notes, and the organization's money. The books are in one folder on your computer:
+OrgFin stores what you type: the organization, its officers, its members, their payments, fines and notes, the people and sellers it pays, and the organization's money. The books are in one folder on your computer:
 
 `%APPDATA%\io.github.felexion.orgfin`
 

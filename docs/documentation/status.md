@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # What is built, what is next
 
-OrgFin is at `v0.3.0-alpha.2`, an early test version. Keep your paper records beside it.
+OrgFin is at `v0.3.0-alpha.3`, an early test version. Keep your paper records beside it.
 
 ## Working now
 
@@ -10,6 +10,9 @@ OrgFin is at `v0.3.0-alpha.2`, an early test version. Keep your paper records be
 - Resolutions, projects and budgets
 - Expenses from proposal to released cash, with a printed DV, and a list of every DV
 - Receipts, cash returns and liquidation reports, up to adoption and closing
+- Reimbursements, with a Reimbursement Expense Receipt, and an Acknowledgement Receipt for sellers who can't issue an official one
+- Payments for spending above the release, with their own resolution and DV
+- Petty cash, with numbered vouchers and a refill reminder
 - One numbering pattern for every document
 - Any number of courses, each with its own tracks
 - Enrollment sessions, members, fees, full and partial payments, and receipt corrections
@@ -21,7 +24,7 @@ OrgFin is at `v0.3.0-alpha.2`, an early test version. Keep your paper records be
 - A copy of one member's data, removal of a former member's details, and a privacy notice for members
 - Lists that sort by any column, and a search for members, receipts, notes, events and documents
 - Closing a semester, with a checklist, a last cash count and the setup of the next one. Closed semesters can be read and printed
-- Files attached to resolutions and expenses
+- Files attached to resolutions, expenses and petty cash vouchers
 - Sign-in, encrypted backups and restore
 - The user manual, terms, privacy notice and licenses inside the app, and a button that checks for updates
 - Light and dark themes, with the organization's logo and accent color
@@ -33,7 +36,6 @@ Do these on paper for now.
 | Upcoming | Planned for |
 | --- | --- |
 | Turning over to the next officers, with a report | v0.3 |
-| Reimbursements, spending above the release and Petty Cash Vouchers | v0.3 |
 | Statement of Cash Flows and other reports | v0.3 |
 | A calendar of deadlines | v0.3 |
 | Updates that install themselves, macOS and Linux builds | v0.3 |

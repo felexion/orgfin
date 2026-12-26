@@ -27,6 +27,7 @@ If the passphrase is lost and you can no longer open the books, the backups cann
 | A budget | [Undo it](/manual/budgets#fix-a-budget) |
 | A DV that was issued | [Cancel it](/manual/expenses#cancel-an-expense) and make a corrected copy |
 | Receipts or a liquidation report | [Open the receipts again](/manual/liquidation#fix-a-mistake) |
+| A petty cash voucher | [Void it](/manual/petty#attach-the-receipts) and issue a correct one |
 | Opening balances | [Undo them](/manual/setup#enter-the-opening-balances) before recording anything else |
 
 ## Everything is locked and the buttons are gone
