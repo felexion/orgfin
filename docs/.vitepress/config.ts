@@ -54,6 +54,7 @@ export default defineConfig({
           { text: "Events and fines", link: "/manual/fines" },
           { text: "Promissory notes and clearance", link: "/manual/notes" },
           { text: "Income and deposits", link: "/manual/income" },
+          { text: "Projects and the plan", link: "/manual/projects" },
           { text: "Resolutions and budgets", link: "/manual/budgets" },
           { text: "Expenses and the DV", link: "/manual/expenses" },
           { text: "Liquidation", link: "/manual/liquidation" },

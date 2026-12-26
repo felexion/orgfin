@@ -7,7 +7,7 @@ An expense goes through steps, from a draft to the release of the cash. The page
 
 ## Prepare the expense
 
-You need a [project](/manual/budgets#add-a-project) first.
+You need a [project](/manual/projects) first.
 
 1. Click **New expense** and keep **Release cash to be spent**. If someone already paid, see [pay someone back](/manual/expenses#pay-someone-back).
 2. Choose the project and the resolution, and enter the payee and the purpose.

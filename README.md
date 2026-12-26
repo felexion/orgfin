@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.0--alpha.4-b3541e" alt="Version 0.3.0-alpha.4"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.0--alpha.5-b3541e" alt="Version 0.3.0-alpha.5"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-1f8a5b" alt="License: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/platform-Windows-1d6fa5" alt="Platform: Windows">
   <br>
@@ -18,16 +18,19 @@ OrgFin is a free, open-source, offline desktop app for a student organization's 
 
 OrgFin was created by Philip Bentoso, who designs and maintains it.
 
-> **Early test version.** `v0.3.0-alpha.4` is for treasurers who want to try OrgFin on Windows. Keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
+> **Early test version.** `v0.3.0-alpha.5` is for treasurers who want to try OrgFin on Windows. Keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
 
 ## What it does
 
 - **Expenses:** takes one expense from resolution to released cash, with a printed Disbursement Voucher.
+- **Development plan:** the semester's projects by committee, printed to sign, with each budget compared with what was spent.
 - **Liquidation:** records the receipts, takes back unspent cash, and prints the liquidation report.
 - **Reimbursements:** pays back someone who paid first or spent above the release, with a numbered receipt to sign.
 - **Petty cash:** set up by resolution, then spent with numbered vouchers that never go over the budget.
 - **Cash and passbook:** compares the books with a cash count or the passbook on any day, and records bank interest and charges.
 - **Statements:** prints the Statement of Cash Flows and the movement of each fund for any dates, with notes made from the records.
+- **Meeting report:** a Treasurer's Report that is already filled in, from the last meeting to today.
+- **Audit packets:** one PDF for each resolution, with its DV, receipts and liquidation report in order.
 - **Receipt booklets:** offers the next number, lists skipped ones, and says when the booklets are nearly used up.
 - **Strict funds:** computes every split and fund routing, and checks each entry again before it is saved.
 - **Enrollment days:** runs collection sessions, with expected against counted cash at the end of each.
@@ -130,7 +133,7 @@ To change the app icon, replace `app/icon.png`, run `pnpm tauri icon icon.png -o
 
 Pull requests go to the `develop` branch, where `.github/workflows/checks.yml` tests them. `main` holds reviewed releases. Report a vulnerability as [`SECURITY.md`](SECURITY.md) says, not as an issue.
 
-A version tag on `main`, such as `v0.3.0-alpha.4`, builds the installer and its checksum into a draft release, with that version's section of `CHANGELOG.md` as the notes. The maintainer tries it, then publishes it.
+A version tag on `main`, such as `v0.3.0-alpha.5`, builds the installer and its checksum into a draft release, with that version's section of `CHANGELOG.md` as the notes. The maintainer tries it, then publishes it.
 
 ## Use of AI
 

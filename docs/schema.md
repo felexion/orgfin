@@ -16,6 +16,7 @@ The schema lives in `crates/orgfin-db/migrations/` as ordered SQL scripts. The `
 | `0009_closing.sql` | when each semester was closed, by whom and how much moved on; the last cash count of each place; locks on the records of a closed semester; opening balances only in the first semester |
 | `0010_spending.sql` | additional payments that follow their parent expense's stage, one open at a time; the RER of an expense; the vendor and AR of a receipt line; locks on paid receipts and on issued petty cash vouchers; one petty cash project per semester, the refill reminder, and the cash entry behind each refill; files on a petty cash voucher |
 | `0011_statements.sql` | whether a bank adjustment is interest, tax or a charge; cash counts and passbook checks, which can be removed but not changed, with the bills and coins and the entries the passbook did not show yet; receipt booklets; the Fund Movement Report document, and the days each issued statement covers; a planned end of a semester or academic year is optional |
+| `0012_plan.sql` | the funds each planned project charges and its computed contingency; the printed development plan; locks on an adopted plan and on a closed semester's plan; the Treasurer's Report document and the meeting it was for |
 
 ## The model in five rules
 
@@ -149,7 +150,7 @@ Someone at the enrollment table will key PHP 1,000 as PHP 100, or pick the wrong
 
 Allocations are earmarks, not cash. `allocation_line` rows add (positive) or return (negative) an amount for a project in a fund. Kinds:
 
-- `dev_plan`: the adopted development plan's project budgets.
+- `dev_plan`: the adopted development plan's project budgets, as one entry copied from `plan_share`. It can't be undone by itself. Reopening the plan posts its reversal, voids the printed plan and unlocks the budget lines; adopting it again posts a new entry.
 - `allocate` / `reallocate`: by resolution. A multi-fund allocation is one entry with one line per fund.
 - `petty_cash`: the petty cash resolution. The cash itself moves to the Petty Cash location with a `location_transfer` entry, and each PCV is a `petty_cash_spend` against the petty cash project. `petty_cash_funding` pairs the two entries, so they are undone together. The Petty Cash balance never falls under what is left of its budget.
 - `closeout`: written automatically when an expense closes. It returns whatever the project didn't spend to the fund's unallocated balance. It needs no resolution because no new spending is authorized. `allocation_entry.expense_id` names the expense, once each. Opening books made with 0.2.0 writes the missing ones for expenses that are already closed.

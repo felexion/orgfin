@@ -1,13 +1,15 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # What is built, what is next
 
-OrgFin is at `v0.3.0-alpha.4`, an early test version. Keep your paper records beside it.
+OrgFin is at `v0.3.0-alpha.5`, an early test version. Keep your paper records beside it.
 
 ## Working now
 
 - Setup of one organization, its officers, funds, places and paper
 - Opening balances, income, deposits and withdrawals
-- Resolutions, projects and budgets
+- The development plan, by committee, with its printed form
+- Resolutions, projects and budgets, and budget against actual for each project
+- An audit packet for each resolution: one PDF with all its papers in order
 - Expenses from proposal to released cash, with a printed DV, and a list of every DV
 - Receipts, cash returns and liquidation reports, up to adoption and closing
 - Reimbursements, with a Reimbursement Expense Receipt, and an Acknowledgement Receipt for sellers who can't issue an official one
@@ -16,6 +18,7 @@ OrgFin is at `v0.3.0-alpha.4`, an early test version. Keep your paper records be
 - Cash counts on any day, passbook checks, and bank interest, tax and charges
 - A list of receipt booklets, with the next number, skipped numbers and a reminder when they are nearly used up
 - The Statement of Cash Flows and the Fund Movement Report for any dates, with notes made from the records
+- The Treasurer's Report for a meeting, already filled in
 - One numbering pattern for every document
 - Any number of courses, each with its own tracks
 - Enrollment sessions, members, fees, full and partial payments, and receipt corrections
@@ -39,7 +42,6 @@ Do these on paper for now.
 | Upcoming | Planned for |
 | --- | --- |
 | Turning over to the next officers, with a report | v0.3 |
-| Budget against actual, audit packets and a report for meetings | v0.3 |
 | A calendar of deadlines | v0.3 |
 | Updates that install themselves, macOS and Linux builds | v0.3 |
 | Transfers between funds by resolution | v1.0 |

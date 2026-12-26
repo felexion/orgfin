@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Statements
 
-The **Statements** page makes two reports for any days you choose:
+The **Statements** page makes three reports for any days you choose:
 
 - the **Statement of Cash Flows**, for meetings, the general assembly and the end of the semester
 - the **Fund Movement Report**, with what came into and went out of each fund
+- the **Treasurer's Report**, a short report for a meeting
 
-Both are added up from what you recorded, so they always agree with the books.
+All are added up from what you recorded, so they always agree with the books.
 
 ![The Statements page with the Statement of Cash Flows](/screens/statements.png)
 
@@ -48,6 +49,28 @@ Choose **Each fund**. For every fund it shows the beginning balance, what was re
 ![The Fund Movement Report on the screen](/screens/fund-report.png)
 
 Every semester has its own funds. What an earlier semester left is in the beginning balance.
+
+## Report at a meeting
+
+Choose **For a meeting**. The report is already filled in, from the day after your last one up to today. Change the days if you need to.
+
+![The report for a meeting on the screen](/screens/meeting.png)
+
+It has seven parts:
+
+1. the cash in each place
+2. collections and other income
+3. spending
+4. each fund
+5. budget against actual for every project
+6. expenses that are not finished, and what each one waits for
+7. unpaid promissory notes, as totals only
+
+Click **Make the report**, choose **Regular meeting** or **General Assembly** or type another name, and check who signs. No member who owes is named, so you can hand it out or show it.
+
+The last two parts show how things stand on the day you make it.
+
+![The first page of a printed Treasurer's Report](/screens/print-mr.png)
 
 ## For a closed semester
 

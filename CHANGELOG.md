@@ -3,6 +3,27 @@
 
 What changed in each published version of OrgFin. The section of a version is also its release notes on GitHub.
 
+## [0.3.0-alpha.5]
+
+The fifth test version on the way to 0.3.0. Books made with earlier versions open in it. OrgFin makes a backup first, then updates them. They can't be opened with an earlier version afterwards.
+
+### New
+
+- **Development plan.** Enter the semester's projects by committee, with their budget lines and funds, on the new **Projects** page. Adopting the plan sets every budget at once, and OrgFin prints it for signing.
+- **Budget against actual.** Each project shows its budget, what was released, returned and liquidated, and what is not spent. Overspent projects are marked.
+- **Audit packet.** Open a resolution to get one PDF with the signed resolution, the DV, the receipts and the liquidation report in order. A cover page lists them, and says what is missing.
+- **Treasurer's Report for a meeting**, under **Statements**. It is already filled in with the cash, collections, spending, funds, budgets, open expenses and unpaid notes since the last report. It names no member who owes.
+
+### Changed
+
+- Projects moved from the **Resolutions** page to the **Projects** page.
+
+### Limits
+
+- A plan's budgets can't be undone one by one. Reopen the plan with a reason, or change one project's budget by resolution.
+- A damaged PDF, or one with a password, can't be put in an audit packet. The cover names it.
+- The other limits of 0.3.0-alpha.4 below still apply. Keep your paper records. The books on the computer are not encrypted.
+
 ## [0.3.0-alpha.4]
 
 The fourth test version on the way to 0.3.0. Books made with earlier versions open in it. OrgFin makes a backup first, then updates them. They can't be opened with an earlier version afterwards.
