@@ -15,6 +15,7 @@ import {
   Problem,
   showDate,
   useAction,
+  useClosed,
   useSorted,
 } from "../ui";
 import { cell, MEMBER_ORDER, matching, next } from "./attendance";
@@ -57,6 +58,7 @@ export function Attendance({
     const m = r.marks.find((x) => x.eventId === e.id);
     return m?.paid ? "Paid" : m?.waivedReason ? "Waived" : null;
   };
+  const closed = useClosed();
   const current = (r: FinesRow) => draft[r.memberId] ?? saved(r);
   const put = (changes: [FinesRow, MarkInput][]) =>
     setDraft((old) => {
@@ -81,7 +83,7 @@ export function Attendance({
       <button
         type="button"
         className={`mark ${missed === null ? "" : missed ? "missed" : "present"}`}
-        disabled={busy || settled(r) !== null}
+        disabled={closed || busy || settled(r) !== null}
         aria-label={`${r.name}, sign-${side === "missedIn" ? "in" : "out"}: ${WORDS(missed)}`}
         onClick={() => put([[r, { ...mark, [side]: next(missed) }]])}
       >
@@ -92,14 +94,18 @@ export function Attendance({
 
   return (
     <>
-      <PageTitle title={e.name}>
-        <Button
-          variant="default"
-          disabled={busy}
-          onClick={() => (changes.length ? setDialog("leave") : onClose())}
-        >
-          Back to the sheet
-        </Button>
+      <PageTitle
+        title={e.name}
+        prints={
+          <Button
+            variant="default"
+            disabled={busy}
+            onClick={() => (changes.length ? setDialog("leave") : onClose())}
+          >
+            Back to the sheet
+          </Button>
+        }
+      >
         <Button
           loading={busy}
           disabled={changes.length === 0}
@@ -118,26 +124,30 @@ export function Attendance({
           <Text size="sm" c="dimmed">
             {showDate(e.date)}. {php(e.rate)} for each missed sign-in or sign-out.
           </Text>
-          <Group gap="xs">
-            <Button size="compact-sm" variant="subtle" onClick={() => setDialog("edit")}>
-              Edit the event
-            </Button>
-            <Button
-              size="compact-sm"
-              variant="subtle"
-              color="red"
-              onClick={() => setDialog("delete")}
-            >
-              Delete the event
-            </Button>
-          </Group>
+          {!closed && (
+            <Group gap="xs">
+              <Button size="compact-sm" variant="subtle" onClick={() => setDialog("edit")}>
+                Edit the event
+              </Button>
+              <Button
+                size="compact-sm"
+                variant="subtle"
+                color="red"
+                onClick={() => setDialog("delete")}
+              >
+                Delete the event
+              </Button>
+            </Group>
+          )}
         </Group>
-        <Alert>
-          <Text size="sm">
-            Click a cell to change it: 0 for present, {cell(true, e.rate)} for missed, then blank
-            again. The quickest way is to click the ones who missed, then fill the blanks with 0.
-          </Text>
-        </Alert>
+        {!closed && (
+          <Alert>
+            <Text size="sm">
+              Click a cell to change it: 0 for present, {cell(true, e.rate)} for missed, then blank
+              again. The quickest way is to click the ones who missed, then fill the blanks with 0.
+            </Text>
+          </Alert>
+        )}
         <Problem text={error} />
         <Group wrap="nowrap">
           <TextInput
@@ -148,23 +158,25 @@ export function Attendance({
             value={typed}
             onChange={(x) => setTyped(x.currentTarget.value)}
           />
-          <Button
-            variant="default"
-            disabled={busy || blanks.length === 0}
-            onClick={() =>
-              put(
-                blanks.map((r) => {
-                  const m = current(r);
-                  return [
-                    r,
-                    { ...m, missedIn: m.missedIn ?? false, missedOut: m.missedOut ?? false },
-                  ];
-                }),
-              )
-            }
-          >
-            {`Fill the blanks with 0 (${blanks.length})`}
-          </Button>
+          {!closed && (
+            <Button
+              variant="default"
+              disabled={busy || blanks.length === 0}
+              onClick={() =>
+                put(
+                  blanks.map((r) => {
+                    const m = current(r);
+                    return [
+                      r,
+                      { ...m, missedIn: m.missedIn ?? false, missedOut: m.missedOut ?? false },
+                    ];
+                  }),
+                )
+              }
+            >
+              {`Fill the blanks with 0 (${blanks.length})`}
+            </Button>
+          )}
         </Group>
         <Panel title="Attendance" note={`${found.length} of ${rows.length} students`}>
           <Table verticalSpacing={6}>

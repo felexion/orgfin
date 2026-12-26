@@ -177,13 +177,15 @@ export function WriteModal({
   };
   const finesOf = (id: number) => {
     if (holds(id, "fines")) return [];
-    const marks = sheet.rows.find((r) => r.memberId === id)?.marks ?? [];
+    const marks = [sheet, sheet.earlier].flatMap(
+      (s) => s.rows.find((r) => r.memberId === id)?.marks ?? [],
+    );
     return marks
       .filter((m) => m.amount > m.paid && m.note === null)
       .map((m) => ({
         id: m.fineId,
         amount: m.amount - m.paid,
-        event: sheet.events.find((e) => e.id === m.eventId),
+        event: [...sheet.earlier.events, ...sheet.events].find((e) => e.id === m.eventId),
       }));
   };
   const fee = member === null ? 0 : feeOf(member);

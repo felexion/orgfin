@@ -9,7 +9,10 @@ import { php, sum } from "../money";
 import {
   Chip,
   CourseFilter,
+  DateField,
+  done,
   Empty,
+  FormModal,
   Loaded,
   later,
   Money,
@@ -17,14 +20,17 @@ import {
   Panel,
   Stats,
   showDate,
+  TextField,
   today,
   useSorted,
 } from "../ui";
 import { MEMBER_ORDER, matching } from "./attendance";
 import { DocumentButtons } from "./Documents";
 import { FIRST_ROWS } from "./Fines";
-import { yearOf } from "./NotesForms";
+import { useBox, useOfficer, yearOf } from "./NotesForms";
 import { BalancesModal, PaperModal } from "./Papers";
+
+type Debt = Standing["debts"][number];
 
 export function Clearance() {
   const query = useQuery({ queryKey: ["standings"], queryFn: api.standings });
@@ -57,6 +63,7 @@ function Home({ all }: { all: Standing[] }) {
   const [more, setMore] = useState(false);
   // Kept as it was when opened, so the paper stays on screen once made.
   const [seeing, setSeeing] = useState<Standing | null>(null);
+  const [paying, setPaying] = useState<{ who: Standing; debt: Debt } | null>(null);
   const filter = useDeferredValue(typed);
   const owing = all.filter((s) => s.owed > 0);
   const rows = order.rows(
@@ -144,7 +151,20 @@ function Home({ all }: { all: Standing[] }) {
                   )}
                 </Table.Td>
                 <Table.Td ta="right">{s.owed > 0 && <Money value={s.owed} />}</Table.Td>
-                <Table.Td ta="right">
+                <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                  {s.debts
+                    .filter((d) => d.enrollmentId !== null)
+                    .map((d) => (
+                      <Button
+                        key={d.enrollmentId}
+                        size="compact-xs"
+                        mr={6}
+                        aria-label={`Collect ${d.what} from ${s.name}`}
+                        onClick={() => setPaying({ who: s, debt: d })}
+                      >
+                        Collect
+                      </Button>
+                    ))}
                   <Button
                     size="compact-xs"
                     variant="default"
@@ -165,7 +185,69 @@ function Home({ all }: { all: Standing[] }) {
         )}
       </Panel>
       {seeing && <StandingModal standing={seeing} onClose={() => setSeeing(null)} />}
+      {paying && <EarlierFeeModal {...paying} onClose={() => setPaying(null)} />}
     </Stack>
+  );
+}
+
+/** The rest of the fees of a closed semester. This semester's fees are paid in Enrollment. */
+function EarlierFeeModal({
+  who,
+  debt,
+  onClose,
+}: {
+  who: Standing;
+  debt: Debt;
+  onClose: () => void;
+}) {
+  const treasurer = useOfficer("treasurer");
+  const box = useBox();
+  const [receipt, setReceipt] = useState<string | null>(null);
+  const [date, setDate] = useState(today());
+  const [by, setBy] = useState<string | null>(null);
+  const number = receipt ?? box.next ?? "";
+  return (
+    <FormModal
+      title={`Fees of ${who.name}`}
+      submit={`Record ${php(debt.amount)}`}
+      size="lg"
+      onClose={onClose}
+      onSubmit={async () => {
+        await api.collectEarlier({
+          enrollmentId: debt.enrollmentId ?? 0,
+          amount: debt.amount,
+          receiptNo: number,
+          date,
+          receivedBy: by ?? treasurer,
+          sessionId: box.id,
+        });
+        done(`Receipt ${number}: ${php(debt.amount)} recorded.`);
+      }}
+    >
+      <div className="bill">
+        <div className="row total">
+          <span>{debt.what}</span>
+          <Money value={debt.amount} />
+        </div>
+      </div>
+      <Group grow align="flex-start">
+        <TextField
+          label="Receipt number"
+          required
+          data-autofocus
+          value={number}
+          onChange={setReceipt}
+          styles={{ input: { fontFamily: "var(--mono)" } }}
+        />
+        <DateField label="Date" required value={date} onChange={setDate} />
+        <TextField label="Received by" value={by ?? treasurer} onChange={setBy} />
+      </Group>
+      {box.field}
+      <Text size="xs" c="dimmed">
+        The cash goes to Cash on Hand and this semester's funds, split like the fee it pays. It is
+        paid in full. To undo it, use Income and deposits.
+      </Text>
+    </FormModal>
   );
 }
 

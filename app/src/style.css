@@ -291,6 +291,31 @@ kbd {
 .main > *:not(.top) {
   max-width: 1160px;
 }
+.closed {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 16px 0 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--warn);
+  font-size: 14px;
+}
+.checks > div {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.checks > div:last-child {
+  border-bottom: 0;
+}
+.checks .chip {
+  min-width: 82px;
+  text-align: center;
+}
 .top {
   position: sticky;
   top: 0;

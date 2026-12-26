@@ -34,6 +34,8 @@ pub struct Debt {
     /// The promised date of a note.
     pub due_on: Option<String>,
     pub amount: i64,
+    /// Set on the fees of a closed semester, which have no session to pay in.
+    pub enrollment_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -64,7 +66,8 @@ pub(crate) fn debts(conn: &Connection) -> Res<HashMap<i64, Vec<Debt>>> {
     let mut out: HashMap<i64, Vec<Debt>> = HashMap::new();
     // A balance with a note on it is listed once, as the note.
     let mut stmt = conn.prepare(
-        "SELECT b.member_id, s.term, y.label, e.enrolled_on, b.charged - b.paid
+        "SELECT b.member_id, s.term, y.label, e.enrolled_on, b.charged - b.paid,
+                CASE WHEN s.status = 'closed' THEN e.id END
            FROM enrollment_balance b JOIN enrollment e ON e.id = b.enrollment_id
            JOIN semester s ON s.id = b.semester_id JOIN academic_year y ON y.id = s.academic_year_id
           WHERE b.paid > 0 AND b.charged > b.paid
@@ -85,6 +88,7 @@ pub(crate) fn debts(conn: &Connection) -> Res<HashMap<i64, Vec<Debt>>> {
                 since: r.get(3)?,
                 due_on: None,
                 amount: r.get(4)?,
+                enrollment_id: r.get(5)?,
             },
         ))
     })? {
@@ -110,6 +114,7 @@ pub(crate) fn debts(conn: &Connection) -> Res<HashMap<i64, Vec<Debt>>> {
                 since: r.get(3)?,
                 due_on: Some(r.get(4)?),
                 amount: r.get(5)?,
+                enrollment_id: None,
             },
         ))
     })? {
@@ -135,6 +140,7 @@ pub(crate) fn debts(conn: &Connection) -> Res<HashMap<i64, Vec<Debt>>> {
                 since: r.get(2)?,
                 due_on: None,
                 amount: r.get(3)?,
+                enrollment_id: None,
             },
         ))
     })? {

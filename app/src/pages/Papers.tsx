@@ -74,6 +74,7 @@ function PaperForm({
   const { fields, people } = useSigners(settings, roles);
   return (
     <FormModal
+      prints
       title={title}
       submit={submit}
       size="lg"

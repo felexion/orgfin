@@ -29,6 +29,10 @@ If the passphrase is lost and you can no longer open the books, the backups cann
 | Receipts or a liquidation report | [Open the receipts again](/manual/liquidation#fix-a-mistake) |
 | Opening balances | [Undo them](/manual/setup#enter-the-opening-balances) before recording anything else |
 
+## Everything is locked and the buttons are gone
+
+You are looking at a closed semester. Click **Back to the current semester** at the top of the page. See [closed semesters](/manual/semesters#look-at-a-closed-semester).
+
 ## I can't issue a DV
 
 The expense page lists what is missing. See [the list of reasons](/manual/expenses#check-it).

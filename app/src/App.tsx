@@ -30,12 +30,23 @@ import { Notes } from "./pages/Notes";
 import { Overview } from "./pages/Overview";
 import { Resolutions } from "./pages/Resolutions";
 import { Search } from "./pages/Search";
+import { Semesters } from "./pages/Semesters";
 import { Settings } from "./pages/Settings";
 import { Setup } from "./pages/Setup";
 import { Vouchers } from "./pages/Vouchers";
 import { TitleBar } from "./TitleBar";
 import { shades } from "./theme";
-import { Frame, Loaded, OrgLogo, semesterName, today, useSettings } from "./ui";
+import {
+  Frame,
+  Loaded,
+  OrgLogo,
+  semesterName,
+  showDate,
+  today,
+  useAction,
+  useClosed,
+  useSettings,
+} from "./ui";
 
 export type Page =
   | "overview"
@@ -50,6 +61,7 @@ export type Page =
   | "vouchers"
   | "liquidation"
   | "journal"
+  | "semesters"
   | "backup"
   | "settings"
   | "help";
@@ -93,6 +105,7 @@ export const NAV: { part: string | null; items: Item[] }[] = [
     items: [
       ["funds", "Funds", "M3 6h18v13H3zM3 10h18M7 15h3"],
       ["journal", "Income and deposits", "M12 3v14M6 11l6 6 6-6M4 21h16"],
+      ["semesters", "Semesters", "M5 4h14v17H5zM9 2v4M15 2v4M9 11h6M9 15h4"],
     ],
   },
   {
@@ -112,6 +125,17 @@ export const NAV: { part: string | null; items: Item[] }[] = [
     ],
   },
 ];
+
+/** What is about now has no place in a closed semester. */
+const NOW_ONLY: Page[] = ["clearance", "backup", "settings"];
+
+/** The sidebar as it is for this semester. */
+export function useNav() {
+  const closed = useClosed();
+  return closed
+    ? NAV.map((n) => ({ ...n, items: n.items.filter(([page]) => !NOW_ONLY.includes(page)) }))
+    : NAV;
+}
 
 export function App() {
   const start = useQuery({ queryKey: ["start"], queryFn: api.start });
@@ -211,6 +235,7 @@ function FirstRun() {
 }
 
 function Main({ start, version }: { start: Opened; version: string }) {
+  const closed = useClosed();
   const [{ page, id, find, visit }, setPlace] = useState<{
     page: Page;
     id: number | undefined;
@@ -252,6 +277,7 @@ function Main({ start, version }: { start: Opened; version: string }) {
     liquidation: () =>
       id === undefined ? <Liquidations go={go} /> : <LiquidationPage id={id} go={go} />,
     journal: () => <Journal go={go} />,
+    semesters: () => <Semesters go={go} hasPassphrase={start.hasPassphrase} />,
     backup: () => <Backup hasPassphrase={start.hasPassphrase} />,
     settings: () => <Settings username={start.username} tab={find} />,
     help: () => <Help version={version} page={find} />,
@@ -268,11 +294,36 @@ function Main({ start, version }: { start: Opened; version: string }) {
         />
         {/* A new visit starts at the top of the page, with fresh state. */}
         <main className="main" key={visit}>
-          {pages[page]()}
+          <ClosedBar go={go} />
+          {pages[closed && NOW_ONLY.includes(page) ? "semesters" : page]()}
         </main>
       </div>
       {searching && <Search go={go} onClose={() => setSearching(false)} />}
     </Frame.Provider>
+  );
+}
+
+/** Says that a closed semester is shown, on every page of it. */
+function ClosedBar({ go }: { go: Go }) {
+  const settings = useSettings().data;
+  const { busy, run } = useAction();
+  if (!settings?.closed) return null;
+  return (
+    <div className="closed" role="status">
+      <span>
+        <b>{semesterName(settings)} is closed.</b> It ended on {showDate(settings.semester.endsOn)}.
+        You can read and print it, but not change it.
+      </span>
+      <Button
+        size="compact-sm"
+        loading={busy}
+        onClick={async () => {
+          if (await run(() => api.viewSemester(null))) go("overview");
+        }}
+      >
+        Back to the current semester
+      </Button>
+    </div>
   );
 }
 
@@ -290,6 +341,7 @@ function Side({
   onSearch: () => void;
 }) {
   const settings = useSettings().data;
+  const nav = useNav();
   const day = today();
   const overview = useQuery({ queryKey: ["overview", day], queryFn: () => api.overview(day) }).data;
   const held = (kind: string) =>
@@ -299,7 +351,11 @@ function Side({
   return (
     <aside className="side">
       {settings && (
-        <button type="button" className="org" onClick={() => go("settings")}>
+        <button
+          type="button"
+          className="org"
+          onClick={() => go(settings.closed ? "semesters" : "settings")}
+        >
           <OrgLogo name={settings.organization.name} />
           <span>
             <b>{settings.organization.name}</b>
@@ -311,7 +367,7 @@ function Side({
         Search <kbd>Ctrl+K</kbd>
       </button>
       <nav aria-label="Pages">
-        {NAV.map(({ part, items }) => (
+        {nav.map(({ part, items }) => (
           <Fragment key={part}>
             {part && <h2>{part}</h2>}
             {items.map(([key, label, icon]) => (

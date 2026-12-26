@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # What is built, what is next
 
-OrgFin is at `v0.3.0-alpha.1`, an early test version. Keep your paper records beside it.
+OrgFin is at `v0.3.0-alpha.2`, an early test version. Keep your paper records beside it.
 
 ## Working now
 
@@ -20,6 +20,7 @@ OrgFin is at `v0.3.0-alpha.1`, an early test version. Keep your paper records be
 - Member list for the Secretary General, as Excel or PDF
 - A copy of one member's data, removal of a former member's details, and a privacy notice for members
 - Lists that sort by any column, and a search for members, receipts, notes, events and documents
+- Closing a semester, with a checklist, a last cash count and the setup of the next one. Closed semesters can be read and printed
 - Files attached to resolutions and expenses
 - Sign-in, encrypted backups and restore
 - The user manual, terms, privacy notice and licenses inside the app, and a button that checks for updates
@@ -31,7 +32,7 @@ Do these on paper for now.
 
 | Upcoming | Planned for |
 | --- | --- |
-| Closing a semester and turning over to the next officers | v0.3 |
+| Turning over to the next officers, with a report | v0.3 |
 | Reimbursements, spending above the release and Petty Cash Vouchers | v0.3 |
 | Statement of Cash Flows and other reports | v0.3 |
 | A calendar of deadlines | v0.3 |
@@ -44,7 +45,7 @@ Versions and their order can change. The [release plan](/v1-cut-line) has the fu
 
 ## Limits worth knowing
 
-- **One semester.** The semester chosen during setup is the only one. A new semester can't be opened until closing a semester is built.
+- **One semester at a time.** The next semester opens when the current one closes, and a closed one can't change again.
 - **One organization** for each set of books, and one username.
 - **One computer at a time.** The books don't sync. Two laptops at the enrollment table would make two separate sets of books.
 - **No receipts from the app.** Receipts are still written in the booklet. OrgFin records their numbers.

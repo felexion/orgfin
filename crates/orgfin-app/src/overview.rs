@@ -48,9 +48,16 @@ pub fn overview(conn: &Connection, today: &str) -> Res<Overview> {
     let sem = open_semester(conn)?;
     let funds: Vec<FundRow> = conn
         .prepare(
-            "SELECT f.id, f.name, f.restricted, a.cash, a.allocated_remaining, a.unallocated
-               FROM fund f JOIN fund_allocation a ON a.fund_id = f.id
-              WHERE f.semester_id = ?1 ORDER BY f.sort_order, f.id",
+            // A closed semester shows what it held before its leftovers moved on.
+            "SELECT id, name, restricted, cash + moved, allocated, cash + moved - allocated FROM (
+                 SELECT f.id, f.name, f.restricted, f.sort_order, a.cash, a.allocated_remaining AS allocated,
+                        (SELECT -COALESCE(SUM(l.amount), 0)
+                           FROM journal_line l JOIN journal_entry e ON e.id = l.entry_id
+                          WHERE l.fund_id = f.id AND e.semester_id = f.semester_id
+                            AND e.kind IN ('semester_close', 'turnover')) AS moved
+                   FROM fund f JOIN fund_allocation a ON a.fund_id = f.id
+                  WHERE f.semester_id = ?1)
+              ORDER BY sort_order, id",
         )?
         .query_map([sem.id], |r| {
             Ok(FundRow {
@@ -65,10 +72,17 @@ pub fn overview(conn: &Connection, today: &str) -> Res<Overview> {
         .collect::<Result<_, _>>()?;
     let locations: Vec<LocationRow> = conn
         .prepare(
-            "SELECT l.id, l.name, l.kind, b.balance FROM location l JOIN location_balance b ON b.location_id = l.id
-              WHERE l.active = 1 OR b.balance <> 0 ORDER BY l.sort_order, l.id",
+            // Up to the end of this semester.
+            "SELECT id, name, kind, balance FROM (
+                 SELECT l.id, l.name, l.kind, l.active, l.sort_order,
+                        (SELECT COALESCE(SUM(j.amount), 0) FROM journal_line j
+                           JOIN journal_entry e ON e.id = j.entry_id JOIN semester s ON s.id = e.semester_id
+                          WHERE j.location_id = l.id
+                            AND s.starts_on <= (SELECT starts_on FROM semester WHERE id = ?1)) AS balance
+                   FROM location l)
+              WHERE active = 1 OR balance <> 0 ORDER BY sort_order, id",
         )?
-        .query_map([], |r| {
+        .query_map([sem.id], |r| {
             Ok(LocationRow {
                 id: r.get(0)?,
                 name: r.get(1)?,
@@ -130,10 +144,14 @@ pub fn overview(conn: &Connection, today: &str) -> Res<Overview> {
                          WHERE e.semester_id = ?1 AND e.kind = 'opening_balance' AND a.status = 'active'),
                 EXISTS (SELECT 1 FROM journal_entry e LEFT JOIN journal_entry o ON o.id = e.reverses_entry_id
                          WHERE e.semester_id = ?1 AND e.kind <> 'opening_balance'
-                           AND NOT (e.kind = 'reversal' AND o.kind = 'opening_balance'))",
+                           AND NOT (e.kind = 'reversal' AND o.kind = 'opening_balance'))
+                 OR EXISTS (SELECT 1 FROM semester WHERE status = 'closed')",
         [sem.id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
+    if crate::semesters::viewed(conn)?.is_some() {
+        reminders.clear();
+    }
     Ok(Overview {
         total: locations.iter().map(|l| l.balance).sum(),
         funds,

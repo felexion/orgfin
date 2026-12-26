@@ -149,6 +149,8 @@ export interface Settings {
   courses: Course[];
   academicYear: SetupInput["academicYear"];
   semester: SetupInput["semester"];
+  /** A closed semester is shown, so nothing can change. */
+  closed: boolean;
   officers: (Officer & { title: string })[];
   funds: Fund[];
   locations: Location[];
@@ -157,6 +159,57 @@ export interface Settings {
   images: Record<ImageSlot, Text>;
   numberPattern: string;
   numberReset: string;
+}
+
+export interface SemesterRow {
+  id: number;
+  label: string;
+  startsOn: string;
+  endsOn: string;
+  /** Null for the current semester. */
+  closing: {
+    date: string;
+    by: string;
+    /** What moved on to the next semester. */
+    carried: number;
+    counts: { place: string; expected: number; counted: number; note: Text }[];
+  } | null;
+}
+
+export interface Preparation {
+  checks: {
+    level: "stop" | "look" | "fine";
+    title: string;
+    details: string[];
+    page:
+      | "enrollment"
+      | "expenses"
+      | "liquidation"
+      | "journal"
+      | "resolutions"
+      | "clearance"
+      | null;
+  }[];
+  places: { locationId: number; name: string; expected: number }[];
+  leftovers: { fund: string; amount: number }[];
+  lastEntry: Text;
+  next: NextSemester;
+  followingYear: SetupInput["academicYear"];
+}
+
+export interface NextSemester {
+  academicYear: SetupInput["academicYear"];
+  semester: SetupInput["semester"];
+  expectedMembers: number | null;
+  /** By the funds of the semester that closes. */
+  fees: FeeItem[];
+}
+
+export interface CloseInput {
+  date: string;
+  by: string;
+  counts: { locationId: number; counted: number; note: Text }[];
+  next: NextSemester;
 }
 
 export interface SettingsInput {
@@ -555,6 +608,8 @@ export interface FinesSheet {
   rows: FinesRow[];
   receipts: ReceiptRow[];
   nextReceiptNo: Text;
+  /** Still owed from closed semesters: only who owes, and only what they owe. */
+  earlier: { events: FineEvent[]; rows: FinesRow[] };
 }
 
 export interface MarkInput {
@@ -721,6 +776,8 @@ export interface Standing {
     since: string;
     dueOn: Text;
     amount: number;
+    /** Set on the fees of a closed semester. */
+    enrollmentId: number | null;
   }[];
   owed: number;
   clearance: { documentId: number; number: string; date: string } | null;
@@ -748,6 +805,12 @@ export const api = {
     invoke<void>("change_login", { current, username, password }),
   setAppearance: (input: Appearance) => invoke<void>("set_appearance", { input }),
   logo: () => invoke<Text>("get_logo"),
+
+  semesters: () => invoke<SemesterRow[]>("list_semesters"),
+  /** Shows a closed semester, or with null the current one again. */
+  viewSemester: (id: number | null) => invoke<void>("view_semester", { id }),
+  prepareClose: (today: string) => invoke<Preparation>("prepare_close", { today }),
+  closeSemester: (input: CloseInput) => invoke<void>("close_semester", { input }),
 
   feeSchedule: () => invoke<FeeSchedule>("fee_schedule"),
   saveFeeSchedule: (items: FeeItem[]) => invoke<void>("save_fee_schedule", { items }),
@@ -780,6 +843,14 @@ export const api = {
     invoke<{ session: Session; backupProblem: Text }>("end_session", { id, countedCash, pieces }),
   collect: (input: CollectInput) =>
     invoke<{ entryId: number; balance: number }>("collect", { input }),
+  collectEarlier: (input: {
+    enrollmentId: number;
+    amount: number;
+    receiptNo: string;
+    date: string;
+    receivedBy: Text;
+    sessionId: number | null;
+  }) => invoke<number>("collect_earlier", { input }),
   correctReceipt: (input: {
     entryId: number;
     amount: number;

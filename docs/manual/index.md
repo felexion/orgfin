@@ -15,6 +15,7 @@ All names, numbers and amounts in the pictures are invented.
 6. [Record resolutions, projects and budgets](/manual/budgets).
 7. [Spend money](/manual/expenses): prepare the expense, issue the Disbursement Voucher (DV), and release the cash.
 8. [Liquidate it](/manual/liquidation): enter the receipts, take back the unspent cash, and issue the report.
+9. [Close the semester](/manual/semesters) and open the next one.
 
 ## The Overview page
 

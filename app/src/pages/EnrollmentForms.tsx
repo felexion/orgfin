@@ -114,11 +114,89 @@ export function StartModal({
   );
 }
 
-export function EndModal({ session: s, onClose }: { session: SessionDetail; onClose: () => void }) {
+export interface CashCounted {
+  /** Null when nothing is counted yet. */
+  cash: number | null;
+  /** By bill and coin. Empty when only the total was typed. */
+  pieces: [denomination: number, pieces: number][];
+}
+export const NOTHING: CashCounted = { cash: null, pieces: [] };
+
+/** Counts cash by bill and coin, or takes the total. */
+export function CashCount({ onChange }: { onChange: (count: CashCounted) => void }) {
   const [way, setWay] = useState("pieces");
   const [pieces, setPieces] = useState<Record<number, string>>({});
   const [typed, setTyped] = useState<number | null>(null);
-  const cash = way === "pieces" ? counted(pieces) : typed;
+  const tell = (by: string, bills: Record<number, string>, total: number | null) =>
+    onChange(
+      by === "pieces"
+        ? {
+            cash: counted(bills),
+            pieces: CASH.map((c): [number, number] => [c, Number(bills[c] ?? 0)]).filter(
+              ([, n]) => n > 0,
+            ),
+          }
+        : { cash: total, pieces: [] },
+    );
+  return (
+    <>
+      <SegmentedControl
+        aria-label="How to enter the cash"
+        data={[
+          { value: "pieces", label: "By bill and coin" },
+          { value: "total", label: "Total only" },
+        ]}
+        value={way}
+        onChange={(v) => {
+          setWay(v);
+          tell(v, pieces, typed);
+        }}
+      />
+      {way === "pieces" ? (
+        <div className="count">
+          {CASH.map((c, i) => (
+            <div key={c}>
+              <span className="num">
+                {c < 100 ? "25¢" : `₱${(c / 100).toLocaleString("en-PH")}`}
+              </span>
+              <TextInput
+                aria-label={`Pieces of ${c < 100 ? "25 centavos" : `${c / 100} pesos`}`}
+                data-autofocus={i === 0 || undefined}
+                inputMode="numeric"
+                placeholder="0"
+                w={80}
+                styles={{ input: { textAlign: "right", fontFamily: "var(--mono)" } }}
+                value={pieces[c] ?? ""}
+                onChange={(e) => {
+                  const text = e.currentTarget.value.replace(/\D/g, "").slice(0, 6);
+                  const next = { ...pieces, [c]: text };
+                  setPieces(next);
+                  tell(way, next, typed);
+                }}
+              />
+              <Text span size="sm" c="dimmed" ta="right" style={{ flex: 1 }}>
+                <Money value={c * Number(pieces[c] ?? 0)} />
+              </Text>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <MoneyField
+          label="Cash counted"
+          required
+          value={typed}
+          onChange={(v) => {
+            setTyped(v);
+            tell(way, pieces, v);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+export function EndModal({ session: s, onClose }: { session: SessionDetail; onClose: () => void }) {
+  const [{ cash, pieces }, setCount] = useState<CashCounted>(NOTHING);
   const difference = cash === null ? 0 : cash - s.expectedCash;
   const twice = usedTwice(s);
   return (
@@ -129,15 +207,7 @@ export function EndModal({ session: s, onClose }: { session: SessionDetail; onCl
       onClose={onClose}
       onSubmit={async () => {
         if (cash === null) throw new Error("Count the cash and enter it.");
-        const { backupProblem } = await api.endSession(
-          s.id,
-          cash,
-          way === "pieces"
-            ? CASH.map((c): [number, number] => [c, Number(pieces[c] ?? 0)]).filter(
-                ([, n]) => n > 0,
-              )
-            : [],
-        );
+        const { backupProblem } = await api.endSession(s.id, cash, pieces);
         done("Session ended. Its Summary of Collection can be printed now.");
         if (backupProblem)
           notifications.show({
@@ -158,44 +228,7 @@ export function EndModal({ session: s, onClose }: { session: SessionDetail; onCl
           {twice.join(", ")}. Correct the one that was typed wrong.
         </Alert>
       )}
-      <SegmentedControl
-        aria-label="How to enter the cash"
-        data={[
-          { value: "pieces", label: "By bill and coin" },
-          { value: "total", label: "Total only" },
-        ]}
-        value={way}
-        onChange={setWay}
-      />
-      {way === "pieces" ? (
-        <div className="count">
-          {CASH.map((c, i) => (
-            <div key={c}>
-              <span className="num">
-                {c < 100 ? "25¢" : `₱${(c / 100).toLocaleString("en-PH")}`}
-              </span>
-              <TextInput
-                aria-label={`Pieces of ${c < 100 ? "25 centavos" : `${c / 100} pesos`}`}
-                data-autofocus={i === 0 || undefined}
-                inputMode="numeric"
-                placeholder="0"
-                w={80}
-                styles={{ input: { textAlign: "right", fontFamily: "var(--mono)" } }}
-                value={pieces[c] ?? ""}
-                onChange={(e) => {
-                  const text = e.currentTarget.value.replace(/\D/g, "").slice(0, 6);
-                  setPieces((o) => ({ ...o, [c]: text }));
-                }}
-              />
-              <Text span size="sm" c="dimmed" ta="right" style={{ flex: 1 }}>
-                <Money value={c * Number(pieces[c] ?? 0)} />
-              </Text>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <MoneyField label="Cash counted" required value={typed} onChange={setTyped} />
-      )}
+      <CashCount onChange={setCount} />
       <div className="bill">
         <div className="row">
           <span>Starting cash</span>
@@ -511,6 +544,7 @@ export function ExportModal({
   const chosen = sessions.find((s) => String(s.id) === scope);
   return (
     <FormModal
+      prints
       title="Export the member list"
       submit="Choose where to save"
       onClose={onClose}

@@ -25,7 +25,7 @@ Save one every week, and after any day with many entries. Keep it on a USB drive
 
 ## Automatic backups
 
-OrgFin makes a backup when an enrollment session ends, before every restore, and before a new version changes the books. It keeps the last 10. Click **Open the folder** to see them.
+OrgFin makes a backup when an enrollment session ends, before a [semester closes](/manual/semesters), before every restore, and before a new version changes the books. It keeps the last 10, and every one made before a semester closed. Click **Open the folder** to see them.
 
 They are on the same computer, so they do not replace the ones you save elsewhere.
 

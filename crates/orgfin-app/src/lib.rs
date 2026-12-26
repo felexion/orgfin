@@ -27,6 +27,7 @@ pub mod overview;
 pub mod privacy;
 pub mod render;
 pub mod resolutions;
+pub mod semesters;
 pub mod settings;
 pub mod soc;
 pub mod store;

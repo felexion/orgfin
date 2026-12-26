@@ -17,6 +17,7 @@ import {
   Panel,
   Problem,
   useAction,
+  useClosed,
   useSettings,
   useSorted,
 } from "../ui";
@@ -52,17 +53,22 @@ export function Members({ find, go }: { find: string; go: Go }) {
       .toLowerCase();
     return (!course || m.course === course) && words.every((w) => text.includes(w));
   };
+  const closed = useClosed();
   const typed = old.reduce((n, o) => n + o.members, 0);
   return (
     <>
-      <PageTitle title="Members">
-        <Button
-          variant="default"
-          disabled={!sessions.data?.some((s) => s.members > 0)}
-          onClick={() => setDialog("export")}
-        >
-          Export members
-        </Button>
+      <PageTitle
+        title="Members"
+        prints={
+          <Button
+            variant="default"
+            disabled={!sessions.data?.some((s) => s.members > 0)}
+            onClick={() => setDialog("export")}
+          >
+            Export members
+          </Button>
+        }
+      >
         {!!courses?.some((c) => !c.retired) && !!members.data?.length && (
           <Button variant="default" onClick={() => setPicked(picked ? null : new Set())}>
             {picked ? "Stop choosing" : "Set the course of many"}
@@ -70,7 +76,7 @@ export function Members({ find, go }: { find: string; go: Go }) {
         )}
         <Button onClick={() => setDialog("add")}>Add a member</Button>
       </PageTitle>
-      {courses?.length === 0 && !!members.data?.length && (
+      {!closed && courses?.length === 0 && !!members.data?.length && (
         <Alert mb="sm" title="Courses are not listed yet">
           <Text size="sm">
             List the organization's courses once, and each member can have one.{" "}
@@ -84,7 +90,7 @@ export function Members({ find, go }: { find: string; go: Go }) {
           </Text>
         </Alert>
       )}
-      {!!courses?.length && typed > 0 && (
+      {!closed && !!courses?.length && typed > 0 && (
         <Alert mb="sm" color="yellow" title="Tracks to check">
           <Text size="sm">
             {typed} {typed === 1 ? "member has" : "members have"} a track that was typed by hand and
@@ -189,14 +195,16 @@ export function Members({ find, go }: { find: string; go: Go }) {
                             {m.paid ? <Money value={owed(m) ?? 0} /> : null}
                           </Table.Td>
                           <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                            <Button
-                              size="compact-xs"
-                              variant="subtle"
-                              aria-label={`Edit ${m.name}`}
-                              onClick={() => setEditing(m)}
-                            >
-                              Edit
-                            </Button>
+                            {!closed && (
+                              <Button
+                                size="compact-xs"
+                                variant="subtle"
+                                aria-label={`Edit ${m.name}`}
+                                onClick={() => setEditing(m)}
+                              >
+                                Edit
+                              </Button>
+                            )}
                             <Button
                               size="compact-xs"
                               variant="subtle"

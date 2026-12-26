@@ -16,8 +16,8 @@ use orgfin_app::common::{internal, rule};
 use orgfin_app::courses::{self, CourseInput, OldText};
 use orgfin_app::documents::{self, InCharge, Issued, Voucher};
 use orgfin_app::enrollment::{
-    self, CollectInput, Collected, CorrectionInput, FeeItem, FeeSchedule, FoundReceipt, Member,
-    MemberInput, Session, SessionDetail, SessionInput,
+    self, CollectInput, Collected, CorrectionInput, EarlierPayment, FeeItem, FeeSchedule,
+    FoundReceipt, Member, MemberInput, Session, SessionDetail, SessionInput,
 };
 use orgfin_app::expenses::{self, Expense, ExpenseInput, ExpenseRow};
 use orgfin_app::files::{self, RecordFile, Target};
@@ -32,6 +32,7 @@ use orgfin_app::privacy::{self, Privacy};
 use orgfin_app::resolutions::{
     self, AllocationInput, AllocationRow, Project, ProjectInput, Resolution, ResolutionInput,
 };
+use orgfin_app::semesters::{self, CloseInput, Preparation, SemesterRow};
 use orgfin_app::settings::{
     self, Appearance, FundInput, LocationInput, Settings, SettingsInput, SetupInput,
 };
@@ -73,6 +74,12 @@ fn with<T>(s: &S, f: impl FnOnce(&mut Connection) -> Res<T>) -> Res<T> {
             b.problem.as_deref().unwrap_or("The books are not open."),
         )),
     }
+}
+
+/// Like `with`, for what stays possible while a closed semester is shown:
+/// printing, which takes a number and goes on record.
+fn printing<T>(s: &S, f: impl FnOnce(&mut Connection) -> Res<T>) -> Res<T> {
+    with(s, |c| semesters::printing(c, f))
 }
 
 /// Folder for copies handed to the PDF viewer. Emptied at every start and
@@ -201,6 +208,10 @@ fn slow_failure<T>(r: Res<T>) -> Res<T> {
 
 #[tauri::command(async)]
 fn lock_app(s: S) {
+    // Whoever signs in next starts with the current semester.
+    if let Some(c) = &books(&s).conn {
+        let _ = semesters::view(c, None);
+    }
     s.unlocked.store(false, Relaxed);
     let _ = fs::remove_dir_all(viewed(&s.store));
 }
@@ -285,6 +296,35 @@ fn get_logo(s: S) -> Res<Option<String>> {
     Ok(logo.map(|(mime, bytes)| format!("data:{mime};base64,{}", BASE64_STANDARD.encode(bytes))))
 }
 
+// Semesters
+
+#[tauri::command(async)]
+fn list_semesters(s: S) -> Res<Vec<SemesterRow>> {
+    with(&s, |c| semesters::list(c))
+}
+
+/// Shows a closed semester, or the current one again.
+#[tauri::command(async)]
+fn view_semester(s: S, id: Option<i64>) -> Res<()> {
+    with(&s, |c| semesters::view(c, id))
+}
+
+#[tauri::command(async)]
+fn prepare_close(s: S, today: String) -> Res<Preparation> {
+    with(&s, |c| semesters::prepare(c, &today))
+}
+
+/// Closing can't be undone, so nothing closes without a backup.
+#[tauri::command(async)]
+fn close_semester(s: S, input: CloseInput) -> Res<()> {
+    let pass = saved_passphrase(&s)?;
+    with(&s, |c| {
+        semesters::close(c, &input, |c| {
+            backup::create_automatic(c, &s.store, &pass, backup::BEFORE_CLOSING).map(drop)
+        })
+    })
+}
+
 // Enrollment
 
 #[tauri::command(async)]
@@ -349,7 +389,7 @@ fn check_removal(s: S, member: i64, today: String) -> Res<privacy::Standing> {
 
 #[tauri::command(async)]
 fn export_member(s: S, member: i64, format: FileKind, path: PathBuf, today: String) -> Res<String> {
-    with(&s, |c| {
+    printing(&s, |c| {
         privacy::export(c, &s.store, member, format, &today, |bytes| {
             write_new(&path, bytes)
         })
@@ -430,6 +470,11 @@ fn collect(s: S, input: CollectInput) -> Res<Collected> {
 }
 
 #[tauri::command(async)]
+fn collect_earlier(s: S, input: EarlierPayment) -> Res<i64> {
+    with(&s, |c| enrollment::collect_earlier(c, &input))
+}
+
+#[tauri::command(async)]
 fn correct_receipt(s: S, input: CorrectionInput) -> Res<i64> {
     with(&s, |c| enrollment::correct(c, &input))
 }
@@ -454,7 +499,7 @@ fn export_members(
     path: PathBuf,
     today: String,
 ) -> Res<String> {
-    with(&s, |c| {
+    printing(&s, |c| {
         membership::export(c, &s.store, session, format, &today, |bytes| {
             write_new(&path, bytes)
         })
@@ -591,7 +636,7 @@ fn export_balances(
 
 #[tauri::command(async)]
 fn issue_soc(s: S, session: i64, date: String, in_charge: InCharge) -> Res<Issued> {
-    with(&s, |c| soc::issue(c, &s.store, session, &date, &in_charge))
+    printing(&s, |c| soc::issue(c, &s.store, session, &date, &in_charge))
 }
 
 // Files on records
@@ -729,7 +774,7 @@ fn view_document(app: AppHandle, s: S, id: i64) -> Res<()> {
 
 #[tauri::command(async)]
 fn export_document(s: S, id: i64, path: PathBuf) -> Res<()> {
-    with(&s, |c| documents::export_document(c, &s.store, id, &path))
+    printing(&s, |c| documents::export_document(c, &s.store, id, &path))
 }
 
 #[tauri::command(async)]
@@ -904,13 +949,16 @@ fn backup_name(s: S) -> Res<String> {
 #[tauri::command(async)]
 fn create_backup(s: S, path: PathBuf) -> Res<backup::BackupFile> {
     let pass = saved_passphrase(&s)?;
-    with(&s, |c| backup::create(c, &s.store, &pass, "manual", &path))
+    printing(&s, |c| backup::create(c, &s.store, &pass, "manual", &path))
 }
 
 #[tauri::command(async)]
 fn restore_backup(s: S, path: PathBuf, passphrase: String) -> Res<backup::Restored> {
     let current = vault::load(&s.store)?;
     let mut b = unlocked(&s)?;
+    if let Some(c) = &b.conn {
+        semesters::view(c, None)?;
+    }
     let done = backup::restore(
         &mut b.conn,
         &s.store,
@@ -952,6 +1000,10 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         set_image,
         set_appearance,
         get_logo,
+        list_semesters,
+        view_semester,
+        prepare_close,
+        close_semester,
         fee_schedule,
         save_fee_schedule,
         list_members,
@@ -973,6 +1025,7 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         resume_session,
         end_session,
         collect,
+        collect_earlier,
         correct_receipt,
         undo_receipt,
         void_receipt,

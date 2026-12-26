@@ -20,6 +20,7 @@ import {
   showRow,
   type Tone,
   useAction,
+  useClosed,
   useSettings,
 } from "../ui";
 import { DocumentButtons } from "./Documents";
@@ -244,7 +245,23 @@ function SessionPage({ id, find, go }: { id: number; find: string | undefined; g
   const twice = s ? usedTwice(s) : [];
   return (
     <>
-      <PageTitle title="Enrollment">
+      <PageTitle
+        title="Enrollment"
+        prints={
+          s?.state === "ended" && (
+            <>
+              <Button
+                variant="default"
+                disabled={s.members === 0}
+                onClick={() => setDialog("export")}
+              >
+                Export members
+              </Button>
+              <Button onClick={() => setDialog("soc")}>Summary of Collection</Button>
+            </>
+          )
+        }
+      >
         {s?.state === "running" && (
           <>
             <Button
@@ -267,18 +284,6 @@ function SessionPage({ id, find, go }: { id: number; find: string | undefined; g
             <Button loading={busy} onClick={() => run(() => api.resumeSession(id))}>
               Resume
             </Button>
-          </>
-        )}
-        {s?.state === "ended" && (
-          <>
-            <Button
-              variant="default"
-              disabled={s.members === 0}
-              onClick={() => setDialog("export")}
-            >
-              Export members
-            </Button>
-            <Button onClick={() => setDialog("soc")}>Summary of Collection</Button>
           </>
         )}
       </PageTitle>
@@ -472,6 +477,7 @@ export const usedTwice = (s: SessionDetail) => [
 
 function FixButtons({ receipt: r, onFix }: { receipt: ReceiptRow; onFix: (f: Fixing) => void }) {
   const entry = r.entryId ?? 0;
+  if (useClosed()) return null;
   return (
     <Group gap={0} wrap="nowrap" justify="flex-end">
       <Button

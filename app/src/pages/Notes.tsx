@@ -25,6 +25,7 @@ import {
   Stats,
   showDate,
   today,
+  useClosed,
   useSorted,
 } from "../ui";
 import { MEMBER_ORDER, matching } from "./attendance";
@@ -89,6 +90,7 @@ function Home({
   first: number | null;
   find: string | undefined;
 }) {
+  const closed = useClosed();
   const day = today();
   const [seeing, setSeeing] = useState(first);
   const [undoing, setUndoing] = useState<number | null>(null);
@@ -114,9 +116,11 @@ function Home({
             ? "Enter how many members you expect, to set the limit on fee notes."
             : `The limit is ${p.capBp / 100}% of the ${p.expectedMembers} members you expect.`}
         </Text>
-        <Button size="compact-sm" variant="subtle" onClick={() => setLimiting(true)}>
-          {p.cap === null ? "Set the limit" : "Change the limit"}
-        </Button>
+        {!closed && (
+          <Button size="compact-sm" variant="subtle" onClick={() => setLimiting(true)}>
+            {p.cap === null ? "Set the limit" : "Change the limit"}
+          </Button>
+        )}
       </Group>
       <Tabs defaultValue={find ? "receipts" : "notes"} keepMounted={false}>
         <Tabs.List mb="md">
@@ -161,6 +165,7 @@ function List({
   day: string;
   onOpen: (id: number) => void;
 }) {
+  const closed = useClosed();
   const [typed, setTyped] = useState("");
   const [which, setWhich] = useState("open");
   const [all, setAll] = useState(false);
@@ -248,7 +253,7 @@ function List({
                     aria-label={`Note of ${n.name}, ${noteName(n)}`}
                     onClick={() => onOpen(n.id)}
                   >
-                    {n.status === "open" ? "Collect" : "See"}
+                    {n.status === "open" && !closed ? "Collect" : "See"}
                   </Button>
                 </Table.Td>
               </Table.Tr>

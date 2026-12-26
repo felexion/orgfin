@@ -47,6 +47,7 @@ export function MemberDataModal({
   if (removing) return <RemoveModal member={m} onClose={onClose} />;
   return (
     <FormModal
+      prints
       title={`Data of ${m.name}`}
       submit="Choose where to save"
       onClose={onClose}
@@ -199,8 +200,8 @@ export function PrivacyPanels({ ready }: { ready: boolean }) {
             Print the notice
           </Button>
           <Text size="xs" c="dimmed">
-            It was written with AI help and is not legal advice. Let someone qualified read it
-            before you rely on it.
+            Read it with your adviser or your university's Data Protection Officer before you post
+            it.
           </Text>
         </Stack>
       </Panel>

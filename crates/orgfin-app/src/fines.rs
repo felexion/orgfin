@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::common::{
-    audit, check_order, clean, now, open_semester, parse_date, required, rule, total, Res,
+    audit, check_order, clean, now, open_semester, parse_date, required, rule, term_label, total,
+    Res,
 };
 use crate::enrollment::{following, full_name, receipt_rows, running, ReceiptRow};
 use crate::text::php;
@@ -66,6 +67,15 @@ pub struct FinesRow {
     pub paid: i64,
 }
 
+/// Fines of closed semesters that are still owed.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EarlierFines {
+    pub events: Vec<Event>,
+    /// Only members who owe one, and only the marks they owe.
+    pub rows: Vec<FinesRow>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FinesSheet {
@@ -76,6 +86,7 @@ pub struct FinesSheet {
     pub receipts: Vec<ReceiptRow>,
     /// Follows the last fines receipt.
     pub next_receipt_no: Option<String>,
+    pub earlier: EarlierFines,
 }
 
 fn list_events(conn: &Connection, semester: i64) -> Res<Vec<Event>> {
@@ -98,18 +109,19 @@ fn list_events(conn: &Connection, semester: i64) -> Res<Vec<Event>> {
     Ok(rows)
 }
 
-pub fn sheet(conn: &Connection) -> Res<FinesSheet> {
-    let sem = open_semester(conn)?;
+/// Every member with their marks in the events of the semesters that `which`
+/// picks, by `d.semester_id`.
+fn member_rows(conn: &Connection, which: &str, semester: i64) -> Res<Vec<FinesRow>> {
     let mut marks: HashMap<i64, Vec<Mark>> = HashMap::new();
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(&format!(
         "SELECT f.member_id, f.id, f.fine_event_id, f.missed_sign_in, f.missed_sign_out, d.amount,
                 (SELECT COALESCE(SUM(p.amount), 0) FROM payment p WHERE p.fine_id = f.id), f.waived_reason,
                 (SELECT n.status FROM promissory_note_fine pf JOIN promissory_note n ON n.id = pf.promissory_note_id
                   WHERE pf.fine_id = f.id AND n.status <> 'void')
            FROM fine f JOIN fine_due d ON d.fine_id = f.id
-          WHERE d.semester_id = ?1 ORDER BY f.id",
-    )?;
-    for row in stmt.query_map([sem.id], |r| {
+          WHERE {which} ORDER BY f.id"
+    ))?;
+    for row in stmt.query_map([semester], |r| {
         let (amount, note): (i64, Option<String>) = (r.get(5)?, r.get(8)?);
         Ok((
             r.get::<_, i64>(0)?,
@@ -132,7 +144,7 @@ pub fn sheet(conn: &Connection) -> Res<FinesSheet> {
         let (member, mark) = row?;
         marks.entry(member).or_default().push(mark);
     }
-    let rows: Vec<FinesRow> = conn
+    let rows = conn
         .prepare(
             "SELECT id, student_id, last_name, first_name, middle_name, suffix, year_level,
                     (SELECT name FROM course WHERE id = course_id)
@@ -157,6 +169,58 @@ pub fn sheet(conn: &Connection) -> Res<FinesSheet> {
             })
         })?
         .collect::<Result<_, _>>()?;
+    Ok(rows)
+}
+
+/// What is still owed from the semesters before this one. A fine on a
+/// promissory note is paid through the note.
+fn earlier(conn: &Connection, sem: i64) -> Res<EarlierFines> {
+    let mut rows = member_rows(
+        conn,
+        "d.semester_id IN (SELECT id FROM semester WHERE status = 'closed'
+                              AND starts_on < (SELECT starts_on FROM semester WHERE id = ?1))",
+        sem,
+    )?;
+    for r in &mut rows {
+        r.marks.retain(|m| m.amount > m.paid && m.note.is_none());
+        r.charged = r.marks.iter().map(|m| m.amount).sum();
+        r.paid = r.marks.iter().map(|m| m.paid).sum();
+    }
+    rows.retain(|r| !r.marks.is_empty());
+    let events = conn
+        .prepare(
+            "SELECT e.id, e.name, e.held_on, e.rate_per_miss, s.term, y.label
+               FROM fine_event e JOIN semester s ON s.id = e.semester_id
+               JOIN academic_year y ON y.id = s.academic_year_id
+              WHERE s.status = 'closed' ORDER BY e.held_on, e.id",
+        )?
+        .query_map([], |r| {
+            Ok(Event {
+                id: r.get(0)?,
+                name: format!(
+                    "{} ({}, AY {})",
+                    r.get::<_, String>(1)?,
+                    term_label(&r.get::<_, String>(4)?),
+                    r.get::<_, String>(5)?
+                ),
+                date: r.get(2)?,
+                rate: r.get(3)?,
+                recorded: 0,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .filter(|e| {
+            rows.iter()
+                .any(|r| r.marks.iter().any(|m| m.event_id == e.id))
+        })
+        .collect();
+    Ok(EarlierFines { events, rows })
+}
+
+pub fn sheet(conn: &Connection) -> Res<FinesSheet> {
+    let sem = open_semester(conn)?;
+    let rows = member_rows(conn, "d.semester_id = ?1", sem.id)?;
     let receipts = receipt_rows(
         conn,
         "c.semester_id = ?1 AND EXISTS (SELECT 1 FROM payment p
@@ -171,6 +235,14 @@ pub fn sheet(conn: &Connection) -> Res<FinesSheet> {
             .find(|r| r.status != "reversed")
             .and_then(|r| following(&r.receipt_no)),
         receipts,
+        earlier: match crate::semesters::viewed(conn)? {
+            // Those are collected in the current semester.
+            Some(_) => EarlierFines {
+                events: vec![],
+                rows: vec![],
+            },
+            None => earlier(conn, sem.id)?,
+        },
     })
 }
 

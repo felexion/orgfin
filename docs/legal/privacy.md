@@ -1,11 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Privacy Notice of the app
 
-Version 1, December 24, 2026
-
-::: warning A draft, not legal advice
-This text was drafted with AI help and no lawyer has reviewed it yet.
-:::
+Version 1, December 26, 2026
 
 This notice is about the OrgFin app and the people who make it. What an organization does with its members' details is in that organization's own notice, which OrgFin can [print](/manual/settings#privacy) from **Settings**, under **Privacy**.
 

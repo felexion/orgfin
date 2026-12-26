@@ -57,6 +57,7 @@ export default defineConfig({
           { text: "Resolutions and budgets", link: "/manual/budgets" },
           { text: "Expenses and the DV", link: "/manual/expenses" },
           { text: "Liquidation", link: "/manual/liquidation" },
+          { text: "Close a semester", link: "/manual/semesters" },
           { text: "Backup and restore", link: "/manual/backup" },
           { text: "Settings", link: "/manual/settings" },
           { text: "Fix a problem", link: "/manual/problems" },
