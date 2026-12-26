@@ -24,6 +24,7 @@ const ORDER = [
   "fines",
   "notes",
   "income",
+  "projects",
   "budgets",
   "expenses",
   "liquidation",

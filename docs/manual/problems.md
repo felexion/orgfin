@@ -25,6 +25,7 @@ If the passphrase is lost and you can no longer open the books, the backups cann
 | An enrollment payment | [Correct or undo it](/manual/enrollment#fix-a-payment) |
 | Attendance or a fine | [Fix it on Events and fines](/manual/fines#fix-a-mistake) |
 | A budget | [Undo it](/manual/budgets#fix-a-budget) |
+| An adopted development plan | [Reopen it](/manual/projects#change-an-adopted-plan) |
 | A DV that was issued | [Cancel it](/manual/expenses#cancel-an-expense) and make a corrected copy |
 | Receipts or a liquidation report | [Open the receipts again](/manual/liquidation#fix-a-mistake) |
 | Bank interest, tax or a charge | [Undo it](/manual/income#undo-an-entry) and record it again |

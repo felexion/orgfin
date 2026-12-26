@@ -69,7 +69,7 @@ const ORDER: Stage[] = [
 
 const LIQUIDATING: Stage[] = ["receipts_in", "liquidated", "closed"];
 
-const StageBadge = ({ stage }: { stage: Stage }) => (
+export const StageBadge = ({ stage }: { stage: Stage }) => (
   <Chip tone={STAGES[stage][1]}>{STAGES[stage][0]}</Chip>
 );
 
@@ -163,7 +163,7 @@ export function Expenses({ go }: { go: Go }) {
       {projects.data?.length === 0 && (
         <Alert mb="md">
           An expense belongs to a project.{" "}
-          <Anchor component="button" size="sm" onClick={() => go("resolutions")}>
+          <Anchor component="button" size="sm" onClick={() => go("projects")}>
             Add the project first
           </Anchor>
           , with its resolution and budget.

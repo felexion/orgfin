@@ -64,7 +64,7 @@ Planned on December 24, 2026. It ships in seven parts, each as its own test vers
 2. **Closing a semester** (`v0.3.0-alpha.2`, built): a checklist, leftover balances to Funds from the Previous Semester, and the next semester's setup. Old semesters stay readable. Unpaid notes and fines stay with the member.
 3. **Spending** (`v0.3.0-alpha.3`, built): reimbursements with a Reimbursement Expense Receipt and an Acknowledgement Receipt, spending above the release with a second DV, and petty cash with vouchers.
 4. **Cash and statements** (`v0.3.0-alpha.4`, built): cash counts on any day, bank reconciliation, bank interest and charges, a receipt booklet tracker, and the Statement of Cash Flows and Fund Movement Report for any dates. Also here: semesters and school years that end when the treasurer says so, with no planned date.
-5. **Reports:** the development plan with budget against actual, an audit packet for each resolution, and a report for meetings.
+5. **Reports** (`v0.3.0-alpha.5`, built): the development plan with its printed form, budget against actual for each project, an audit packet for each resolution, and a filled-in report for meetings.
 6. **Turnover and deadlines:** turning over to the next officers with a printed report, a calendar of deadlines with `.ics` export, and more reminders.
 7. **App:** updates that install themselves when you allow it, and macOS and Linux builds, best effort.
 

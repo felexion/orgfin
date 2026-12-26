@@ -11,6 +11,7 @@ use std::time::Duration;
 use base64::prelude::{Engine, BASE64_STANDARD};
 
 use orgfin_app::booklets::{self, BookletInput, Booklets};
+use orgfin_app::budgets::{budgets, ProjectBudget};
 use orgfin_app::cash::{self, IncomeInput, JournalEntry, OpeningInput, TransferInput};
 use orgfin_app::checks::{self, BankInput, CheckInput, Checks, Sheet};
 use orgfin_app::clearance::{self, Scope, Standing};
@@ -26,12 +27,15 @@ use orgfin_app::files::{self, RecordFile, Target};
 use orgfin_app::fines::{self, EventInput, FinesPayment, FinesSheet, MarkInput};
 use orgfin_app::fines_import::{self, ImportInput, Imported, Layout, Preview};
 use orgfin_app::liquidation::{self, Liquidation, LiquidationDetail, ReceiptInput};
+use orgfin_app::meeting::{self, Report};
 use orgfin_app::membership::{self, FileKind};
 use orgfin_app::notes::{self, NoteInput, NotePayment, NotesBook, Route};
 use orgfin_app::notes_import::{self, NotesImport, NotesImported, NotesLayout, NotesPreview};
 use orgfin_app::overview::{self, Overview};
+use orgfin_app::packet::{self, Packet};
 use orgfin_app::papers;
 use orgfin_app::petty::{self, FundingInput, GiveBackInput, PettyCash, VoucherInput};
+use orgfin_app::plan::{self, ItemInput, Plan};
 use orgfin_app::privacy::{self, Privacy};
 use orgfin_app::resolutions::{
     self, AllocationInput, AllocationRow, Project, ProjectInput, Resolution, ResolutionInput,
@@ -41,7 +45,7 @@ use orgfin_app::settings::{
     self, Appearance, FundInput, LocationInput, Settings, SettingsInput, SetupInput,
 };
 use orgfin_app::soc;
-use orgfin_app::statements::{self, Statement, Statements};
+use orgfin_app::statements::{self, Period, Statement, Statements};
 use orgfin_app::store::write_new;
 use orgfin_app::{backup, lock, Res, Store};
 use rusqlite::Connection;
@@ -721,6 +725,76 @@ fn create_project(s: S, input: ProjectInput) -> Res<i64> {
     with(&s, |c| resolutions::create_project(c, &input))
 }
 
+/// Budget against actual, for every project of the semester.
+#[tauri::command(async)]
+fn list_budgets(s: S) -> Res<Vec<ProjectBudget>> {
+    with(&s, |c| budgets(c, None))
+}
+
+// Development plan
+
+#[tauri::command(async)]
+fn get_plan(s: S) -> Res<Plan> {
+    with(&s, |c| plan::plan(c))
+}
+
+#[tauri::command(async)]
+fn save_plan_item(s: S, input: ItemInput) -> Res<i64> {
+    with(&s, |c| plan::save_item(c, &input))
+}
+
+/// Returns whether the project stayed on record without a planned budget.
+#[tauri::command(async)]
+fn remove_plan_item(s: S, id: i64) -> Res<bool> {
+    with(&s, |c| plan::remove_item(c, id))
+}
+
+#[tauri::command(async)]
+fn rename_committee(s: S, from: String, to: String) -> Res<()> {
+    with(&s, |c| plan::rename_committee(c, &from, &to))
+}
+
+/// Returns the warnings. With `commit` false it only checks.
+#[tauri::command(async)]
+fn adopt_plan(s: S, date: String, resolution: Option<i64>, commit: bool) -> Res<Vec<String>> {
+    with(&s, |c| plan::adopt(c, &date, resolution, commit))
+}
+
+#[tauri::command(async)]
+fn reopen_plan(s: S, date: String, reason: String) -> Res<()> {
+    with(&s, |c| plan::reopen(c, &date, &reason))
+}
+
+#[tauri::command(async)]
+fn preview_plan(app: AppHandle, s: S, date: String) -> Res<()> {
+    let pdf = with(&s, |c| plan::preview(c, &s.store, &date))?;
+    view(&app, &s.store, "DRAFT development plan", "pdf", &pdf)
+}
+
+#[tauri::command(async)]
+fn issue_plan(s: S, date: String, in_charge: InCharge) -> Res<Issued> {
+    printing(&s, |c| plan::issue(c, &s.store, &date, &in_charge))
+}
+
+// Audit packets
+
+#[tauri::command(async)]
+fn packet_contents(s: S, resolution: i64) -> Res<Packet> {
+    with(&s, |c| packet::contents(c, resolution))
+}
+
+#[tauri::command(async)]
+fn view_packet(app: AppHandle, s: S, resolution: i64, today: String) -> Res<()> {
+    let (name, pdf) = with(&s, |c| packet::build(c, &s.store, resolution, &today))?;
+    view(&app, &s.store, &name, "pdf", &pdf)
+}
+
+#[tauri::command(async)]
+fn export_packet(s: S, resolution: i64, today: String, path: PathBuf) -> Res<()> {
+    let (_, pdf) = with(&s, |c| packet::build(c, &s.store, resolution, &today))?;
+    write_new(&path, &pdf)
+}
+
 #[tauri::command(async)]
 fn list_allocations(s: S) -> Res<Vec<AllocationRow>> {
     with(&s, |c| resolutions::list_allocations(c))
@@ -988,6 +1062,33 @@ fn issue_statement(
     })
 }
 
+/// The days since the last report for a meeting.
+#[tauri::command(async)]
+fn meeting_period(s: S, today: String) -> Res<Period> {
+    with(&s, |c| meeting::since(c, &today))
+}
+
+#[tauri::command(async)]
+fn get_meeting_report(s: S, from: String, to: String, today: String) -> Res<Report> {
+    with(&s, |c| meeting::report(c, &from, &to, &today))
+}
+
+#[tauri::command(async)]
+fn issue_meeting_report(
+    s: S,
+    meeting: String,
+    from: String,
+    to: String,
+    date: String,
+    today: String,
+    in_charge: InCharge,
+) -> Res<Issued> {
+    printing(&s, |c| {
+        let days = (from.as_str(), to.as_str());
+        meeting::issue(c, &s.store, &meeting, days, &date, &today, &in_charge)
+    })
+}
+
 // Updates
 
 /// The only command that uses the internet, and only when someone asks.
@@ -1198,6 +1299,18 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         save_resolution,
         list_projects,
         create_project,
+        list_budgets,
+        get_plan,
+        save_plan_item,
+        remove_plan_item,
+        rename_committee,
+        adopt_plan,
+        reopen_plan,
+        preview_plan,
+        issue_plan,
+        packet_contents,
+        view_packet,
+        export_packet,
         list_allocations,
         allocate,
         reverse_allocation,
@@ -1242,6 +1355,9 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         list_statements,
         get_statement,
         issue_statement,
+        meeting_period,
+        get_meeting_report,
+        issue_meeting_report,
         check_updates,
         open_web,
         read_license,

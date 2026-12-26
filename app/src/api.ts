@@ -159,8 +159,8 @@ export interface Booklets {
   loose: { receiptNo: string; date: string; payer: string }[];
 }
 
-/** Statement of Cash Flows, or Fund Movement Report. */
-export type StatementKind = "SCF" | "FM";
+/** Statement of Cash Flows, Fund Movement Report, or the report for a meeting. */
+export type StatementKind = "SCF" | "FM" | "MR";
 
 export interface Period {
   label: string;
@@ -215,6 +215,7 @@ export interface Statements {
     from: string;
     to: string;
     voided: boolean;
+    meeting: Text;
   }[];
 }
 
@@ -426,6 +427,88 @@ export interface ProjectInput {
 export interface Project extends ProjectInput {
   id: number;
   funds: { fundId: number; fund: string; allocated: number; spent: number; remaining: number }[];
+}
+
+/** Budget against actual. */
+export interface ProjectBudget {
+  id: number;
+  name: string;
+  committee: Text;
+  kind: "activity" | "petty_cash";
+  /** On the development plan, or added later. */
+  planned: boolean;
+  budget: number;
+  released: number;
+  returned: number;
+  liquidated: number;
+  /** Below zero when overspent. */
+  left: number;
+  /** What of it is still set aside. The rest is back in its fund. */
+  setAside: number;
+}
+
+export interface PlanLine {
+  particulars: string;
+  quantityMilli: number | null;
+  unitCost: number | null;
+  amount: number;
+}
+
+export interface PlanItemInput extends ProjectInput {
+  id: number | null;
+  committee: Text;
+  lines: PlanLine[];
+  contingency: boolean;
+  shares: Share[];
+}
+
+export interface PlanItem extends ProjectInput {
+  id: number;
+  committee: Text;
+  lines: PlanLine[];
+  contingency: number;
+  shares: Share[];
+  total: number;
+}
+
+export interface Plan {
+  adoptedOn: Text;
+  resolution: Text;
+  document: Issued | null;
+  committees: string[];
+  items: PlanItem[];
+  funds: { id: number; name: string; planned: number; cash: number }[];
+  total: number;
+}
+
+export interface Packet {
+  parts: { what: string; name: string }[];
+  missing: string[];
+  notes: string[];
+}
+
+export interface MeetingReport {
+  from: string;
+  to: string;
+  cash: CashFlow;
+  funds: FundMovement[];
+  budgets: ProjectBudget[];
+  open: {
+    id: number;
+    project: string;
+    dvNumber: Text;
+    amount: number;
+    stage: Stage;
+    due: Text;
+    overdue: boolean;
+  }[];
+  notes: {
+    kind: "fee" | "fines";
+    count: number;
+    amount: number;
+    overdue: number;
+    overdueAmount: number;
+  }[];
 }
 
 export interface AllocationInput {
@@ -1202,6 +1285,22 @@ export const api = {
   saveResolution: (input: ResolutionInput) => invoke<number>("save_resolution", { input }),
   projects: () => invoke<Project[]>("list_projects"),
   createProject: (input: ProjectInput) => invoke<number>("create_project", { input }),
+  budgets: () => invoke<ProjectBudget[]>("list_budgets"),
+  plan: () => invoke<Plan>("get_plan"),
+  savePlanItem: (input: PlanItemInput) => invoke<number>("save_plan_item", { input }),
+  /** True when the project stayed on record without a planned budget. */
+  removePlanItem: (id: number) => invoke<boolean>("remove_plan_item", { id }),
+  renameCommittee: (from: string, to: string) => invoke<void>("rename_committee", { from, to }),
+  adoptPlan: (date: string, resolution: number | null, commit: boolean) =>
+    invoke<string[]>("adopt_plan", { date, resolution, commit }),
+  reopenPlan: (date: string, reason: string) => invoke<void>("reopen_plan", { date, reason }),
+  previewPlan: (date: string) => invoke<void>("preview_plan", { date }),
+  issuePlan: (date: string, inCharge: InCharge) => invoke<Issued>("issue_plan", { date, inCharge }),
+  packet: (resolution: number) => invoke<Packet>("packet_contents", { resolution }),
+  viewPacket: (resolution: number, today: string) =>
+    invoke<void>("view_packet", { resolution, today }),
+  exportPacket: (resolution: number, today: string, path: string) =>
+    invoke<void>("export_packet", { resolution, today, path }),
   allocations: () => invoke<AllocationRow[]>("list_allocations"),
   allocate: (input: AllocationInput, commit: boolean) =>
     invoke<string[]>("allocate", { input, commit }),
@@ -1301,6 +1400,17 @@ export const api = {
       from,
       to,
     }),
+  meetingPeriod: (today: string) => invoke<Period>("meeting_period", { today }),
+  meetingReport: (from: string, to: string, today: string) =>
+    invoke<MeetingReport>("get_meeting_report", { from, to, today }),
+  issueMeetingReport: (
+    meeting: string,
+    from: string,
+    to: string,
+    date: string,
+    today: string,
+    inCharge: InCharge,
+  ) => invoke<Issued>("issue_meeting_report", { meeting, from, to, date, today, inCharge }),
   issueStatement: (
     kind: StatementKind,
     from: string,

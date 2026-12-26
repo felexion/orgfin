@@ -44,13 +44,15 @@ A **restricted** fund can be budgeted or spent only when a resolution is marked 
 
 ## Budgets are not cash
 
-A budget sets aside part of a fund for a project, by a resolution. No money moves. The **Funds** screen shows three figures for each fund:
+A budget sets aside part of a fund for a project, by the adopted development plan or by a resolution. No money moves. The **Funds** screen shows three figures for each fund:
 
 - **Cash**: what the fund holds.
 - **Budgeted, not yet spent**: what is set aside for projects.
 - **Free to budget**: the first minus the second.
 
-If a resolution budgets more than a fund holds, OrgFin warns and lets you go on, because the body has already decided. The strict check comes later: a Disbursement Voucher can't be issued when a fund it charges is short.
+The [development plan](/manual/projects) sets many budgets at once. It releases nothing: each project still needs its own resolution before its DV.
+
+If the plan or a resolution budgets more than a fund holds, OrgFin warns and lets you go on, because the body has already decided. The strict check comes later: a Disbursement Voucher can't be issued when a fund it charges is short.
 
 ## From resolution to released cash
 
@@ -80,6 +82,8 @@ The first payment must be at least 40% of what the member is charged. The fees s
 ## Statements come from the journal
 
 The Statement of Cash Flows and the Fund Movement Report are added up from the same entries as the balances, for any days. Nothing in them is typed. The first groups the entries by where the money came from and which project it paid. The second groups them by fund. Their ending totals are always equal.
+
+The Treasurer's Report for a meeting uses the same totals, and adds the budgets, open expenses and unpaid notes.
 
 A cash count or passbook check is kept beside the books and never changes them. The statement uses one only if nothing was recorded in that place afterwards, so an old count can't stand for new money.
 

@@ -12,12 +12,12 @@ All names, numbers and amounts in the pictures are invented.
 3. [Take enrollment payments](/manual/enrollment) and print the member list.
 4. [Record attendance at events](/manual/fines) and collect the fines.
 5. [Record other income](/manual/income) and deposit the cash in the bank.
-6. [Record resolutions, projects and budgets](/manual/budgets).
+6. [Write the development plan](/manual/projects), then [record the resolutions](/manual/budgets) that release its budgets.
 7. [Spend money](/manual/expenses): prepare the expense, issue the Disbursement Voucher (DV), and release the cash.
 8. [Liquidate it](/manual/liquidation): enter the receipts, take back the unspent cash, and issue the report.
 9. [Use petty cash](/manual/petty) for small purchases.
 10. [Count the cash and check the passbook](/manual/counts), and record the bank's interest and charges.
-11. [Make the Statement of Cash Flows](/manual/statements) for a meeting, a quarter or the semester.
+11. [Make the Statement of Cash Flows](/manual/statements) for a quarter or the semester, and the [Treasurer's Report](/manual/statements#report-at-a-meeting) for a meeting.
 12. [End the semester or the school year](/manual/semesters) and open the next one.
 
 ## The Overview page
@@ -78,6 +78,9 @@ The sign-in keeps other people out of the app window. It does not encrypt the bo
 | PCV | Petty Cash Voucher, for small purchases from petty cash |
 | SCF | Statement of Cash Flows, which shows what was received and paid in a period |
 | FM | Fund Movement Report, with the same period fund by fund |
+| DP | The printed development plan |
+| MR | Treasurer's Report, a short report for a meeting |
+| Audit packet | One PDF with all the papers of a resolution |
 | ML | A numbered member list |
 | MD | A numbered copy of one member's data |
 | MPN | The privacy notice that the organization gives to members |

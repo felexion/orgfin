@@ -448,8 +448,10 @@ pub struct Period {
 #[serde(rename_all = "camelCase")]
 pub struct Issue {
     pub document_id: i64,
-    /// `SCF` or `FM`.
+    /// `SCF`, `FM`, or `MR` for the report to a meeting.
     pub kind: String,
+    /// The meeting a report was for.
+    pub meeting: Option<String>,
     pub number: String,
     pub date: String,
     pub from: String,
@@ -491,7 +493,7 @@ pub fn statements(conn: &Connection, today: &str) -> Res<Statements> {
     );
     let issued = conn
         .prepare(
-            "SELECT d.id, d.doc_type, d.number, d.issued_on, p.from_on, p.to_on, d.status = 'void'
+            "SELECT d.id, d.doc_type, d.number, d.issued_on, p.from_on, p.to_on, d.status = 'void', p.meeting
                FROM period_statement p JOIN document d ON d.id = p.document_id
               WHERE p.semester_id = ?1 ORDER BY d.id DESC",
         )?
@@ -504,6 +506,7 @@ pub fn statements(conn: &Connection, today: &str) -> Res<Statements> {
                 from: r.get(4)?,
                 to: r.get(5)?,
                 voided: r.get(6)?,
+                meeting: r.get(7)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -553,6 +556,33 @@ pub fn issue(
     if kind != "SCF" && kind != "FM" {
         return Err(rule("There is no such statement."));
     }
+    issue_with(
+        conn,
+        store,
+        (kind, None),
+        (from, to),
+        date,
+        in_charge,
+        |_, s| {
+            Ok(if kind == "SCF" {
+                cash_data(&s.cash)
+            } else {
+                fund_data(&s.funds)
+            })
+        },
+    )
+}
+
+/// Issues a paper about a period. `fill` gives what only this kind prints.
+pub(crate) fn issue_with(
+    conn: &mut Connection,
+    store: &Store,
+    (kind, meeting): (&str, Option<&str>),
+    (from, to): (&str, &str),
+    date: &str,
+    in_charge: &InCharge,
+    fill: impl FnOnce(&Connection, &Statement) -> Res<Value>,
+) -> Res<Issued> {
     let tx = conn.transaction()?;
     let sem = open_semester(&tx)?;
     let s = statement(&tx, from, to)?;
@@ -561,8 +591,8 @@ pub fn issue(
         .query_row(
             "SELECT d.id FROM period_statement p JOIN document d ON d.id = p.document_id
               WHERE p.semester_id = ?1 AND d.doc_type = ?2 AND p.from_on = ?3 AND p.to_on = ?4
-                AND d.status <> 'void'",
-            params![sem.id, kind, from, to],
+                AND p.meeting IS ?5 AND d.status <> 'void'",
+            params![sem.id, kind, from, to, meeting],
             |r| r.get(0),
         )
         .optional()?;
@@ -574,11 +604,7 @@ pub fn issue(
         )?;
     }
     let doc = documents::issue(&tx, store, kind, &sem, date, old, |number| {
-        let mut data = if kind == "SCF" {
-            cash_data(&s.cash)
-        } else {
-            fund_data(&s.funds)
-        };
+        let mut data = fill(&tx, &s)?;
         data["number"] = json!(number);
         data["date"] = json!(long_date(date));
         data["semester"] = json!(semester_label(&tx, &sem)?);
@@ -594,8 +620,8 @@ pub fn issue(
         Ok(data)
     })?;
     tx.execute(
-        "INSERT INTO period_statement (document_id, semester_id, from_on, to_on) VALUES (?1, ?2, ?3, ?4)",
-        params![doc.document_id, sem.id, from, to],
+        "INSERT INTO period_statement (document_id, semester_id, from_on, to_on, meeting) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![doc.document_id, sem.id, from, to, meeting],
     )?;
     audit(
         &tx,
@@ -610,7 +636,7 @@ pub fn issue(
 }
 
 /// Amounts taken away print in parentheses, as accountants write them.
-fn signed(amount: i64) -> String {
+pub(crate) fn signed(amount: i64) -> String {
     if amount < 0 {
         format!("({})", php(-amount))
     } else {
@@ -618,7 +644,7 @@ fn signed(amount: i64) -> String {
     }
 }
 
-fn cash_data(c: &CashFlow) -> Value {
+pub(crate) fn cash_data(c: &CashFlow) -> Value {
     let rows = |rows: &[Row]| -> Vec<Value> {
         rows.iter()
             .map(|r| {
@@ -668,7 +694,7 @@ fn cash_data(c: &CashFlow) -> Value {
     })
 }
 
-fn fund_data(funds: &[FundMovement]) -> Value {
+pub(crate) fn fund_data(funds: &[FundMovement]) -> Value {
     let sum = |f: fn(&FundMovement) -> i64| signed(funds.iter().map(f).sum());
     json!({
         "funds": funds.iter().map(|f| json!({
