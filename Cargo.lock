@@ -4088,13 +4088,14 @@ dependencies = [
 
 [[package]]
 name = "orgfin-app"
-version = "0.3.0-alpha.4"
+version = "0.3.0-alpha.5"
 dependencies = [
  "age",
  "argon2",
  "calamine",
  "chrono",
  "getrandom 0.3.4",
+ "hayro-syntax",
  "hex",
  "imagesize",
  "orgfin-db",
@@ -4114,7 +4115,7 @@ dependencies = [
 
 [[package]]
 name = "orgfin-db"
-version = "0.3.0-alpha.4"
+version = "0.3.0-alpha.5"
 dependencies = [
  "rusqlite",
  "rusqlite_migration",
@@ -4122,7 +4123,7 @@ dependencies = [
 
 [[package]]
 name = "orgfin-desktop"
-version = "0.3.0-alpha.4"
+version = "0.3.0-alpha.5"
 dependencies = [
  "base64 0.22.1",
  "chrono",

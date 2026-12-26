@@ -36,6 +36,7 @@ pub const MIGRATION_SCRIPTS: &[&str] = &[
     include_str!("../migrations/0009_closing.sql"),
     include_str!("../migrations/0010_spending.sql"),
     include_str!("../migrations/0011_statements.sql"),
+    include_str!("../migrations/0012_plan.sql"),
 ];
 
 /// The script after which expenses that are already closed return their

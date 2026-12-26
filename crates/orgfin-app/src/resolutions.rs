@@ -548,6 +548,11 @@ pub fn reverse_allocation(conn: &mut Connection, id: i64, date: &str, reason: &s
             "Undo this on the Petty Cash page. Cash moved with it.",
         ));
     }
+    if kind == "dev_plan" {
+        return Err(rule(
+            "Reopen the development plan on the Projects page instead.",
+        ));
+    }
     let closed: bool = tx.query_row(
         "SELECT ?1 = 'closeout' OR EXISTS (
              SELECT 1 FROM expense x JOIN allocation_line l ON l.project_id = x.project_id
