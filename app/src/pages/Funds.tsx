@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Stack, Table } from "@mantine/core";
+import { Button, Stack, Table } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
+import type { Go } from "../App";
 import { api } from "../api";
 import { php, sum } from "../money";
 import { Chip, Loaded, Money, PageTitle, Panel, Stats, today } from "../ui";
 
-export function Funds() {
+export function Funds({ go }: { go: Go }) {
   const day = today();
   const query = useQuery({ queryKey: ["overview", day], queryFn: () => api.overview(day) });
   return (
     <>
-      <PageTitle title="Funds" />
+      <PageTitle
+        title="Funds"
+        prints={
+          <Button variant="default" onClick={() => go("statements", undefined, "FM")}>
+            Report for a period
+          </Button>
+        }
+      />
       <Loaded query={query}>
         {(o) => (
           <Stack gap="md">

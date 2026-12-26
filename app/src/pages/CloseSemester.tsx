@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Closing a semester: what is left to do, the last cash count, and the next
-// semester. Nothing is saved before the last step.
+// Ending a semester or a school year: what is left to do, the last cash count,
+// and the next semester. Nothing is saved before the last step.
 
 import { Alert, Button, Group, Select, Stack, Stepper, Table, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
@@ -11,7 +11,9 @@ import { php, sum } from "../money";
 import {
   Chip,
   DateField,
+  dayAfter,
   done,
+  IF_KNOWN,
   Loaded,
   later,
   Money,
@@ -33,10 +35,13 @@ import { useOfficer } from "./NotesForms";
 const STEPS = ["Checklist", "Cash count", "Next semester", "Fees", "Close"];
 
 export function CloseSemester({
+  schoolYear,
   go,
   hasPassphrase,
   onCancel,
 }: {
+  /** Ends the school year too, so that the next semester starts a new one. */
+  schoolYear: boolean;
   go: Go;
   hasPassphrase: boolean;
   onCancel: () => void;
@@ -49,14 +54,22 @@ export function CloseSemester({
   const settings = useSettings().data;
   return (
     <>
-      <PageTitle title="Close the semester">
+      <PageTitle title={schoolYear ? "End the school year" : "End the semester"}>
         <Button variant="default" onClick={onCancel}>
           Not now
         </Button>
       </PageTitle>
       <Loaded query={query}>
         {(p) =>
-          settings && <Wizard plan={p} settings={settings} go={go} hasPassphrase={hasPassphrase} />
+          settings && (
+            <Wizard
+              schoolYear={schoolYear}
+              plan={p}
+              settings={settings}
+              go={go}
+              hasPassphrase={hasPassphrase}
+            />
+          )
         }
       </Loaded>
     </>
@@ -74,11 +87,13 @@ interface Place extends CashCounted {
 }
 
 function Wizard({
+  schoolYear,
   plan: p,
   settings,
   go,
   hasPassphrase,
 }: {
+  schoolYear: boolean;
   plan: Preparation;
   settings: Settings;
   go: Go;
@@ -87,25 +102,27 @@ function Wizard({
   const treasurer = useOfficer("treasurer");
   const [step, setStep] = useState(0);
   const [counts, setCounts] = useState<Record<number, Place>>({});
-  const [term, setTerm] = useState(p.next.semester.term);
+  const now = settings.semester.term;
+  const [term, setTerm] = useState(schoolYear ? "1" : now === "1" ? "2" : "summer");
   const [year, setYear] = useState(p.followingYear);
-  const [dates, setDates] = useState({ startsOn: "", endsOn: "", enrollmentEndsOn: "" });
   const [expected, setExpected] = useState(p.next.expectedMembers);
   const [fees, setFees] = useState<Draft[]>(() => p.next.fees.map((f) => draft(f)));
   const [date, setDate] = useState(later(p.lastEntry ?? "", today()));
+  const [dates, setDates] = useState({
+    // After this semester ends and, for a new school year, not before that starts.
+    startsOn: later(
+      dayAfter(later(date, settings.semester.startsOn)),
+      schoolYear ? p.followingYear.startsOn : "",
+    ),
+    endsOn: "",
+    enrollmentEndsOn: "",
+  });
   const [by, setBy] = useState<string | null>(null);
   const { busy, error, run } = useAction();
   const [wrong, setWrong] = useState<string | null>(null);
 
-  const now = settings.semester.term;
-  const newYear = term === "1";
-  const terms = [
-    ...(now === "1" ? [["2", "2nd semester"]] : []),
-    ...(now !== "summer" ? [["summer", "Summer"]] : []),
-    ["1", "1st semester of the next academic year"],
-  ].map(([value = "", label = ""]) => ({ value, label }));
   const label = `${{ "1": "1st semester", "2": "2nd semester" }[term] ?? "Summer"}, AY ${
-    newYear ? year.label : settings.academicYear.label
+    schoolYear ? year.label : settings.academicYear.label
   }`;
   const stopped = !hasPassphrase || p.checks.some((c) => c.level === "stop");
   const last = step === STEPS.length - 1;
@@ -123,7 +140,8 @@ function Wizard({
     if (step === 2) {
       if (dates.startsOn <= settings.semester.startsOn)
         return "The next semester has to start after this one did.";
-      if (dates.endsOn <= dates.startsOn) return "The semester has to end after it starts.";
+      if (dates.endsOn && dates.endsOn <= dates.startsOn)
+        return "The semester has to end after it starts.";
     }
     if (step === 3) {
       try {
@@ -155,7 +173,7 @@ function Wizard({
               note: counts[x.locationId]?.note ?? null,
             })),
             next: {
-              academicYear: newYear ? year : settings.academicYear,
+              academicYear: schoolYear ? year : settings.academicYear,
               semester: { term, ...dates },
               expectedMembers: expected,
               fees: toFees(fees),
@@ -163,7 +181,7 @@ function Wizard({
           }),
         );
         if (ok) {
-          done(`The semester is closed. ${label} is open.`);
+          done(`The ${schoolYear ? "school year" : "semester"} has ended. ${label} is open.`);
           go("overview");
         }
       }}
@@ -262,14 +280,24 @@ function Wizard({
         )}
         {step === 2 && (
           <>
-            <Select
-              label="Next semester"
-              allowDeselect={false}
-              data={terms}
-              value={term}
-              onChange={(v) => v && setTerm(v)}
-            />
-            {newYear && (
+            {now === "1" && !schoolYear && (
+              <Select
+                label="Next semester"
+                allowDeselect={false}
+                data={[
+                  { value: "2", label: "2nd semester" },
+                  { value: "summer", label: "Summer" },
+                ]}
+                value={term}
+                onChange={(v) => v && setTerm(v)}
+              />
+            )}
+            {(now !== "1" || schoolYear) && (
+              <Text size="sm">
+                Next: <b>{label}</b>
+              </Text>
+            )}
+            {schoolYear && (
               <>
                 <Group grow align="flex-start">
                   <TextField
@@ -287,8 +315,9 @@ function Wizard({
                   />
                   <DateField
                     label="Year ends"
-                    required
-                    value={year.endsOn}
+                    description={IF_KNOWN}
+                    inputWrapperOrder={["label", "input", "description"]}
+                    value={year.endsOn ?? ""}
                     onChange={(endsOn) => setYear({ ...year, endsOn })}
                   />
                 </Group>
@@ -303,13 +332,16 @@ function Wizard({
             <Group grow align="flex-start">
               <DateField
                 label="Semester starts"
+                description="Leave this if you don't know yet"
+                inputWrapperOrder={["label", "input", "description"]}
                 required
                 value={dates.startsOn}
                 onChange={(startsOn) => setDates({ ...dates, startsOn })}
               />
               <DateField
                 label="Semester ends"
-                required
+                description={IF_KNOWN}
+                inputWrapperOrder={["label", "input", "description"]}
                 value={dates.endsOn}
                 onChange={(endsOn) => setDates({ ...dates, endsOn })}
               />
@@ -385,10 +417,11 @@ function Wizard({
               </Table>
             </Panel>
             <Text size="sm">
-              Next: <b>{label}</b>, {showDate(dates.startsOn)} to {showDate(dates.endsOn)}.
+              Next: <b>{label}</b>, from {showDate(dates.startsOn)}
+              {dates.endsOn && ` to ${showDate(dates.endsOn)}`}.
             </Text>
             <Group grow align="flex-start">
-              <DateField label="Closing date" required value={date} onChange={setDate} />
+              <DateField label="The semester ended on" required value={date} onChange={setDate} />
               <TextField label="Closed by" required value={by ?? treasurer} onChange={setBy} />
             </Group>
             <Alert color="orange" title="A closed semester can't be opened again to change it">
@@ -418,7 +451,7 @@ function Wizard({
             disabled={step === 0 && stopped}
             color={last ? "red" : undefined}
           >
-            {last ? "Close the semester" : "Next"}
+            {!last ? "Next" : schoolYear ? "End the school year" : "End the semester"}
           </Button>
         </Group>
       </Stack>

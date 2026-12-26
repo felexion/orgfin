@@ -28,6 +28,7 @@ import {
   useSettings,
   useSorted,
 } from "../ui";
+import { useBooklets } from "./Booklets";
 
 export const KINDS: Record<string, string> = {
   opening_balance: "Opening balance",
@@ -36,9 +37,16 @@ export const KINDS: Record<string, string> = {
   disbursement: "Cash released",
   cash_return: "Cash returned",
   petty_cash_spend: "Petty cash spent",
+  bank_adjustment: "Interest or bank charge",
+  interest: "Bank interest",
+  tax: "Withholding tax",
+  charge: "Bank charge",
   reversal: "Undone entry",
   semester_close: "Moved to the next semester",
 };
+
+/** What an entry is called. */
+const kindOf = (e: JournalEntry) => KINDS[e.bankType ?? e.kind] ?? e.kind;
 
 type Dialog = "income" | "transfer" | "opening" | JournalEntry | null;
 
@@ -49,23 +57,23 @@ const moved = (e: JournalEntry) =>
     -sum(e.lines.map((l) => Math.min(l.amount, 0))),
   );
 
-export function Journal({ go }: { go: Go }) {
+export function Journal({ go, find }: { go: Go; find: string | undefined }) {
   const day = today();
   const journal = useQuery({ queryKey: ["journal"], queryFn: api.journal });
   const overview = useQuery({ queryKey: ["overview", day], queryFn: () => api.overview(day) });
   const settings = useSettings();
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(find ?? "");
   const order = useSorted("journal", {
     date: (e: JournalEntry) => e.date,
-    type: (e) => KINDS[e.kind],
+    type: kindOf,
     amount: moved,
   });
   const close = () => setDialog(null);
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (e: JournalEntry) => {
     const text = [
-      KINDS[e.kind],
+      kindOf(e),
       e.date,
       showDate(e.date),
       e.reference,
@@ -149,7 +157,7 @@ function Entry({ entry: e, go, onUndo }: { entry: JournalEntry; go: Go; onUndo: 
       <Table.Td>
         <Group gap="xs">
           <Text size="sm" fw={600}>
-            {KINDS[e.kind] ?? e.kind}
+            {kindOf(e)}
           </Text>
           <Text size="xs" c="dimmed">
             No. {e.id}
@@ -232,7 +240,7 @@ function UndoModal({
   const [by, setBy] = useState(treasurer(settings));
   return (
     <FormModal
-      title={`Undo ${(KINDS[entry.kind] ?? "entry").toLowerCase()} No. ${entry.id}`}
+      title={`Undo ${kindOf(entry).toLowerCase()} No. ${entry.id}`}
       submit="Undo this entry"
       danger
       onClose={onClose}
@@ -268,6 +276,9 @@ function IncomeModal({ settings, onClose }: { settings: Settings; onClose: () =>
   const [amount, setAmount] = useState<number | null>(null);
   const [date, setDate] = useState(today());
   const [reference, setReference] = useState("");
+  const [receipt, setReceipt] = useState("");
+  const [payer, setPayer] = useState("");
+  const next = useBooklets().data?.nextNo;
   const [rows, setRows] = useState<ShareRow[]>(() => [shareRow()]);
   return (
     <FormModal
@@ -283,6 +294,8 @@ function IncomeModal({ settings, onClose }: { settings: Settings; onClose: () =>
           amount,
           date,
           reference,
+          receiptNo: receipt,
+          payer,
           shares: toShares(rows),
         });
         done(`${php(amount)} recorded.`);
@@ -311,11 +324,30 @@ function IncomeModal({ settings, onClose }: { settings: Settings; onClose: () =>
       <Group grow align="flex-start">
         <MoneyField label="Amount" required value={amount} onChange={setAmount} />
         <DateField label="Date" required value={date} onChange={setDate} />
+      </Group>
+      <Group grow align="flex-start">
+        <TextField
+          label="Receipt number"
+          description={
+            next ? `Next in the booklet: ${next}` : "If a page of a receipt booklet was written"
+          }
+          inputWrapperOrder={["label", "input", "description"]}
+          value={receipt}
+          onChange={setReceipt}
+        />
+        <TextField
+          label="Paid by"
+          description="As written on the receipt"
+          inputWrapperOrder={["label", "input", "description"]}
+          required={receipt.trim() !== ""}
+          value={payer}
+          onChange={setPayer}
+        />
         <TextField
           label="Reference"
-          description="Receipt numbers or slip"
+          description="Slip or other number"
           inputWrapperOrder={["label", "input", "description"]}
-          required
+          required={receipt.trim() === ""}
           value={reference}
           onChange={setReference}
         />

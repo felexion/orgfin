@@ -105,7 +105,11 @@ export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
           ? go("fines", undefined, r.receiptNo)
           : r.pays === "note"
             ? go("notes", undefined, r.receiptNo)
-            : go("enrollment", r.sessionId ?? undefined, r.receiptNo),
+            : r.pays === "income"
+              ? go("journal", undefined, r.receiptNo)
+              : r.pays === null && r.sessionId === null
+                ? go("booklets")
+                : go("enrollment", r.sessionId ?? undefined, r.receiptNo),
     })),
     ...[...MANUAL, ...LEGAL].map((m) => ({
       key: `h${m.slug}`,

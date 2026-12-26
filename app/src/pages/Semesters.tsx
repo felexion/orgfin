@@ -18,17 +18,24 @@ import {
   showDate,
   useAction,
   useClosed,
+  useSettings,
 } from "../ui";
 import { CloseSemester } from "./CloseSemester";
 
 export function Semesters({ go, hasPassphrase }: { go: Go; hasPassphrase: boolean }) {
   const query = useQuery({ queryKey: ["semesters"], queryFn: api.semesters });
-  const [closing, setClosing] = useState(false);
+  const settings = useSettings().data;
+  const [closing, setClosing] = useState<"semester" | "year" | null>(null);
   const { busy, error, run } = useAction();
   const closed = useClosed();
   if (closing && !closed)
     return (
-      <CloseSemester go={go} hasPassphrase={hasPassphrase} onCancel={() => setClosing(false)} />
+      <CloseSemester
+        schoolYear={closing === "year"}
+        go={go}
+        hasPassphrase={hasPassphrase}
+        onCancel={() => setClosing(null)}
+      />
     );
   const show = async (id: number | null) => {
     if (await run(() => api.viewSemester(id))) go("overview");
@@ -36,7 +43,21 @@ export function Semesters({ go, hasPassphrase }: { go: Go; hasPassphrase: boolea
   return (
     <>
       <PageTitle title="Semesters">
-        <Button onClick={() => setClosing(true)}>Close this semester</Button>
+        {/* Nothing follows summer in the same school year. */}
+        {settings?.semester.term !== "summer" && (
+          <Button
+            variant={settings?.semester.term === "1" ? "filled" : "default"}
+            onClick={() => setClosing("semester")}
+          >
+            End the semester
+          </Button>
+        )}
+        <Button
+          variant={settings?.semester.term === "1" ? "default" : "filled"}
+          onClick={() => setClosing("year")}
+        >
+          End the school year
+        </Button>
       </PageTitle>
       <Loaded query={query}>
         {(rows) => (
@@ -61,9 +82,10 @@ export function Semesters({ go, hasPassphrase }: { go: Go; hasPassphrase: boolea
               </Table>
             </Panel>
             <Text size="sm" c="dimmed" maw={760}>
-              Close a semester when its expenses are liquidated and its collections are deposited.
-              You check what is left, count the cash and set up the next semester. The closed one
-              stays here to read and print.
+              End a semester when its expenses are liquidated and its collections are deposited. You
+              check what is left, count the cash and set up the next semester. End the school year
+              instead when the next semester belongs to a new one. What has ended stays here to read
+              and print.
             </Text>
           </Stack>
         )}
@@ -89,7 +111,9 @@ function Row({
       <Table.Td>
         {s.label}
         <Text size="xs" c="dimmed">
-          {showDate(s.startsOn)} to {showDate(s.endsOn)}
+          {s.endsOn
+            ? `${showDate(s.startsOn)} to ${showDate(s.endsOn)}`
+            : `From ${showDate(s.startsOn)}`}
         </Text>
       </Table.Td>
       <Table.Td>
