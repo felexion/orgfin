@@ -4,7 +4,7 @@
 import { Modal, Text, TextInput } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { type Go, NAV } from "../App";
+import { type Go, useNav } from "../App";
 import { api } from "../api";
 import { showDate } from "../ui";
 import { useMembers, useSessions } from "./Enrollment";
@@ -25,6 +25,7 @@ interface Hit {
 const SHOWN = 12;
 
 export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
+  const nav = useNav();
   const expenses = useQuery({ queryKey: ["expenses"], queryFn: api.expenses });
   const resolutions = useResolutions();
   const members = useMembers();
@@ -37,12 +38,14 @@ export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
   const [at, setAt] = useState(0);
 
   const all: Hit[] = [
-    ...NAV.flatMap((n) => n.items).map(([page, label]) => ({
-      key: page,
-      label,
-      kind: "Page",
-      open: () => go(page),
-    })),
+    ...nav
+      .flatMap((n) => n.items)
+      .map(([page, label]) => ({
+        key: page,
+        label,
+        kind: "Page",
+        open: () => go(page),
+      })),
     ...(expenses.data ?? []).map((x) => ({
       key: `x${x.id}`,
       label: [x.dvNumber, x.project, x.payee].filter(Boolean).join(", "),

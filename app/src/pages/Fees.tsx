@@ -65,42 +65,38 @@ function FixedFees({ items }: { items: FeeItem[] }) {
   );
 }
 
-interface Draft {
+export interface Draft {
   key: number;
   name: string;
   optional: boolean;
   parts: ShareRow[];
 }
 
-const draft = (item?: FeeItem, optional = false): Draft => ({
+export const draft = (item?: FeeItem, optional = false): Draft => ({
   key: nextKey(),
   name: item?.name ?? (optional ? "" : "Membership fee"),
   optional: item?.optional ?? optional,
   parts: item ? item.parts.map(shareRow) : [shareRow()],
 });
 
+export const toFees = (rows: Draft[]): FeeItem[] =>
+  rows.map((r) => ({
+    id: null,
+    name: r.name,
+    optional: r.optional,
+    parts: toShares(r.parts),
+  }));
+
 function FeeForm({ items }: { items: FeeItem[] }) {
   const [rows, setRows] = useState<Draft[]>(() =>
     items.length ? items.map((i) => draft(i)) : [draft()],
   );
-  const funds = (useSettings().data?.funds ?? []).filter((f) => !f.restricted);
   const { busy, error, run } = useAction();
-  const change = (key: number, part: Partial<Draft>) =>
-    setRows((o) => o.map((r) => (r.key === key ? { ...r, ...part } : r)));
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        const ok = await run(async () =>
-          api.saveFeeSchedule(
-            rows.map((r) => ({
-              id: null,
-              name: r.name,
-              optional: r.optional,
-              parts: toShares(r.parts),
-            })),
-          ),
-        );
+        const ok = await run(async () => api.saveFeeSchedule(toFees(rows)));
         if (ok) done("Fees saved.");
       }}
     >
@@ -111,86 +107,7 @@ function FeeForm({ items }: { items: FeeItem[] }) {
             first member pays, and then stay fixed for the semester.
           </Text>
         </Alert>
-        {rows.map((r) => (
-          <Panel
-            key={r.key}
-            pad
-            title={r.optional ? "Optional item" : "Fee every member pays"}
-            note={
-              <Group gap="sm">
-                <Text span size="sm" fw={600} className="num">
-                  {php(sum(r.parts.map((p) => p.amount)))}
-                </Text>
-                {(r.optional || rows.filter((x) => !x.optional).length > 1) && (
-                  <Button
-                    size="compact-sm"
-                    variant="subtle"
-                    color="gray"
-                    onClick={() => setRows((o) => o.filter((x) => x.key !== r.key))}
-                  >
-                    Remove
-                  </Button>
-                )}
-              </Group>
-            }
-          >
-            <Stack gap="sm">
-              <TextField
-                label="Name"
-                required
-                placeholder={r.optional ? "Department shirt" : ""}
-                value={r.name}
-                onChange={(name) => change(r.key, { name })}
-              />
-              {r.parts.map((p, i) => {
-                const edit = (part: Partial<ShareRow>) =>
-                  change(r.key, {
-                    parts: r.parts.map((x) => (x.key === p.key ? { ...x, ...part } : x)),
-                  });
-                return (
-                  <Group key={p.key} gap="xs" wrap="nowrap">
-                    <Select
-                      aria-label={`${r.name} fund ${i + 1}`}
-                      placeholder="Goes to this fund"
-                      searchable
-                      style={{ flex: 1 }}
-                      data={funds.map((f) => ({ value: String(f.id), label: f.name }))}
-                      value={p.fundId}
-                      onChange={(fundId) => edit({ fundId })}
-                    />
-                    <MoneyField
-                      aria-label={`${r.name} amount ${i + 1}`}
-                      w={150}
-                      value={p.amount}
-                      onChange={(amount) => edit({ amount })}
-                    />
-                    <Button
-                      variant="subtle"
-                      color="gray"
-                      size="compact-sm"
-                      disabled={r.parts.length === 1}
-                      aria-label={`Remove fund ${i + 1} of ${r.name}`}
-                      onClick={() =>
-                        change(r.key, { parts: r.parts.filter((x) => x.key !== p.key) })
-                      }
-                    >
-                      Remove
-                    </Button>
-                  </Group>
-                );
-              })}
-              <Group>
-                <Button
-                  size="xs"
-                  variant="light"
-                  onClick={() => change(r.key, { parts: [...r.parts, shareRow()] })}
-                >
-                  Add a fund
-                </Button>
-              </Group>
-            </Stack>
-          </Panel>
-        ))}
+        <FeeFields rows={rows} onChange={setRows} />
         <Group>
           <Button type="submit" loading={busy}>
             Save the fees
@@ -202,5 +119,100 @@ function FeeForm({ items }: { items: FeeItem[] }) {
         <Problem text={error} />
       </Stack>
     </form>
+  );
+}
+
+/** What each fee is called, and which funds it goes to. */
+export function FeeFields({
+  rows,
+  onChange,
+}: {
+  rows: Draft[];
+  onChange: (rows: Draft[]) => void;
+}) {
+  const funds = (useSettings().data?.funds ?? []).filter((f) => !f.restricted);
+  const change = (key: number, part: Partial<Draft>) =>
+    onChange(rows.map((r) => (r.key === key ? { ...r, ...part } : r)));
+  return (
+    <>
+      {rows.map((r) => (
+        <Panel
+          key={r.key}
+          pad
+          title={r.optional ? "Optional item" : "Fee every member pays"}
+          note={
+            <Group gap="sm">
+              <Text span size="sm" fw={600} className="num">
+                {php(sum(r.parts.map((p) => p.amount)))}
+              </Text>
+              {(r.optional || rows.filter((x) => !x.optional).length > 1) && (
+                <Button
+                  size="compact-sm"
+                  variant="subtle"
+                  color="gray"
+                  onClick={() => onChange(rows.filter((x) => x.key !== r.key))}
+                >
+                  Remove
+                </Button>
+              )}
+            </Group>
+          }
+        >
+          <Stack gap="sm">
+            <TextField
+              label="Name"
+              required
+              placeholder={r.optional ? "Department shirt" : ""}
+              value={r.name}
+              onChange={(name) => change(r.key, { name })}
+            />
+            {r.parts.map((p, i) => {
+              const edit = (part: Partial<ShareRow>) =>
+                change(r.key, {
+                  parts: r.parts.map((x) => (x.key === p.key ? { ...x, ...part } : x)),
+                });
+              return (
+                <Group key={p.key} gap="xs" wrap="nowrap">
+                  <Select
+                    aria-label={`${r.name} fund ${i + 1}`}
+                    placeholder="Goes to this fund"
+                    searchable
+                    style={{ flex: 1 }}
+                    data={funds.map((f) => ({ value: String(f.id), label: f.name }))}
+                    value={p.fundId}
+                    onChange={(fundId) => edit({ fundId })}
+                  />
+                  <MoneyField
+                    aria-label={`${r.name} amount ${i + 1}`}
+                    w={150}
+                    value={p.amount}
+                    onChange={(amount) => edit({ amount })}
+                  />
+                  <Button
+                    variant="subtle"
+                    color="gray"
+                    size="compact-sm"
+                    disabled={r.parts.length === 1}
+                    aria-label={`Remove fund ${i + 1} of ${r.name}`}
+                    onClick={() => change(r.key, { parts: r.parts.filter((x) => x.key !== p.key) })}
+                  >
+                    Remove
+                  </Button>
+                </Group>
+              );
+            })}
+            <Group>
+              <Button
+                size="xs"
+                variant="light"
+                onClick={() => change(r.key, { parts: [...r.parts, shareRow()] })}
+              >
+                Add a fund
+              </Button>
+            </Group>
+          </Stack>
+        </Panel>
+      ))}
+    </>
   );
 }

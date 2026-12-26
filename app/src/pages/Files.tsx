@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { api, type FileTarget } from "../api";
-import { done, Loaded, Problem, showDate, useAction } from "../ui";
+import { done, Loaded, Problem, showDate, useAction, useClosed } from "../ui";
 
 const size = (bytes: number) =>
   bytes < 1024 * 1024
@@ -14,6 +14,7 @@ const size = (bytes: number) =>
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 export function Files({ target }: { target: FileTarget }) {
+  const closed = useClosed();
   const list = useQuery({ queryKey: ["files", target], queryFn: () => api.files(target) });
   const { busy, error, run } = useAction();
   const [removing, setRemoving] = useState<number | null>(null);
@@ -55,20 +56,22 @@ export function Files({ target }: { target: FileTarget }) {
                       >
                         Open
                       </Button>
-                      <Button
-                        size="compact-xs"
-                        variant="subtle"
-                        color={removing === f.id ? "red" : "gray"}
-                        disabled={busy}
-                        aria-label={`Remove ${f.name}`}
-                        onClick={() =>
-                          removing === f.id
-                            ? run(() => api.removeFile(f.id)).then(() => setRemoving(null))
-                            : setRemoving(f.id)
-                        }
-                      >
-                        {removing === f.id ? "Remove it?" : "Remove"}
-                      </Button>
+                      {!closed && (
+                        <Button
+                          size="compact-xs"
+                          variant="subtle"
+                          color={removing === f.id ? "red" : "gray"}
+                          disabled={busy}
+                          aria-label={`Remove ${f.name}`}
+                          onClick={() =>
+                            removing === f.id
+                              ? run(() => api.removeFile(f.id)).then(() => setRemoving(null))
+                              : setRemoving(f.id)
+                          }
+                        >
+                          {removing === f.id ? "Remove it?" : "Remove"}
+                        </Button>
+                      )}
                     </Table.Td>
                   </Table.Tr>
                 ))}
@@ -77,14 +80,16 @@ export function Files({ target }: { target: FileTarget }) {
           )
         }
       </Loaded>
-      <Group gap="sm">
-        <Button size="xs" variant="default" loading={busy} onClick={() => run(attach)}>
-          Attach a file
-        </Button>
-        <Text size="xs" c="dimmed">
-          PDF, PNG or JPEG, up to 10 MB. Included in every backup.
-        </Text>
-      </Group>
+      {!closed && (
+        <Group gap="sm">
+          <Button size="xs" variant="default" loading={busy} onClick={() => run(attach)}>
+            Attach a file
+          </Button>
+          <Text size="xs" c="dimmed">
+            PDF, PNG or JPEG, up to 10 MB. Included in every backup.
+          </Text>
+        </Group>
+      )}
       <Problem text={error} />
     </Stack>
   );

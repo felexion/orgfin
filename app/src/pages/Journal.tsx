@@ -24,6 +24,7 @@ import {
   TextField,
   today,
   toShares,
+  useClosed,
   useSettings,
   useSorted,
 } from "../ui";
@@ -35,6 +36,7 @@ export const KINDS: Record<string, string> = {
   disbursement: "Cash released",
   cash_return: "Cash returned",
   reversal: "Undone entry",
+  semester_close: "Moved to the next semester",
 };
 
 type Dialog = "income" | "transfer" | "opening" | JournalEntry | null;
@@ -138,6 +140,7 @@ export function Journal({ go }: { go: Go }) {
 }
 
 function Entry({ entry: e, go, onUndo }: { entry: JournalEntry; go: Go; onUndo: () => void }) {
+  const closed = useClosed();
   return (
     <Table.Tr style={{ verticalAlign: "top" }}>
       <Table.Td style={{ whiteSpace: "nowrap" }}>{showDate(e.date)}</Table.Td>
@@ -188,7 +191,7 @@ function Entry({ entry: e, go, onUndo }: { entry: JournalEntry; go: Go; onUndo: 
         ))}
       </Table.Td>
       <Table.Td ta="right">
-        {e.reversible && (
+        {e.reversible && !closed && (
           <Button size="compact-xs" variant="subtle" color="red" onClick={onUndo}>
             Undo
           </Button>

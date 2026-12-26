@@ -42,6 +42,7 @@ import {
   showDate,
   TextField,
   today,
+  useClosed,
   useSettings,
   useSorted,
 } from "../ui";
@@ -310,6 +311,7 @@ function SeeModal({
 }
 
 function BudgetRow({ row: a, onUndo }: { row: AllocationRow; onUndo: () => void }) {
+  const closed = useClosed();
   return (
     <Table.Tr style={{ verticalAlign: "top" }}>
       <Table.Td style={{ whiteSpace: "nowrap" }}>{showDate(a.date)}</Table.Td>
@@ -337,7 +339,7 @@ function BudgetRow({ row: a, onUndo }: { row: AllocationRow; onUndo: () => void 
         ))}
       </Table.Td>
       <Table.Td ta="right">
-        {!a.reversed && a.kind !== "reversal" && a.kind !== "closeout" && (
+        {!closed && !a.reversed && a.kind !== "reversal" && a.kind !== "closeout" && (
           <Button size="compact-xs" variant="subtle" color="red" onClick={onUndo}>
             Undo
           </Button>

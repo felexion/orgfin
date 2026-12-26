@@ -108,6 +108,9 @@ export function Loaded<T>({
 }
 
 export const useSettings = () => useQuery({ queryKey: ["settings"], queryFn: api.settings });
+/** A closed semester is shown. Also asked before anyone signs in, so it never loads anything. */
+export const useClosed = () =>
+  useQuery({ queryKey: ["settings"], queryFn: api.settings, enabled: false }).data?.closed ?? false;
 export const useLogo = () => useQuery({ queryKey: ["logo"], queryFn: api.logo });
 
 /** The organization's logo, or its initials on the accent color. */
@@ -143,8 +146,19 @@ export function semesterName(s: Settings): string {
 /** Closes the books. The top bar of every page has the button for it. */
 export const Frame = createContext<() => void>(() => undefined);
 
-/** The top bar: where you are, the page's own actions, and Lock. */
-export function PageTitle({ title, children }: { title: string; children?: ReactNode }) {
+/**
+ * The top bar: where you are, the page's own actions, and Lock. A closed
+ * semester keeps only the actions that print.
+ */
+export function PageTitle({
+  title,
+  prints,
+  children,
+}: {
+  title: string;
+  prints?: ReactNode;
+  children?: ReactNode;
+}) {
   const lock = useContext(Frame);
   const settings = useSettings();
   return (
@@ -156,7 +170,8 @@ export function PageTitle({ title, children }: { title: string; children?: React
         <Button variant="default" onClick={lock}>
           Lock
         </Button>
-        {children}
+        {prints}
+        {!settings.data?.closed && children}
       </Group>
     </header>
   );
@@ -206,7 +221,8 @@ export function Chip({ tone, children }: { tone?: Tone | undefined; children: Re
 
 /**
  * A form in a dialog. It closes only when the action succeeds, and can't be
- * dismissed while the action runs.
+ * dismissed while the action runs. In a closed semester there is only
+ * something to see, unless the form `prints`.
  */
 export function FormModal({
   title,
@@ -217,6 +233,7 @@ export function FormModal({
   disabled,
   size,
   extra,
+  prints,
   children,
 }: {
   title: string;
@@ -229,9 +246,11 @@ export function FormModal({
   disabled?: boolean;
   size?: string;
   extra?: ReactNode;
+  prints?: boolean;
   children: ReactNode;
 }) {
   const { busy, error, run } = useAction();
+  const locked = useClosed() && !prints;
   return (
     <Modal
       opened
@@ -243,7 +262,7 @@ export function FormModal({
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          if (busy) return;
+          if (busy || locked) return;
           let stay = false;
           const ok = await run(async () => {
             stay = (await onSubmit()) === false;
@@ -254,12 +273,17 @@ export function FormModal({
         <Stack gap="sm">
           {children}
           <Problem text={error} />
+          {submit && locked && (
+            <Text size="sm" c="dimmed">
+              This semester is closed, so nothing here can change.
+            </Text>
+          )}
           <Group justify="flex-end" gap="xs">
-            {extra}
+            {!locked && extra}
             <Button variant="default" onClick={onClose} disabled={busy}>
               Close
             </Button>
-            {submit && (
+            {submit && !locked && (
               <Button
                 type="submit"
                 loading={busy}
