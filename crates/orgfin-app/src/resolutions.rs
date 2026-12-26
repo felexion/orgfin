@@ -282,7 +282,7 @@ pub fn list_projects(conn: &Connection) -> Res<Vec<Project>> {
     let mut rows: Vec<Project> = conn
         .prepare(
             "SELECT id, name, proposal_no, proponent_name, proponent_position, starts_on, ends_on
-               FROM project WHERE semester_id = ?1 ORDER BY name COLLATE NOCASE",
+               FROM project WHERE semester_id = ?1 AND kind = 'activity' ORDER BY name COLLATE NOCASE",
         )?
         .query_map([sem.id], |r| {
             Ok(Project {
@@ -399,7 +399,7 @@ pub fn allocate(conn: &mut Connection, input: &AllocationInput, commit: bool) ->
         let (fund, restricted) = check_fund(&tx, sem.id, l.fund_id)?;
         let project: String = tx
             .query_row(
-                "SELECT name FROM project WHERE id = ?1 AND semester_id = ?2",
+                "SELECT name FROM project WHERE id = ?1 AND semester_id = ?2 AND kind = 'activity'",
                 [l.project_id, sem.id],
                 |r| r.get(0),
             )
@@ -543,10 +543,16 @@ pub fn reverse_allocation(conn: &mut Connection, id: i64, date: &str, reason: &s
     if kind == "reversal" || reversed {
         return Err(rule("That allocation is already undone."));
     }
+    if kind == "petty_cash" {
+        return Err(rule(
+            "Undo this on the Petty Cash page. Cash moved with it.",
+        ));
+    }
     let closed: bool = tx.query_row(
         "SELECT ?1 = 'closeout' OR EXISTS (
              SELECT 1 FROM expense x JOIN allocation_line l ON l.project_id = x.project_id
-              WHERE x.resolution_id = ?2 AND x.closed_on IS NOT NULL AND l.entry_id = ?3)",
+               JOIN expense_status s ON s.expense_id = x.id
+              WHERE x.resolution_id = ?2 AND s.stage = 'closed' AND l.entry_id = ?3)",
         params![kind, resolution, id],
         |r| r.get(0),
     )?;

@@ -740,18 +740,16 @@ fn check_routing(tx: &Transaction, e: &NewEntry) -> Result<(), LedgerError> {
             )),
         },
         PettyCashSpend => {
-            for l in &e.lines {
-                let kind = match l.location_id {
-                    Some(loc) => Some(derive::location_kind(tx, loc)?),
-                    None => None,
-                };
-                if l.fund_id.is_none() || l.amount >= 0 || kind.as_deref() != Some("petty_cash") {
-                    return Err(rule(
-                        "a petty cash spend takes money out of Petty Cash and a fund",
-                    ));
-                }
+            let document = e
+                .document_id
+                .ok_or_else(|| rule("a petty cash spend names its voucher"))?;
+            let (resolution, expected) = derive::petty_cash_lines(tx, document)?;
+            if e.resolution_id != Some(resolution) {
+                return Err(rule(
+                    "a petty cash spend cites the resolution that set the budget",
+                ));
             }
-            Ok(())
+            same(expected, all)
         }
         OpeningBalance => {
             let started: bool = tx.query_row(

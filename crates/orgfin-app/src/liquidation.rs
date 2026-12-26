@@ -41,6 +41,10 @@ pub struct Receipt {
     pub quantity_milli: Option<i64>,
     pub unit_cost: Option<i64>,
     pub amount: i64,
+    /// Who signed the Acknowledgement Receipt, when there is no official one.
+    pub vendor: Option<String>,
+    pub ar_document_id: Option<i64>,
+    pub ar_number: Option<String>,
     /// What looks wrong. The treasurer may go on.
     pub flags: Vec<String>,
 }
@@ -49,12 +53,15 @@ pub struct Receipt {
 #[serde(rename_all = "camelCase")]
 pub struct Liquidation {
     pub expense_id: i64,
+    /// `standard` or `reimbursement`.
+    pub kind: String,
     /// `released`, `receipts_in`, `liquidated` or `closed`.
     pub stage: String,
     pub project: String,
     pub payee: String,
     pub dv_number: String,
     pub released_on: String,
+    /// Additional payments included.
     pub released: i64,
     pub spent: i64,
     pub receipts_due: String,
@@ -79,6 +86,19 @@ pub struct FundUse {
     pub returned: i64,
 }
 
+/// A payment for what was spent above the release.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Additional {
+    pub expense_id: i64,
+    pub stage: String,
+    pub dv_number: Option<String>,
+    pub released_on: Option<String>,
+    pub amount: i64,
+    pub rer_document_id: Option<i64>,
+    pub rer_number: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiquidationDetail {
@@ -89,6 +109,9 @@ pub struct LiquidationDetail {
     pub receipts: Vec<Receipt>,
     /// How the excess goes back to each fund.
     pub funds: Vec<FundUse>,
+    pub rer_document_id: Option<i64>,
+    pub rer_number: Option<String>,
+    pub additional: Vec<Additional>,
 }
 
 fn add_days(iso: &str, days: i64) -> String {
@@ -122,18 +145,21 @@ fn query(conn: &Connection, filter: &str, id: i64, today: &str) -> Res<Vec<Liqui
     let rows = conn
         .prepare(&format!(
             "SELECT x.id, s.stage, p.name, x.payee_name, d.number, x.released_on,
-                    (SELECT COALESCE(SUM(amount), 0) FROM expense_line WHERE expense_id = x.id),
+                    (SELECT COALESCE(SUM(n.amount), 0) FROM expense_line n JOIN expense o ON o.id = n.expense_id
+                      WHERE o.id = x.id OR (o.parent_expense_id = x.id AND o.released_on IS NOT NULL
+                                            AND o.cancelled_on IS NULL)),
                     (SELECT COALESCE(SUM(amount), 0) FROM expense_receipt WHERE expense_id = x.id),
                     max(COALESCE(x.activity_ends_on, x.released_on), x.released_on),
                     x.receipts_complete_on, x.crr_document_id, c.number, x.lr_document_id, l.number,
-                    l.issued_on, x.lr_adopted_on, x.closed_on
+                    l.issued_on, x.lr_adopted_on, x.closed_on, x.kind
                FROM expense x
                JOIN expense_status s ON s.expense_id = x.id
                JOIN project p ON p.id = x.project_id
                JOIN document d ON d.id = x.dv_document_id
                LEFT JOIN document c ON c.id = x.crr_document_id
                LEFT JOIN document l ON l.id = x.lr_document_id
-              WHERE s.stage IN ('released', 'receipts_in', 'liquidated', 'closed') AND {filter}"
+              WHERE x.kind <> 'supplemental'
+                AND s.stage IN ('released', 'receipts_in', 'liquidated', 'closed') AND {filter}"
         ))?
         .query_map([id], |r| {
             let stage: String = r.get(1)?;
@@ -165,6 +191,7 @@ fn query(conn: &Connection, filter: &str, id: i64, today: &str) -> Res<Vec<Liqui
                 lr_issued_on: r.get(14)?,
                 adopted_on: r.get(15)?,
                 closed_on: r.get(16)?,
+                kind: r.get(17)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -182,19 +209,65 @@ pub fn get(conn: &Connection, expense_id: i64, today: &str) -> Res<LiquidationDe
     let x = expenses::load(conn, expense_id)?;
     Ok(LiquidationDetail {
         receipts: receipts(conn, &x)?,
-        funds: fund_use(&x, row.released - row.spent)?,
+        funds: fund_use(conn, &x, row.released - row.spent)?,
+        additional: additional(conn, expense_id)?,
+        rer_document_id: x.rer_document_id,
+        rer_number: x.rer_number,
         activity_starts_on: x.activity_starts_on,
         activity_ends_on: x.activity_ends_on,
         row,
     })
 }
 
+/// The payments that add to an expense, cancelled ones left out.
+fn additional(conn: &Connection, expense_id: i64) -> Res<Vec<Additional>> {
+    let rows = conn
+        .prepare(
+            "SELECT x.id, s.stage, d.number, x.released_on,
+                    (SELECT COALESCE(SUM(amount), 0) FROM expense_line WHERE expense_id = x.id),
+                    x.rer_document_id, r.number
+               FROM expense x JOIN expense_status s ON s.expense_id = x.id
+               LEFT JOIN document d ON d.id = x.dv_document_id
+               LEFT JOIN document r ON r.id = x.rer_document_id
+              WHERE x.parent_expense_id = ?1 AND x.cancelled_on IS NULL ORDER BY x.id",
+        )?
+        .query_map([expense_id], |r| {
+            Ok(Additional {
+                expense_id: r.get(0)?,
+                stage: r.get(1)?,
+                dv_number: r.get(2)?,
+                released_on: r.get(3)?,
+                amount: r.get(4)?,
+                rer_document_id: r.get(5)?,
+                rer_number: r.get(6)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(rows)
+}
+
+/// What the receipts of an expense add up to.
+pub(crate) fn spent(conn: &Connection, expense_id: i64) -> Res<i64> {
+    Ok(conn.query_row(
+        "SELECT COALESCE(SUM(amount), 0) FROM expense_receipt WHERE expense_id = ?1",
+        [expense_id],
+        |r| r.get(0),
+    )?)
+}
+
+/// What went out for an expense so far, additional payments included.
+pub(crate) fn released(conn: &Connection, expense_id: i64) -> Res<i64> {
+    Ok(load(conn, expense_id, "")?.released)
+}
+
 /// The same split the cash return posts: in proportion to each fund's share.
-fn fund_use(x: &Expense, back: i64) -> Res<Vec<FundUse>> {
+/// Additional payments add to what a fund released, and return nothing.
+fn fund_use(conn: &Connection, x: &Expense, back: i64) -> Res<Vec<FundUse>> {
     let weights: Vec<i64> = x.shares.iter().map(|s| s.amount).collect();
     let split = rules::pro_rata(back.max(0), &weights)
         .ok_or_else(|| rule("This expense has no fund shares."))?;
-    Ok(x.shares
+    let mut out: Vec<FundUse> = x
+        .shares
         .iter()
         .zip(split)
         .map(|(s, returned)| FundUse {
@@ -202,14 +275,36 @@ fn fund_use(x: &Expense, back: i64) -> Res<Vec<FundUse>> {
             released: s.amount,
             returned,
         })
-        .collect())
+        .collect();
+    let added: Vec<(String, i64)> = conn
+        .prepare(
+            "SELECT f.name, SUM(s.amount) FROM expense_fund_share s JOIN expense o ON o.id = s.expense_id
+               JOIN fund f ON f.id = s.fund_id
+              WHERE o.parent_expense_id = ?1 AND o.released_on IS NOT NULL AND o.cancelled_on IS NULL
+              GROUP BY f.id ORDER BY f.sort_order, f.id",
+        )?
+        .query_map([x.id], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    for (fund, amount) in added {
+        match out.iter_mut().find(|f| f.fund == fund) {
+            Some(f) => f.released += amount,
+            None => out.push(FundUse {
+                fund,
+                released: amount,
+                returned: 0,
+            }),
+        }
+    }
+    Ok(out)
 }
 
-fn receipts(conn: &Connection, x: &Expense) -> Res<Vec<Receipt>> {
+pub(crate) fn receipts(conn: &Connection, x: &Expense) -> Res<Vec<Receipt>> {
     let mut rows: Vec<Receipt> = conn
         .prepare(
-            "SELECT id, receipt_date, reference, particulars, quantity_milli, unit_cost, amount
-               FROM expense_receipt WHERE expense_id = ?1 ORDER BY receipt_date, id",
+            "SELECT r.id, r.receipt_date, r.reference, r.particulars, r.quantity_milli, r.unit_cost, r.amount,
+                    r.vendor_name, r.ar_document_id, d.number
+               FROM expense_receipt r LEFT JOIN document d ON d.id = r.ar_document_id
+              WHERE r.expense_id = ?1 ORDER BY r.receipt_date, r.id",
         )?
         .query_map([x.id], |r| {
             Ok(Receipt {
@@ -220,6 +315,9 @@ fn receipts(conn: &Connection, x: &Expense) -> Res<Vec<Receipt>> {
                 quantity_milli: r.get(4)?,
                 unit_cost: r.get(5)?,
                 amount: r.get(6)?,
+                vendor: r.get(7)?,
+                ar_document_id: r.get(8)?,
+                ar_number: r.get(9)?,
                 flags: Vec::new(),
             })
         })?
@@ -267,6 +365,15 @@ const LOCKED: &str =
     "Receipts can be changed only after the release and before they are marked complete.";
 
 pub fn save_receipt(conn: &mut Connection, input: &ReceiptInput) -> Res<i64> {
+    let tx = conn.transaction()?;
+    check_stage(&tx, input.expense_id, "released", LOCKED)?;
+    let id = write_receipt(&tx, input.expense_id, input)?;
+    tx.commit()?;
+    Ok(id)
+}
+
+/// Adds or corrects one receipt, inside the caller's transaction.
+pub(crate) fn write_receipt(conn: &Connection, expense_id: i64, input: &ReceiptInput) -> Res<i64> {
     parse_date("The receipt's date", &input.date)?;
     let particulars = required("What was bought", &input.particulars)?;
     if input.amount <= 0 {
@@ -277,16 +384,31 @@ pub fn save_receipt(conn: &mut Connection, input: &ReceiptInput) -> Res<i64> {
             "A quantity must be more than zero, and a unit cost can't be negative.",
         ));
     }
-    let tx = conn.transaction()?;
-    check_stage(&tx, input.expense_id, "released", LOCKED)?;
+    let reference = clean(&input.reference);
     let before = match input.id {
-        Some(id) => Some(snapshot(&tx, input.expense_id, id)?),
+        Some(id) => Some(snapshot(conn, expense_id, id)?),
         None => None,
     };
+    if let (Some(id), Some(before)) = (input.id, &before) {
+        let same = *before
+            == json!({
+                "expenseId": expense_id,
+                "date": input.date,
+                "reference": reference,
+                "particulars": particulars,
+                "quantityMilli": input.quantity_milli,
+                "unitCost": input.unit_cost,
+                "amount": input.amount,
+            });
+        if same {
+            return Ok(id);
+        }
+        no_paper(conn, id)?;
+    }
     let values = params![
-        input.expense_id,
+        expense_id,
         input.date,
-        clean(&input.reference),
+        reference,
         particulars,
         input.quantity_milli,
         input.unit_cost,
@@ -296,7 +418,7 @@ pub fn save_receipt(conn: &mut Connection, input: &ReceiptInput) -> Res<i64> {
     ];
     let id = match input.id {
         Some(id) => {
-            tx.execute(
+            conn.execute(
                 "UPDATE expense_receipt SET receipt_date = ?2, reference = ?3, particulars = ?4,
                         quantity_milli = ?5, unit_cost = ?6, amount = ?7
                   WHERE id = ?8 AND expense_id = ?1 AND ?9 IS NOT NULL",
@@ -305,48 +427,67 @@ pub fn save_receipt(conn: &mut Connection, input: &ReceiptInput) -> Res<i64> {
             id
         }
         None => {
-            tx.execute(
+            conn.execute(
                 "INSERT INTO expense_receipt (expense_id, receipt_date, reference, particulars,
                                               quantity_milli, unit_cost, amount, id, created_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 values,
             )?;
-            tx.last_insert_rowid()
+            conn.last_insert_rowid()
         }
     };
     total(
-        tx.prepare("SELECT amount FROM expense_receipt WHERE expense_id = ?1")?
-            .query_map([input.expense_id], |r| r.get(0))?
+        conn.prepare("SELECT amount FROM expense_receipt WHERE expense_id = ?1")?
+            .query_map([expense_id], |r| r.get(0))?
             .collect::<Result<Vec<i64>, _>>()?,
     )?;
     let after = serde_json::to_value(input)?;
     audit(
-        &tx,
+        conn,
         "save_receipt",
         "expense_receipt",
         Some(id),
         before,
         Some(after),
     )?;
-    tx.commit()?;
     Ok(id)
+}
+
+/// A receipt that a vendor signed a paper for stays as it was signed.
+fn no_paper(conn: &Connection, receipt_id: i64) -> Res<()> {
+    let number: Option<String> = conn.query_row(
+        "SELECT d.number FROM expense_receipt r LEFT JOIN document d ON d.id = r.ar_document_id WHERE r.id = ?1",
+        [receipt_id],
+        |r| r.get(0),
+    )?;
+    match number {
+        Some(n) => Err(rule(format!(
+            "The vendor signed {n} for this. Void that Acknowledgement Receipt first."
+        ))),
+        None => Ok(()),
+    }
 }
 
 pub fn delete_receipt(conn: &mut Connection, expense_id: i64, id: i64) -> Res<()> {
     let tx = conn.transaction()?;
     check_stage(&tx, expense_id, "released", LOCKED)?;
-    let before = snapshot(&tx, expense_id, id)?;
-    tx.execute("DELETE FROM expense_receipt WHERE id = ?1", [id])?;
+    delete_receipt_row(&tx, expense_id, id)?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub(crate) fn delete_receipt_row(conn: &Connection, expense_id: i64, id: i64) -> Res<()> {
+    let before = snapshot(conn, expense_id, id)?;
+    no_paper(conn, id)?;
+    conn.execute("DELETE FROM expense_receipt WHERE id = ?1", [id])?;
     audit(
-        &tx,
+        conn,
         "delete_receipt",
         "expense_receipt",
         Some(id),
         Some(before),
         None,
-    )?;
-    tx.commit()?;
-    Ok(())
+    )
 }
 
 fn snapshot(conn: &Connection, expense_id: i64, id: i64) -> Res<Value> {
@@ -384,6 +525,17 @@ pub fn finish_receipts(
     let x = check_stage(&tx, expense_id, "released", LOCKED)?;
     let row = load(&tx, expense_id, date)?;
     check_order("The release", &row.released_on, "The date", date)?;
+    let additional = additional(&tx, expense_id)?;
+    for a in &additional {
+        match &a.released_on {
+            Some(on) => check_order("The additional payment", on, "The date", date)?,
+            None => {
+                return Err(rule(
+                    "An additional payment for this expense is not released yet. Release it or cancel it first.",
+                ))
+            }
+        }
+    }
     if row.spent == 0 {
         return Err(rule(
             "Record at least one receipt. If all the cash was given back, cancel the expense instead.",
@@ -391,16 +543,22 @@ pub fn finish_receipts(
     }
     if row.spent > row.released {
         return Err(rule(format!(
-            "The receipts are {} more than the {} released. OrgFin can't record spending above the release yet.",
+            "The receipts are {} more than the {} released. Prepare an additional payment for it, with a new resolution.",
             php(row.spent - row.released),
             php(row.released)
+        )));
+    }
+    if row.spent < row.released && !additional.is_empty() {
+        return Err(rule(format!(
+            "The receipts are now {} less than what was paid. Correct them, or cancel the additional payment.",
+            php(row.released - row.spent)
         )));
     }
     let entry = postings::complete_receipts(&tx, expense_id, date, &now())?;
     let crr = if entry.is_some() {
         named(&tx, "treasurer", &in_charge.treasurer, "receives the cash")?;
         let sem = open_semester(&tx)?;
-        let replaces = last_void(&tx, "CRR", expense_id)?;
+        let replaces = last_void(&tx, "CRR", "expenseId", expense_id)?;
         let crr = issue(&tx, store, "CRR", &sem, date, replaces, |number| {
             crr_data(&tx, &x, &row, number, date, in_charge)
         })?;
@@ -462,7 +620,7 @@ pub fn issue_report(
         named(&tx, role, deputy, "signs the report")?;
     }
     let sem = open_semester(&tx)?;
-    let replaces = last_void(&tx, "LR", expense_id)?;
+    let replaces = last_void(&tx, "LR", "expenseId", expense_id)?;
     let lr = issue(&tx, store, "LR", &sem, date, replaces, |number| {
         lr_data(&tx, &x, &row, number, date, &sem.ay_label, in_charge)
     })?;
@@ -504,7 +662,11 @@ pub fn adopt_report(
         "UPDATE expense SET lr_adopted_on = ?1, closed_on = ?2 WHERE id = ?3",
         params![adopted_on, today, expense_id],
     )?;
-    let closeout = postings::close_out(&tx, expense_id, today, &now())?;
+    let mut closeout = Vec::new();
+    let extra = additional(&tx, expense_id)?;
+    for id in std::iter::once(expense_id).chain(extra.iter().map(|a| a.expense_id)) {
+        closeout.extend(postings::close_out(&tx, id, today, &now())?);
+    }
     audit(
         &tx,
         "adopt_lr",
@@ -519,7 +681,8 @@ pub fn adopt_report(
 
 /// Opens the receipts again to fix a mistake found before the report was
 /// adopted. The report and the Cash Return Receipt become void, their numbers
-/// stay used, and the cash return is reversed.
+/// stay used, and the cash return is reversed. The receipts of a reimbursement
+/// were paid as they are, so only its report is taken back.
 pub fn reopen(
     conn: &mut Connection,
     expense_id: i64,
@@ -536,6 +699,12 @@ pub fn reopen(
             "Only receipts that are complete, with a report not yet adopted, can be opened again.",
         ));
     }
+    let reimburses = row.kind == "reimbursement";
+    if reimburses && row.lr_document_id.is_none() {
+        return Err(rule(
+            "These receipts were paid by the DV. To correct them, cancel the DV on the expense's page.",
+        ));
+    }
     let last = row
         .lr_issued_on
         .as_deref()
@@ -543,9 +712,10 @@ pub fn reopen(
     check_order("The last step", last.unwrap_or_default(), "The date", date)?;
     // The link goes first: a report's receipts are locked while it stands.
     tx.execute(
-        "UPDATE expense SET lr_document_id = NULL, crr_document_id = NULL, receipts_complete_on = NULL
+        "UPDATE expense SET lr_document_id = NULL, crr_document_id = NULL,
+                receipts_complete_on = CASE WHEN ?2 THEN receipts_complete_on END
           WHERE id = ?1",
-        [expense_id],
+        params![expense_id, reimburses],
     )?;
     for document in [row.lr_document_id, row.crr_document_id]
         .into_iter()
@@ -581,7 +751,7 @@ pub fn reopen(
 }
 
 /// Someone must be named for each signature.
-fn named(conn: &Connection, role: &str, deputy: &Option<String>, does: &str) -> Res<()> {
+pub(crate) fn named(conn: &Connection, role: &str, deputy: &Option<String>, does: &str) -> Res<()> {
     let set: bool = conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM officer o JOIN semester s ON s.academic_year_id = o.academic_year_id
                          WHERE s.status = 'open' AND o.role_key = ?1)",
@@ -596,24 +766,32 @@ fn named(conn: &Connection, role: &str, deputy: &Option<String>, does: &str) -> 
     )))
 }
 
-/// The document that a new one of the same expense redoes.
-fn last_void(tx: &Transaction, doc_type: &str, expense_id: i64) -> Res<Option<i64>> {
+/// The document that a new one of the same record redoes. `key` names the
+/// record in the document's data.
+pub(crate) fn last_void(
+    tx: &Transaction,
+    doc_type: &str,
+    key: &str,
+    record: i64,
+) -> Res<Option<i64>> {
     Ok(tx
         .query_row(
-            "SELECT id FROM document WHERE doc_type = ?1 AND status = 'void'
-                AND json_extract(data_json, '$.expenseId') = ?2 ORDER BY id DESC LIMIT 1",
-            params![doc_type, expense_id],
+            "SELECT id FROM document d WHERE doc_type = ?1 AND status = 'void'
+                AND json_extract(data_json, '$.' || ?2) = ?3
+                AND NOT EXISTS (SELECT 1 FROM document n WHERE n.replaces_document_id = d.id)
+              ORDER BY id DESC LIMIT 1",
+            params![doc_type, key, record],
             |r| r.get(0),
         )
         .optional()?)
 }
 
-fn proponent(x: &Expense) -> Value {
+pub(crate) fn proponent(x: &Expense) -> Value {
     json!({ "name": x.payee_name, "title": x.payee_position.as_deref().unwrap_or("Proponent") })
 }
 
-fn fund_rows(x: &Expense, back: i64) -> Res<Vec<Value>> {
-    Ok(fund_use(x, back)?
+fn fund_rows(conn: &Connection, x: &Expense, back: i64) -> Res<Vec<Value>> {
+    Ok(fund_use(conn, x, back)?
         .iter()
         .map(|f| {
             json!({
@@ -646,7 +824,7 @@ fn crr_data(
         "spent": php(row.spent),
         "returned": php(back),
         "words": in_words(back),
-        "funds": fund_rows(x, back)?,
+        "funds": fund_rows(conn, x, back)?,
         "signatories": {
             "released": proponent(x),
             "received": signatory(conn, "treasurer", &in_charge.treasurer)?,
@@ -670,7 +848,7 @@ fn lr_data(
         .map(|r| {
             json!({
                 "date": long_date(&r.date),
-                "reference": r.reference,
+                "reference": r.reference.as_ref().or(r.ar_number.as_ref()),
                 "particulars": r.particulars,
                 "quantity": r.quantity_milli.map(quantity),
                 "unitCost": r.unit_cost.map(php),
@@ -683,8 +861,31 @@ fn lr_data(
         (Some(a), _) | (None, Some(a)) => Some(long_date(a)),
         _ => None,
     };
+    let more = additional(conn, x.id)?;
+    let mut payments = Vec::new();
+    if !more.is_empty() {
+        payments.push(json!({
+            "what": "Released",
+            "dvNumber": row.dv_number,
+            "rerNumber": null,
+            "date": long_date(&row.released_on),
+            "amount": php(x.total),
+        }));
+        payments.extend(more.iter().map(|a| {
+            json!({
+                "what": "Additional payment",
+                "dvNumber": a.dv_number,
+                "rerNumber": a.rer_number,
+                "date": a.released_on.as_deref().map(long_date),
+                "amount": php(a.amount),
+            })
+        }));
+    }
     Ok(json!({
         "expenseId": x.id,
+        "kind": x.kind,
+        "rerNumber": x.rer_number,
+        "payments": payments,
         "number": number,
         "date": long_date(date),
         "payee": x.payee_name,
@@ -700,7 +901,7 @@ fn lr_data(
         "spent": php(row.spent),
         "returned": php(back),
         "crrNumber": row.crr_number,
-        "funds": fund_rows(x, back)?,
+        "funds": fund_rows(conn, x, back)?,
         "signatories": {
             "certified": proponent(x),
             "checked": signatory(conn, "auditor", &in_charge.auditor)?,

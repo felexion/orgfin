@@ -7,6 +7,7 @@ use serde::Serialize;
 use crate::common::{open_semester, Res};
 use crate::expenses::{list_expenses, ExpenseRow};
 use crate::liquidation;
+use crate::petty;
 use crate::text::{long_date, php};
 
 #[derive(Debug, Clone, Serialize)]
@@ -137,6 +138,14 @@ pub fn overview(conn: &Connection, today: &str) -> Res<Overview> {
         };
         let late = if x.overdue { " This is overdue." } else { "" };
         reminders.push(format!("{what} {verb} {}.{late}", long_date(due)));
+    }
+
+    let box_ = petty::state(conn)?;
+    if box_.refill {
+        reminders.push(format!(
+            "Petty Cash has {} left to spend. Refill it by resolution.",
+            php(box_.budget)
+        ));
     }
 
     let (has_opening_balances, started): (bool, bool) = conn.query_row(

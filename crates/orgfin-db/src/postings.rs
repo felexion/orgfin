@@ -317,9 +317,28 @@ pub fn withdraw_for_expense(
 }
 
 /// Hands the cash to the proponent: each fund is charged exactly the share
-/// the resolution states, from Cash on Hand.
+/// the resolution states, from Cash on Hand. A reimbursement pays receipts
+/// that are already in, to the centavo, so they are complete at once.
 pub fn release_expense(tx: &Transaction, expense_id: i64, date: &str, now: &str) -> R<i64> {
     let (resolution, lines) = derive::release_lines(tx, expense_id)?;
+    let reimburses: bool = tx.query_row(
+        "SELECT kind = 'reimbursement' FROM expense WHERE id = ?1",
+        [expense_id],
+        |r| r.get(0),
+    )?;
+    if reimburses {
+        let receipts: i64 = tx.query_row(
+            "SELECT COALESCE(SUM(amount), 0) FROM expense_receipt WHERE expense_id = ?1",
+            [expense_id],
+            |r| r.get(0),
+        )?;
+        let total: i64 = -lines.iter().map(|l| l.amount).sum::<i64>();
+        if receipts != total {
+            return Err(rule(format!(
+                "a reimbursement pays its receipts exactly: receipts {receipts}, DV {total}"
+            )));
+        }
+    }
     let mut e = NewEntry::new(
         expense_semester(tx, expense_id)?,
         EntryKind::Disbursement,
@@ -330,16 +349,18 @@ pub fn release_expense(tx: &Transaction, expense_id: i64, date: &str, now: &str)
     push(&mut e, lines, None);
     let entry = post_entry(tx, &e, now)?;
     tx.execute(
-        "UPDATE expense SET released_on = ?1 WHERE id = ?2",
-        params![date, expense_id],
+        "UPDATE expense SET released_on = ?1, receipts_complete_on = CASE WHEN ?3 THEN ?1 END
+          WHERE id = ?2",
+        params![date, expense_id, reimburses],
     )?;
     Ok(entry)
 }
 
 /// Marks the receipts complete and takes back the unspent cash, split back to
 /// each fund in proportion to its share. Returns the cash return entry, or
-/// `None` when everything was spent. Spending more than was released needs a
-/// new resolution and is refused here.
+/// `None` when everything was spent. What was released includes additional
+/// payments. Spending more than that needs a new resolution and is refused
+/// here.
 pub fn complete_receipts(
     tx: &Transaction,
     expense_id: i64,
@@ -348,7 +369,8 @@ pub fn complete_receipts(
 ) -> R<Option<i64>> {
     let (released, receipts): (i64, i64) = tx.query_row(
         "SELECT (SELECT -COALESCE(SUM(l.amount), 0) FROM journal_line l JOIN journal_entry e ON e.id = l.entry_id
-                  WHERE e.expense_id = ?1 AND l.fund_id IS NOT NULL),
+                   JOIN expense x ON x.id = e.expense_id
+                  WHERE (x.id = ?1 OR x.parent_expense_id = ?1) AND l.fund_id IS NOT NULL),
                 (SELECT COALESCE(SUM(amount), 0) FROM expense_receipt WHERE expense_id = ?1)",
         [expense_id],
         |r| Ok((r.get(0)?, r.get(1)?)),
@@ -382,6 +404,7 @@ pub fn complete_receipts(
 /// (the number stays used) and marks the expense cancelled. The withdrawn
 /// cash stays in Cash on Hand until deposited or released again. Refused once
 /// receipts are recorded: money actually spent is liquidated, not cancelled.
+/// A reimbursement has its receipts from the start, so it can be cancelled.
 /// Returns the reversal entries. Redo the DV with [`replace_expense`].
 pub fn cancel_expense(
     tx: &Transaction,
@@ -413,13 +436,13 @@ fn cancel_expense_inner(
     recorded_by: &str,
     now: &str,
 ) -> R<Vec<i64>> {
-    let (cancelled, dv, receipts): (bool, Option<i64>, i64) = tx
+    let (cancelled, dv, rer, receipts): (bool, Option<i64>, Option<i64>, i64) = tx
         .query_row(
-            "SELECT cancelled_on IS NOT NULL, dv_document_id,
-                    (SELECT COUNT(*) FROM expense_receipt WHERE expense_id = x.id)
+            "SELECT cancelled_on IS NOT NULL, dv_document_id, rer_document_id,
+                    (SELECT COUNT(*) FROM expense_receipt WHERE expense_id = x.id AND x.kind <> 'reimbursement')
                FROM expense x WHERE id = ?1",
             [expense_id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?
         .ok_or_else(|| rule(format!("expense {expense_id} does not exist")))?;
@@ -445,11 +468,11 @@ fn cancel_expense_inner(
     for entry in entries {
         reversals.push(reverse_entry(tx, entry, date, reason, recorded_by, now)?);
     }
-    if let Some(dv) = dv {
+    for paper in [dv, rer].into_iter().flatten() {
         tx.execute(
             "UPDATE document SET status = 'void', voided_on = ?1, void_reason = ?2
               WHERE id = ?3 AND status = 'issued'",
-            params![date, reason, dv],
+            params![date, reason, paper],
         )?;
     }
     tx.execute(
@@ -462,7 +485,8 @@ fn cancel_expense_inner(
 /// Redoes a cancelled expense: a new expense under the same resolution and
 /// project, with the same DV lines and fund shares, linked to the one it
 /// replaces. It starts unissued; correct its lines before the new DV is
-/// issued, and the release rules apply as for any expense.
+/// issued, and the release rules apply as for any expense. A reimbursement
+/// keeps its receipts.
 pub fn replace_expense(tx: &Transaction, cancelled_expense: i64, now: &str) -> R<i64> {
     tx.execute(
         "INSERT INTO expense (project_id, kind, parent_expense_id, resolution_id, payee_name, payee_position,
@@ -487,7 +511,41 @@ pub fn replace_expense(tx: &Transaction, cancelled_expense: i64, now: &str) -> R
          SELECT ?1, fund_id, amount FROM expense_fund_share WHERE expense_id = ?2",
         params![new, cancelled_expense],
     )?;
+    tx.execute(
+        "INSERT INTO expense_receipt (expense_id, receipt_date, reference, particulars, quantity_milli, unit_cost,
+                                      amount, attachment_id, vendor_name, ar_document_id, created_at)
+         SELECT ?1, receipt_date, reference, particulars, quantity_milli, unit_cost, amount, attachment_id,
+                vendor_name, ar_document_id, ?3
+           FROM expense_receipt WHERE expense_id = ?2 ORDER BY id",
+        params![new, cancelled_expense, now],
+    )?;
     Ok(new)
+}
+
+/// Pays a petty cash voucher whose document is issued. Petty Cash and the
+/// voucher's fund go down by its lines' total, never above the budget.
+pub fn spend_petty_cash(tx: &Transaction, voucher_id: i64, now: &str) -> R<i64> {
+    let (semester, date, document): (i64, String, Option<i64>) = tx
+        .query_row(
+            "SELECT p.semester_id, v.voucher_date, v.document_id
+               FROM petty_cash_voucher v JOIN project p ON p.id = v.project_id WHERE v.id = ?1",
+            [voucher_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?
+        .ok_or_else(|| rule(format!("petty cash voucher {voucher_id} does not exist")))?;
+    let document = document.ok_or_else(|| rule("the petty cash voucher is not issued"))?;
+    let (resolution, lines) = derive::petty_cash_lines(tx, document)?;
+    let mut e = NewEntry::new(semester, EntryKind::PettyCashSpend, &date);
+    e.document_id = Some(document);
+    e.resolution_id = Some(resolution);
+    push(&mut e, lines, None);
+    let entry = post_entry(tx, &e, now)?;
+    tx.execute(
+        "UPDATE petty_cash_voucher SET entry_id = ?1 WHERE id = ?2",
+        [entry, voucher_id],
+    )?;
+    Ok(entry)
 }
 
 /// Moves money between funds as a resolution states it (exact

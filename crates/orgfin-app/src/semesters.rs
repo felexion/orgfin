@@ -281,6 +281,8 @@ fn checks(conn: &Connection, sem: &Semester, today: &str) -> Res<Vec<Check>> {
         );
         match x.stage.as_str() {
             "closed" | "cancelled" => {}
+            // Reported with the expense it adds to.
+            "released" | "receipts_in" | "liquidated" if x.kind == "supplemental" => {}
             "released" | "receipts_in" | "liquidated" => unliquidated.push(line),
             _ => waiting.push(line),
         }
@@ -328,6 +330,16 @@ fn checks(conn: &Connection, sem: &Semester, today: &str) -> Res<Vec<Check>> {
     } else {
         check("fine", "journal", "All collections are deposited", vec![])
     });
+
+    let petty = crate::petty::state(conn)?;
+    if petty.balance > 0 {
+        out.push(check(
+            "look",
+            "petty",
+            format!("{} is in Petty Cash", php(petty.balance)),
+            vec!["Give it back to the bank, or it stays there. Next semester needs a new resolution to spend it.".to_owned()],
+        ));
+    }
 
     let budgeted: i64 = conn.query_row(
         "SELECT COALESCE(SUM(allocated_remaining), 0) FROM fund_allocation WHERE semester_id = ?1",

@@ -10,6 +10,7 @@ use crate::common::{
     audit, check_order, clean, now, open_semester, parse_date, required, rule, total, Res,
 };
 use crate::notes::check_no_note_after;
+use crate::petty;
 use crate::text::php;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -125,12 +126,23 @@ pub struct TransferInput {
     pub reference: Option<String>,
 }
 
-/// A deposit, a withdrawal, or cash moved to and from Petty Cash.
+/// A deposit or a withdrawal. Cash goes into Petty Cash only with a
+/// resolution, on its own page, and what its budget covers stays there.
 pub fn transfer(conn: &mut Connection, input: &TransferInput) -> Res<i64> {
     parse_date("The date", &input.date)?;
     let reference = clean(&input.reference);
     let tx = conn.transaction()?;
     let sem = open_semester(&tx)?;
+    let into_petty: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM location WHERE id = ?1 AND kind = 'petty_cash')",
+        [input.to_location],
+        |r| r.get(0),
+    )?;
+    if into_petty {
+        return Err(rule(
+            "Petty cash is set up and refilled by a resolution. Use the Petty Cash page.",
+        ));
+    }
     let id = postings::transfer_cash(
         &tx,
         sem.id,
@@ -141,6 +153,7 @@ pub fn transfer(conn: &mut Connection, input: &TransferInput) -> Res<i64> {
         reference.as_deref(),
         &now(),
     )?;
+    petty::check_backed(&tx)?;
     let after = serde_json::to_value(input)?;
     audit(
         &tx,
@@ -183,9 +196,20 @@ pub fn reverse(
     if !["opening_balance", "income", "location_transfer"].contains(&kind.as_str()) {
         return Err(rule("This kind of entry can't be undone here."));
     }
+    let funded: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM petty_cash_funding WHERE journal_entry_id = ?1)",
+        [entry_id],
+        |r| r.get(0),
+    )?;
+    if funded {
+        return Err(rule(
+            "This moved petty cash and its budget. Undo it on the Petty Cash page.",
+        ));
+    }
     check_order("The entry", &entry_date, "The date", date)?;
     check_no_note_after(&tx, entry_id)?;
     let id = postings::reverse_entry(&tx, entry_id, date, &reason, &by, &now())?;
+    petty::check_backed(&tx)?;
     audit(
         &tx,
         "reverse",
@@ -217,6 +241,7 @@ pub struct JournalEntry {
     pub expense_id: Option<i64>,
     pub project: Option<String>,
     pub dv_number: Option<String>,
+    pub pcv_number: Option<String>,
     pub reason: Option<String>,
     pub recorded_by: Option<String>,
     pub reverses: Option<i64>,
@@ -235,12 +260,15 @@ pub fn journal(conn: &Connection) -> Res<Vec<JournalEntry>> {
                     a.reason, a.recorded_by, a.reverses_entry_id, a.reversed_by_entry_id,
                     e.kind IN ('opening_balance', 'income', 'location_transfer')
                         AND e.expense_id IS NULL AND a.reversed_by_entry_id IS NULL
+                        AND NOT EXISTS (SELECT 1 FROM petty_cash_funding f WHERE f.journal_entry_id = e.id),
+                    v.number
                FROM journal_entry e
                JOIN journal_entry_audit a ON a.entry_id = e.id
                LEFT JOIN income_category c ON c.id = e.income_category_id
                LEFT JOIN expense x ON x.id = e.expense_id
                LEFT JOIN project p ON p.id = x.project_id
                LEFT JOIN document d ON d.id = x.dv_document_id
+               LEFT JOIN document v ON v.id = e.document_id AND v.doc_type = 'PCV'
               WHERE e.semester_id = ?1 ORDER BY e.entry_date DESC, e.id DESC",
         )?
         .query_map([sem.id], |r| {
@@ -258,6 +286,7 @@ pub fn journal(conn: &Connection) -> Res<Vec<JournalEntry>> {
                 reverses: r.get(10)?,
                 reversed_by: r.get(11)?,
                 reversible: r.get(12)?,
+                pcv_number: r.get(13)?,
                 lines: Vec::new(),
             })
         })?

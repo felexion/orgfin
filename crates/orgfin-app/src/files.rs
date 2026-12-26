@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Files attached to a resolution or an expense: the signed resolution, the
-//! receipts. Stored by content like every other attachment, so they are part
+//! Files attached to a resolution, an expense or a petty cash voucher: the
+//! signed resolution, the receipts. Stored by content like every other attachment, so they are part
 //! of each backup.
 
 use std::fs;
@@ -20,6 +20,7 @@ const MAX: u64 = 10 * 1024 * 1024;
 pub enum Target {
     Resolution(i64),
     Expense(i64),
+    Voucher(i64),
 }
 
 impl Target {
@@ -28,6 +29,7 @@ impl Target {
         match self {
             Target::Resolution(id) => ("resolution", "resolution_id", id),
             Target::Expense(id) => ("expense", "expense_id", id),
+            Target::Voucher(id) => ("petty_cash_voucher", "petty_cash_voucher_id", id),
         }
     }
 }

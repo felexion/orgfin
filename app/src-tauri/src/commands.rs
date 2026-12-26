@@ -28,6 +28,8 @@ use orgfin_app::membership::{self, FileKind};
 use orgfin_app::notes::{self, NoteInput, NotePayment, NotesBook, Route};
 use orgfin_app::notes_import::{self, NotesImport, NotesImported, NotesLayout, NotesPreview};
 use orgfin_app::overview::{self, Overview};
+use orgfin_app::papers;
+use orgfin_app::petty::{self, FundingInput, GiveBackInput, PettyCash, VoucherInput};
 use orgfin_app::privacy::{self, Privacy};
 use orgfin_app::resolutions::{
     self, AllocationInput, AllocationRow, Project, ProjectInput, Resolution, ResolutionInput,
@@ -788,8 +790,10 @@ fn withdraw(s: S, id: i64, bank_id: i64, date: String, slip_no: String) -> Res<i
 }
 
 #[tauri::command(async)]
-fn release(s: S, id: i64, date: String) -> Res<i64> {
-    with(&s, |c| expenses::release(c, id, &date))
+fn release(s: S, id: i64, date: String, in_charge: InCharge) -> Res<Option<Issued>> {
+    with(&s, |c| {
+        expenses::release(c, &s.store, id, &date, &in_charge)
+    })
 }
 
 #[tauri::command(async)]
@@ -855,6 +859,57 @@ fn adopt_report(s: S, id: i64, adopted_on: String, today: String) -> Res<()> {
 #[tauri::command(async)]
 fn reopen_receipts(s: S, id: i64, date: String, reason: String, by: String) -> Res<()> {
     with(&s, |c| liquidation::reopen(c, id, &date, &reason, &by))
+}
+
+#[tauri::command(async)]
+fn issue_ar(s: S, receipt: i64, vendor: String, date: String) -> Res<Issued> {
+    with(&s, |c| {
+        papers::issue_ar(c, &s.store, receipt, &vendor, &date)
+    })
+}
+
+#[tauri::command(async)]
+fn void_ar(s: S, receipt: i64, date: String, reason: String) -> Res<()> {
+    with(&s, |c| papers::void_ar(c, receipt, &date, &reason))
+}
+
+// Petty cash
+
+#[tauri::command(async)]
+fn get_petty_cash(s: S) -> Res<PettyCash> {
+    with(&s, |c| petty::petty_cash(c))
+}
+
+#[tauri::command(async)]
+fn fund_petty_cash(s: S, input: FundingInput) -> Res<i64> {
+    with(&s, |c| petty::fund(c, &input))
+}
+
+#[tauri::command(async)]
+fn give_back_petty_cash(s: S, input: GiveBackInput) -> Res<i64> {
+    with(&s, |c| petty::give_back(c, &input))
+}
+
+#[tauri::command(async)]
+fn undo_petty_cash(s: S, id: i64, date: String, reason: String, by: String) -> Res<()> {
+    with(&s, |c| petty::undo_funding(c, id, &date, &reason, &by))
+}
+
+#[tauri::command(async)]
+fn set_petty_cash_reminder(s: S, low: Option<i64>) -> Res<()> {
+    with(&s, |c| petty::set_low(c, low))
+}
+
+#[tauri::command(async)]
+fn issue_pcv(s: S, input: VoucherInput, in_charge: InCharge) -> Res<Issued> {
+    with(&s, |c| {
+        petty::issue_voucher(c, &s.store, &input, &in_charge)
+    })
+}
+
+#[tauri::command(async)]
+fn void_pcv(s: S, id: i64, date: String, reason: String, by: String) -> Res<()> {
+    with(&s, |c| petty::void_voucher(c, id, &date, &reason, &by))
 }
 
 // Updates
@@ -1090,6 +1145,15 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         issue_report,
         adopt_report,
         reopen_receipts,
+        issue_ar,
+        void_ar,
+        get_petty_cash,
+        fund_petty_cash,
+        give_back_petty_cash,
+        undo_petty_cash,
+        set_petty_cash_reminder,
+        issue_pcv,
+        void_pcv,
         check_updates,
         open_web,
         read_license,
