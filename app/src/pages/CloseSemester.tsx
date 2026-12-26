@@ -2,11 +2,21 @@
 // Ending a semester or a school year: what is left to do, the last cash count,
 // and the next semester. Nothing is saved before the last step.
 
-import { Alert, Button, Group, Select, Stack, Stepper, Table, Text } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Group,
+  SegmentedControl,
+  Select,
+  Stack,
+  Stepper,
+  Table,
+  Text,
+} from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Go } from "../App";
-import { api, type Preparation, type Settings } from "../api";
+import { api, type Officer, type Preparation, type Settings } from "../api";
 import { php, sum } from "../money";
 import {
   Chip,
@@ -30,6 +40,7 @@ import {
 } from "../ui";
 import { CashCount, type CashCounted, NOTHING } from "./EnrollmentForms";
 import { type Draft, draft, FeeFields, toFees } from "./Fees";
+import { OfficerFields } from "./fields";
 import { useOfficer } from "./NotesForms";
 
 const STEPS = ["Checklist", "Cash count", "Next semester", "Fees", "Close"];
@@ -117,6 +128,14 @@ function Wizard({
     endsOn: "",
     enrollmentEndsOn: "",
   });
+  // The adviser is often the same one.
+  const [officers, setOfficers] = useState<Officer[]>(() =>
+    settings.officers
+      .filter((o) => o.role === "adviser")
+      .map(({ role, fullName, printedTitle }) => ({ role, fullName, printedTitle })),
+  );
+  const [others, setOthers] = useState(false);
+  const turnover = schoolYear && others;
   const [by, setBy] = useState<string | null>(null);
   const { busy, error, run } = useAction();
   const [wrong, setWrong] = useState<string | null>(null);
@@ -130,6 +149,8 @@ function Wizard({
     setWrong(null);
     setCounts((o) => ({ ...o, [id]: { ...NOTHING, note: "", ...o[id], ...part } }));
   };
+
+  const draftReport = () => run(() => api.previewTurnover(officers, date));
 
   /** Says what keeps this step from being done. */
   function problem(): string | null {
@@ -178,11 +199,13 @@ function Wizard({
               expectedMembers: expected,
               fees: toFees(fees),
             },
+            turnover: turnover ? officers : null,
           }),
         );
         if (ok) {
           done(`The ${schoolYear ? "school year" : "semester"} has ended. ${label} is open.`);
-          go("overview");
+          // What is left to hand over is on the Semesters page.
+          go(turnover ? "semesters" : "overview");
         }
       }}
     >
@@ -236,6 +259,16 @@ function Wizard({
                 ))}
               </div>
             </Panel>
+            {schoolYear && (
+              <Group>
+                <Button size="xs" variant="default" disabled={busy} onClick={draftReport}>
+                  See a draft of the turnover report
+                </Button>
+                <Text size="sm" c="dimmed">
+                  For new officers. It lists what is not finished yet, and takes no number.
+                </Text>
+              </Group>
+            )}
           </>
         )}
         {step === 1 && (
@@ -321,12 +354,24 @@ function Wizard({
                     onChange={(endsOn) => setYear({ ...year, endsOn })}
                   />
                 </Group>
-                <Alert>
-                  <Text size="sm">
-                    The same officers are listed for the new year. Change them in Settings
-                    afterwards. A turnover to new officers, with its report, is not built yet.
+                <SegmentedControl
+                  aria-label="Officers of the new school year"
+                  data={[
+                    { value: "same", label: "The same officers stay" },
+                    { value: "new", label: "New officers take over" },
+                  ]}
+                  value={others ? "new" : "same"}
+                  onChange={(v) => setOthers(v === "new")}
+                />
+                {others ? (
+                  <Panel title="New officers" note="as printed on papers">
+                    <OfficerFields value={officers} onChange={setOfficers} />
+                  </Panel>
+                ) : (
+                  <Text size="sm" c="dimmed">
+                    You can still change a name in Settings afterwards.
                   </Text>
-                </Alert>
+                )}
               </>
             )}
             <Group grow align="flex-start">
@@ -394,7 +439,10 @@ function Wizard({
         )}
         {last && (
           <>
-            <Panel title="What moves on" note="to Funds from the Previous Semester">
+            <Panel
+              title="What moves on"
+              note={`to Funds from the Previous ${turnover ? "Administration" : "Semester"}`}
+            >
               <Table>
                 <Table.Tbody>
                   {p.leftovers.map((l) => (
@@ -424,6 +472,19 @@ function Wizard({
               <DateField label="The semester ended on" required value={date} onChange={setDate} />
               <TextField label="Closed by" required value={by ?? treasurer} onChange={setBy} />
             </Group>
+            {turnover && (
+              <Alert title="This turns the books over to the new officers">
+                <Stack gap="xs" align="flex-start">
+                  <Text size="sm">
+                    The new officers can spend this money only by a resolution. OrgFin makes a
+                    numbered Turnover Report for both Treasurers to sign.
+                  </Text>
+                  <Button size="xs" variant="default" disabled={busy} onClick={draftReport}>
+                    See a draft of the report
+                  </Button>
+                </Stack>
+              </Alert>
+            )}
             <Alert color="orange" title="A closed semester can't be opened again to change it">
               <Text size="sm">
                 OrgFin makes a backup first, then closes it. You can still read and print
@@ -451,7 +512,13 @@ function Wizard({
             disabled={step === 0 && stopped}
             color={last ? "red" : undefined}
           >
-            {!last ? "Next" : schoolYear ? "End the school year" : "End the semester"}
+            {!last
+              ? "Next"
+              : turnover
+                ? "Turn over the books"
+                : schoolYear
+                  ? "End the school year"
+                  : "End the semester"}
           </Button>
         </Group>
       </Stack>

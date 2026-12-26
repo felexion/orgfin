@@ -6,15 +6,17 @@
 mod common;
 
 use common::*;
+use orgfin_app::booklets::{self, BookletInput};
+use orgfin_app::calendar::{self, Meeting};
 use orgfin_app::cash::{self, IncomeInput, OpeningInput, OpeningLine, TransferInput};
 use orgfin_app::enrollment::{self, *};
 use orgfin_app::fines::{self, EventInput, FinesPayment, MarkInput};
 use orgfin_app::membership::{self, FileKind};
 use orgfin_app::notes::{self, NoteInput, NotePayment};
 use orgfin_app::semesters::{self, *};
-use orgfin_app::settings::{self, AcademicYear, FundInput, SemesterInput};
+use orgfin_app::settings::{self, AcademicYear, FundInput, Officer, SemesterInput};
 use orgfin_app::store::check_health;
-use orgfin_app::{backup, clearance, common as app_common, overview};
+use orgfin_app::{backup, clearance, common as app_common, documents, overview, turnover};
 
 const DAY: &str = "2026-12-18";
 
@@ -97,7 +99,12 @@ fn semester(a: &mut App) -> ([i64; 4], i64) {
         .unwrap();
     }
     refused(
-        semesters::close(a.db(), &input(a_counts(900_00)), |_| Ok(())),
+        semesters::close(
+            a.conn.as_mut().unwrap(),
+            &a.store,
+            &input(a_counts(900_00)),
+            |_| Ok(()),
+        ),
         "End the enrollment session first",
     );
     enrollment::end_session(a.db(), session, 900_00, &[]).unwrap();
@@ -161,6 +168,7 @@ fn input(counts: Vec<i64>) -> CloseInput {
                 note: None,
             })
             .collect(),
+        turnover: None,
         next: NextSemester {
             academic_year: AcademicYear {
                 label: "2026-2027".into(),
@@ -181,7 +189,7 @@ fn input(counts: Vec<i64>) -> CloseInput {
 
 fn close(a: &mut App, i: &CloseInput) {
     let store = a.store.clone();
-    semesters::close(a.db(), i, |c| {
+    semesters::close(a.conn.as_mut().unwrap(), &a.store, i, |c| {
         backup::create_automatic(c, &store, PASS, backup::BEFORE_CLOSING).map(drop)
     })
     .unwrap();
@@ -210,29 +218,39 @@ fn a_semester_closes_and_the_next_one_opens() {
 
     // The count has to agree, or be explained.
     refused(
-        semesters::close(a.db(), &input(a_counts(890_00)), |_| Ok(())),
+        semesters::close(
+            a.conn.as_mut().unwrap(),
+            &a.store,
+            &input(a_counts(890_00)),
+            |_| Ok(()),
+        ),
         "Say why they differ",
     );
     refused(
-        semesters::close(a.db(), &input(vec![]), |_| Ok(())),
+        semesters::close(a.conn.as_mut().unwrap(), &a.store, &input(vec![]), |_| {
+            Ok(())
+        }),
         "Count the cash in Cash on Hand",
     );
     let mut early = input(a_counts(900_00));
     early.date = "2026-08-01".into();
     refused(
-        semesters::close(a.db(), &early, |_| Ok(())),
+        semesters::close(a.conn.as_mut().unwrap(), &a.store, &early, |_| Ok(())),
         "can't be before the last entry",
     );
     let mut same = input(a_counts(900_00));
     same.next.semester.term = "1".into();
     refused(
-        semesters::close(a.db(), &same, |_| Ok(())),
+        semesters::close(a.conn.as_mut().unwrap(), &a.store, &same, |_| Ok(())),
         "Choose a later term",
     );
     // Without a backup nothing changes.
-    let failed = semesters::close(a.db(), &input(a_counts(900_00)), |_| {
-        Err(app_common::rule("The drive is full."))
-    });
+    let failed = semesters::close(
+        a.conn.as_mut().unwrap(),
+        &a.store,
+        &input(a_counts(900_00)),
+        |_| Err(app_common::rule("The drive is full.")),
+    );
     refused(failed, "The drive is full");
     assert_eq!(semesters::list(a.db()).unwrap().len(), 1);
 
@@ -415,7 +433,12 @@ fn a_closed_semester_is_read_and_printed_but_not_changed() {
     );
     refused(fines::waive(a.db(), &[fine], "2027-01-12", "Excused"), no);
     refused(
-        semesters::close(a.db(), &input(a_counts(0)), |_| Ok(())),
+        semesters::close(
+            a.conn.as_mut().unwrap(),
+            &a.store,
+            &input(a_counts(0)),
+            |_| Ok(()),
+        ),
         "current semester first",
     );
     let store = a.store.clone();
@@ -522,12 +545,13 @@ fn a_semester_needs_no_planned_end() {
         })
         .collect();
     let input = CloseInput {
+        turnover: None,
         date: "2026-12-04".into(),
         by: "Alex Sample".into(),
         counts,
         next,
     };
-    semesters::close(a.db(), &input, |_| Ok(())).unwrap();
+    semesters::close(a.conn.as_mut().unwrap(), &a.store, &input, |_| Ok(())).unwrap();
     let rows = semesters::list(a.db()).unwrap();
     assert_eq!(rows[0].ends_on, None);
     // The day it was ended is the day it ended.
@@ -535,4 +559,247 @@ fn a_semester_needs_no_planned_end() {
     semesters::view(a.db(), Some(id)).unwrap();
     let old = settings::settings(a.db()).unwrap();
     assert_eq!(old.semester.ends_on.as_deref(), Some("2026-12-04"));
+}
+
+fn roster() -> Vec<Officer> {
+    [
+        ("treasurer", "Noel Newcomer"),
+        ("president", "Pia Successor"),
+        ("adviser", "Cris Example"),
+    ]
+    .map(|(role, name)| Officer {
+        role: role.into(),
+        full_name: name.into(),
+        printed_title: None,
+    })
+    .to_vec()
+}
+
+#[test]
+fn new_officers_take_over() {
+    let mut a = app();
+    let (who, _) = semester(&mut a);
+    booklets::save(
+        a.db(),
+        &BookletInput {
+            id: None,
+            first_no: "0001".into(),
+            last_no: "0050".into(),
+            started_on: "2026-08-12".into(),
+        },
+    )
+    .unwrap();
+    let draft = turnover::preview(a.conn.as_ref().unwrap(), &a.store, &[], DAY).unwrap();
+    assert!(draft.starts_with(b"%PDF"));
+    assert!(turnover::handover(a.db()).unwrap().is_none());
+
+    let mut i = input(a_counts(880_00));
+    i.counts[0].note = Some("A 20 peso bill is missing".into());
+    i.turnover = Some(roster());
+    refused(
+        semesters::close(a.conn.as_mut().unwrap(), &a.store, &i, |_| Ok(())),
+        "with a new academic year",
+    );
+    i.next.academic_year = AcademicYear {
+        label: "2027-2028".into(),
+        starts_on: "2027-08-01".into(),
+        ends_on: None,
+    };
+    i.next.semester.term = "1".into();
+    i.next.semester.starts_on = "2027-08-09".into();
+    i.next.semester.ends_on = None;
+    let mut nobody = i.clone();
+    nobody.turnover = Some(roster().split_off(1));
+    refused(
+        semesters::close(a.conn.as_mut().unwrap(), &a.store, &nobody, |_| Ok(())),
+        "new Treasurer is required",
+    );
+    // A failed backup leaves no number behind.
+    refused(
+        semesters::close(a.conn.as_mut().unwrap(), &a.store, &i, |_| {
+            Err(app_common::rule("The drive is full."))
+        }),
+        "The drive is full",
+    );
+    close(&mut a, &i);
+    check_health(a.db()).unwrap();
+
+    // All of it is in one restricted fund, and the money did not move.
+    assert_eq!(a.balance("PREV_ADMIN"), (900_00, 900_00));
+    assert_eq!(a.balance("PREV_SEM"), (0, 0));
+    assert_eq!(a.cash_in("cash_on_hand"), 900_00);
+    let prev = a.fund("PREV_ADMIN");
+    assert!(a.s.funds.iter().any(|f| f.id == prev && f.restricted));
+    let names: Vec<&str> =
+        a.s.officers
+            .iter()
+            .map(|o| o.full_name.as_str())
+            .filter(|n| !n.is_empty())
+            .collect();
+    assert_eq!(names, ["Noel Newcomer", "Pia Successor", "Cris Example"]);
+
+    // The report names the old and the new officers, and nobody who owes.
+    let rows = semesters::list(a.db()).unwrap();
+    let paper = rows[1].closing.as_ref().unwrap().turnover.as_ref().unwrap();
+    assert_eq!(paper.number, "ORGFIN-SCS-TR-AY2627-001");
+    let (data, kind): (String, String) = a
+        .db()
+        .query_row(
+            "SELECT data_json, doc_type FROM document WHERE id = ?1",
+            [paper.document_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(kind, "TR");
+    let d: serde_json::Value = serde_json::from_str(&data).unwrap();
+    assert_eq!(d["signatories"]["from"]["name"], "Alex Sample");
+    assert_eq!(d["signatories"]["to"]["name"], "Noel Newcomer");
+    assert_eq!(d["signatories"]["to"]["title"], "SCS Treasurer");
+    assert_eq!(d["total"], "PHP 900.00");
+    assert_eq!(d["places"][1]["found"], "PHP 880.00");
+    assert_eq!(d["places"][1]["difference"], "PHP 20.00 short");
+    assert_eq!(d["owed"][0]["count"], 1);
+    assert_eq!(d["owed"][0]["amount"], "PHP 150.00");
+    assert_eq!(d["allOwed"], "PHP 350.00");
+    assert_eq!(d["booklets"][0]["next"], "0005");
+    assert_eq!(d["open"].as_array().unwrap().len(), 0);
+    assert!(!data.contains("Cruz") && !data.contains("Dizon"));
+    let (_, _, pdf) =
+        documents::document_pdf(a.conn.as_ref().unwrap(), &a.store, paper.document_id).unwrap();
+    if let Ok(dir) = std::env::var("ORGFIN_PDF_DIR") {
+        std::fs::write(format!("{dir}/turnover.pdf"), pdf).unwrap();
+        std::fs::write(format!("{dir}/turnover-draft.pdf"), draft).unwrap();
+    }
+
+    // Undoing an old entry takes it from the same fund.
+    let first: i64 = a
+        .db()
+        .query_row("SELECT MIN(entry_id) FROM collection_receipt", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    cash::reverse(
+        a.db(),
+        first,
+        "2027-08-10",
+        "Counted twice",
+        "Noel Newcomer",
+    )
+    .unwrap();
+    assert_eq!(a.balance("PREV_ADMIN").0, 600_00);
+    assert_eq!(clearance::list(a.db()).unwrap()[2].member_id, who[2]);
+
+    // The new Treasurer makes the books theirs.
+    let left = |a: &mut App| {
+        overview::overview(a.db(), "2027-08-10")
+            .unwrap()
+            .reminders
+            .iter()
+            .any(|r| r.page == "semesters")
+    };
+    let h = turnover::handover(a.db()).unwrap().unwrap();
+    assert_eq!(h.to, "Noel Newcomer");
+    assert!(!h.passphrase && !h.sign_in && !h.backup && left(&mut a));
+    let to = a.store.dir.join("next.orgfin");
+    backup::create(a.conn.as_ref().unwrap(), &a.store, PASS, "manual", &to).unwrap();
+    assert!(turnover::handover(a.db()).unwrap().unwrap().backup);
+    for done in [turnover::PASSPHRASE, turnover::SIGN_IN] {
+        app_common::audit(a.db(), done, "login", None, None, None).unwrap();
+    }
+    // That backup still opens with the old passphrase.
+    let h = turnover::handover(a.db()).unwrap().unwrap();
+    assert!(h.passphrase && h.sign_in && !h.backup && left(&mut a));
+    turnover::finish(a.db(), "2027-08-10").unwrap();
+    assert!(!left(&mut a));
+    refused(turnover::finish(a.db(), "2027-08-10"), "no turnover");
+}
+
+#[test]
+fn deadlines_come_from_the_records() {
+    let mut a = app();
+    semester(&mut a);
+    let kinds = |a: &mut App, day: &str| -> Vec<(&'static str, String, bool)> {
+        calendar::deadlines(a.db(), day)
+            .unwrap()
+            .into_iter()
+            .map(|d| (d.kind, d.date, d.overdue))
+            .collect()
+    };
+    let meeting = Meeting {
+        id: None,
+        name: "2nd General Assembly, main hall".into(),
+        date: "2026-09-02".into(),
+        note: Some("Bring the passbook".into()),
+    };
+    let id = calendar::save_meeting(a.db(), &meeting).unwrap();
+    let all = kinds(&mut a, "2026-08-27");
+    let of = |kind: &str| all.iter().find(|d| d.0 == kind).cloned();
+    assert_eq!(of("enrollment").unwrap().1, "2026-08-31");
+    assert_eq!(
+        of("deposit").unwrap(),
+        ("deposit", "2026-09-01".into(), false)
+    );
+    assert_eq!(of("meeting").unwrap().1, "2026-09-02");
+    assert_eq!(of("notes").unwrap().1, "2027-02-01");
+    assert!(of("close").is_some());
+    let o = overview::overview(a.db(), "2026-08-27").unwrap();
+    assert!(o.reminders.is_empty(), "{:?}", o.reminders);
+    let week: Vec<_> = o.week.iter().map(|d| d.kind).collect();
+    assert_eq!(week, ["enrollment", "deposit", "meeting"]);
+    assert_eq!(o.week[2].id, Some(id));
+
+    // Late: the cash, and then the note.
+    assert!(kinds(&mut a, "2026-09-05").contains(&("deposit", "2026-09-01".into(), true)));
+    let o = overview::overview(a.db(), "2027-02-02").unwrap();
+    let note = o.reminders.iter().find(|r| r.page == "notes").unwrap();
+    assert!(note.text.contains("Cruz") && note.text.contains("overdue"));
+    assert!(note.id.is_some());
+    // Settled is off the calendar.
+    let sum = a.cash_in("cash_on_hand");
+    let (bank, hand) = (a.place("bank"), a.place("cash_on_hand"));
+    cash::transfer(
+        a.db(),
+        &TransferInput {
+            date: "2026-09-05".into(),
+            from_location: hand,
+            to_location: bank,
+            amount: sum,
+            reference: Some("Slip 1".into()),
+        },
+    )
+    .unwrap();
+    assert!(!kinds(&mut a, "2026-09-06").iter().any(|d| d.0 == "deposit"));
+
+    // The file for a phone names nobody and leaves the note out.
+    let (ics, n) = calendar::ics(a.db(), "2026-08-27").unwrap();
+    assert_eq!(n, ics.matches("BEGIN:VEVENT").count());
+    assert!(ics.contains("SUMMARY:SCS: 2nd General Assembly\\, main hall\r\n"));
+    assert!(ics.contains("SUMMARY:SCS: Promissory note due\\, PHP 150.00\r\n"));
+    assert!(ics.contains("DTSTART;VALUE=DATE:20260831\r\nDTEND;VALUE=DATE:20260901\r\n"));
+    assert!(!ics.contains("Cruz") && !ics.contains("passbook"));
+    if let Ok(dir) = std::env::var("ORGFIN_PDF_DIR") {
+        std::fs::write(format!("{dir}/deadlines.ics"), &ics).unwrap();
+    }
+
+    let moved = Meeting {
+        id: Some(id),
+        date: "2026-09-09".into(),
+        ..meeting
+    };
+    calendar::save_meeting(a.db(), &moved).unwrap();
+    assert!(kinds(&mut a, "2026-09-05").contains(&("meeting", "2026-09-09".into(), false)));
+    calendar::remove_meeting(a.db(), id).unwrap();
+    refused(calendar::remove_meeting(a.db(), id), "not on the calendar");
+    refused(
+        calendar::save_meeting(
+            a.db(),
+            &Meeting {
+                id: None,
+                name: " ".into(),
+                date: "2026-09-09".into(),
+                note: None,
+            },
+        ),
+        "is required",
+    );
 }

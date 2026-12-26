@@ -2,7 +2,7 @@
 // Every semester in the books. The current one can be closed, and a closed one
 // opened to read and print.
 
-import { Button, Stack, Table, Text } from "@mantine/core";
+import { Button, Group, Stack, Table, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Go } from "../App";
@@ -21,8 +21,18 @@ import {
   useSettings,
 } from "../ui";
 import { CloseSemester } from "./CloseSemester";
+import { DocumentButtons } from "./Documents";
+import { HandoverPanel } from "./Handover";
 
-export function Semesters({ go, hasPassphrase }: { go: Go; hasPassphrase: boolean }) {
+export function Semesters({
+  go,
+  hasPassphrase,
+  username,
+}: {
+  go: Go;
+  hasPassphrase: boolean;
+  username: string;
+}) {
   const query = useQuery({ queryKey: ["semesters"], queryFn: api.semesters });
   const settings = useSettings().data;
   const [closing, setClosing] = useState<"semester" | "year" | null>(null);
@@ -63,6 +73,7 @@ export function Semesters({ go, hasPassphrase }: { go: Go; hasPassphrase: boolea
         {(rows) => (
           <Stack gap="md">
             <Problem text={error} />
+            {!closed && <HandoverPanel username={username} hasPassphrase={hasPassphrase} />}
             <Panel title="Semesters in the books" note="newest first">
               <Table>
                 <Table.Thead>
@@ -122,6 +133,17 @@ function Row({
           <Text size="xs" c="dimmed">
             {showDate(c.date)}, by {c.by}
           </Text>
+        )}
+        {c?.turnover && (
+          <Group gap={4} mt={4}>
+            <Text size="xs">Turnover Report</Text>
+            <DocumentButtons
+              id={c.turnover.documentId}
+              number={c.turnover.number}
+              what="turnover report"
+              small
+            />
+          </Group>
         )}
       </Table.Td>
       <Table.Td>

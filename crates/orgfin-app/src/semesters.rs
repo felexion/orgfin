@@ -11,10 +11,13 @@ use crate::common::{
     audit, check_order, clean, now, open_semester, parse_date, required, rule, term_label, total,
     Res, Semester,
 };
+use crate::documents::{self, Issued};
 use crate::enrollment::{self, FeeItem, FeePart};
 use crate::expenses::list_expenses;
-use crate::settings::{self, AcademicYear, SemesterInput};
+use crate::settings::{self, AcademicYear, Officer, SemesterInput};
+use crate::store::Store;
 use crate::text::{long_date, php};
+use crate::turnover;
 
 // ---------------------------------------------------------------------------
 // Looking at a closed semester
@@ -89,6 +92,8 @@ pub struct Closing {
     /// What moved on to the next semester.
     pub carried: i64,
     pub counts: Vec<Counted>,
+    /// The report, when it closed with a turnover to new officers.
+    pub turnover: Option<Issued>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -107,9 +112,10 @@ pub fn list(conn: &Connection) -> Res<Vec<SemesterRow>> {
     let mut rows: Vec<SemesterRow> = conn
         .prepare(
             "SELECT s.id, s.term, y.label, s.starts_on, COALESCE(c.closed_on, s.ends_on),
-                    c.closed_on, c.closed_by, c.carried
+                    c.closed_on, c.closed_by, c.carried, t.document_id, d.number
                FROM semester s JOIN academic_year y ON y.id = s.academic_year_id
                LEFT JOIN semester_closing c ON c.semester_id = s.id
+               LEFT JOIN turnover t ON t.semester_id = s.id LEFT JOIN document d ON d.id = t.document_id
               WHERE s.status <> 'planned' ORDER BY s.starts_on DESC",
         )?
         .query_map([], |r| {
@@ -129,6 +135,15 @@ pub fn list(conn: &Connection) -> Res<Vec<SemesterRow>> {
                         by: r.get(6)?,
                         carried: r.get(7)?,
                         counts: Vec::new(),
+                        turnover: r
+                            .get::<_, Option<i64>>(8)?
+                            .map(|document_id| {
+                                Ok::<_, rusqlite::Error>(Issued {
+                                    document_id,
+                                    number: r.get(9)?,
+                                })
+                            })
+                            .transpose()?,
                     }),
                     None => None,
                 },
@@ -235,7 +250,7 @@ fn many(n: usize, one: &str, more: &str) -> String {
     }
 }
 
-fn stage_label(stage: &str) -> &'static str {
+pub(crate) fn stage_label(stage: &str) -> &'static str {
     match stage {
         "proposed" => "proposed",
         "approved" => "approved, with no DV yet",
@@ -543,6 +558,9 @@ pub struct CloseInput {
     pub by: String,
     pub counts: Vec<Count>,
     pub next: NextSemester,
+    /// The new officers, when others take over with the new academic year.
+    #[serde(default)]
+    pub turnover: Option<Vec<Officer>>,
 }
 
 /// The semester that is open, and never one that is only shown.
@@ -558,20 +576,21 @@ fn current(conn: &Connection) -> Res<Semester> {
 /// only after it succeeds.
 pub fn close(
     conn: &mut Connection,
+    store: &Store,
     input: &CloseInput,
     backup: impl FnOnce(&Connection) -> Res<()>,
 ) -> Res<()> {
     let trial = conn.transaction()?;
-    run(&trial, input)?;
+    run(&trial, store, input)?;
     trial.rollback()?;
     backup(conn)?;
     let tx = conn.transaction()?;
-    run(&tx, input)?;
+    run(&tx, store, input)?;
     tx.commit()?;
     Ok(())
 }
 
-fn run(tx: &Transaction, input: &CloseInput) -> Res<()> {
+fn run(tx: &Transaction, store: &Store, input: &CloseInput) -> Res<()> {
     let sem = current(tx)?;
     let by = required("Who closes the semester", &input.by)?;
     parse_date("The closing date", &input.date)?;
@@ -585,18 +604,48 @@ fn run(tx: &Transaction, input: &CloseInput) -> Res<()> {
         return Err(rule(format!("{}: {}.", c.title, c.details.join("; "))));
     }
     save_counts(tx, sem.id, &input.counts)?;
-    let next = open_next(tx, &sem, &input.next)?;
+    // Printed while the outgoing officers are still the ones in office.
+    let report = match &input.turnover {
+        Some(officers) => {
+            if input.next.academic_year.label.trim() == sem.ay_label {
+                return Err(rule("New officers take over with a new academic year."));
+            }
+            turnover::check_officers(officers)?;
+            Some(documents::issue(
+                tx,
+                store,
+                "TR",
+                &sem,
+                &input.date,
+                None,
+                |number| turnover::paper(tx, &sem, officers, number, &input.date),
+            )?)
+        }
+        None => None,
+    };
+    let next = open_next(tx, &sem, &input.next, input.turnover.as_deref())?;
     let carried: i64 = total(
         tx.prepare("SELECT balance FROM fund_balance WHERE semester_id = ?1")?
             .query_map([sem.id], |r| r.get::<_, i64>(0))?
             .collect::<Result<Vec<_>, _>>()?,
     )?;
-    let entry = postings::close_semester(tx, sem.id, next, &input.date, &now())?;
+    let roll = if report.is_some() {
+        postings::turnover
+    } else {
+        postings::close_semester
+    };
+    let entry = roll(tx, sem.id, next, &input.date, &now())?;
     tx.execute(
         "INSERT INTO semester_closing (semester_id, closed_on, closed_by, carried, entry_id)
          VALUES (?1, ?2, ?3, ?4, ?5)",
         params![sem.id, input.date, by, carried, entry],
     )?;
+    if let Some(r) = report {
+        tx.execute(
+            "INSERT INTO turnover (semester_id, document_id) VALUES (?1, ?2)",
+            [sem.id, r.document_id],
+        )?;
+    }
     let mut after = serde_json::to_value(input)?;
     after["carried"] = json!(carried);
     after["nextSemesterId"] = json!(next);
@@ -638,8 +687,13 @@ fn save_counts(tx: &Transaction, sem: i64, counts: &[Count]) -> Res<()> {
 }
 
 /// Creates the next semester with the same funds, its fees and, for a new
-/// academic year, the same officers.
-fn open_next(tx: &Transaction, sem: &Semester, n: &NextSemester) -> Res<i64> {
+/// academic year, the same officers or the ones who take over.
+fn open_next(
+    tx: &Transaction,
+    sem: &Semester,
+    n: &NextSemester,
+    officers: Option<&[Officer]>,
+) -> Res<i64> {
     let (term, starts_on): (String, String) = tx.query_row(
         "SELECT term, starts_on FROM semester WHERE id = ?1",
         [sem.id],
@@ -682,11 +736,16 @@ fn open_next(tx: &Transaction, sem: &Semester, n: &NextSemester) -> Res<i64> {
             params![code, label, y.starts_on, year_end],
         )?;
         let id = tx.last_insert_rowid();
-        tx.execute(
-            "INSERT INTO officer (academic_year_id, role_key, full_name, printed_title)
-             SELECT ?1, role_key, full_name, printed_title FROM officer WHERE academic_year_id = ?2",
-            [id, sem.ay_id],
-        )?;
+        match officers {
+            Some(new) => settings::write_officers(tx, id, new)?,
+            None => {
+                tx.execute(
+                    "INSERT INTO officer (academic_year_id, role_key, full_name, printed_title)
+                     SELECT ?1, role_key, full_name, printed_title FROM officer WHERE academic_year_id = ?2",
+                    [id, sem.ay_id],
+                )?;
+            }
+        }
         id
     };
     tx.execute(
@@ -711,7 +770,15 @@ fn open_next(tx: &Transaction, sem: &Semester, n: &NextSemester) -> Res<i64> {
            FROM fund WHERE semester_id = ?2 ORDER BY sort_order, id",
         [next, sem.id],
     )?;
-    settings::ensure_previous_semester_fund(tx, next)?;
+    settings::ensure_fund(tx, next, "previous_semester")?;
+    if officers.is_some() {
+        settings::ensure_fund(tx, next, "previous_administration")?;
+        // Only a resolution spends what the last administration left.
+        tx.execute(
+            "UPDATE fund SET restricted = 1 WHERE semester_id = ?1 AND role = 'previous_administration'",
+            [next],
+        )?;
+    }
     if !n.fees.is_empty() {
         let fees = n
             .fees

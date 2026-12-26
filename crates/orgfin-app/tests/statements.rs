@@ -304,7 +304,7 @@ fn booklets_follow_their_receipts() {
             .unwrap()
             .reminders
             .iter()
-            .any(|r| r.contains("booklet"))
+            .any(|r| r.text.contains("booklet"))
     };
     assert!(!said(&mut a));
     income(&mut a, "2026-09-13", 100_00, Some("0545"));
@@ -604,6 +604,7 @@ fn a_closed_semester_keeps_its_statement() {
         date: "2026-12-18".into(),
         by: BY.into(),
         counts,
+        turnover: None,
         next: NextSemester {
             academic_year: AcademicYear {
                 label: "2026-2027".into(),
@@ -620,7 +621,7 @@ fn a_closed_semester_keeps_its_statement() {
             fees: vec![],
         },
     };
-    semesters::close(a.db(), &close, |_| Ok(())).unwrap();
+    semesters::close(a.conn.as_mut().unwrap(), &a.store, &close, |_| Ok(())).unwrap();
     a.s = orgfin_app::settings::settings(a.conn.as_ref().unwrap()).unwrap();
 
     // The new semester opens with what the old one left.

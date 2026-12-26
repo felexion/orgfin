@@ -350,7 +350,7 @@ fn write_privacy(conn: &Connection, o: &Organization) -> Res<()> {
     Ok(())
 }
 
-fn write_officers(conn: &Connection, ay: i64, officers: &[Officer]) -> Res<()> {
+pub(crate) fn write_officers(conn: &Connection, ay: i64, officers: &[Officer]) -> Res<()> {
     for f in officers {
         let known: bool = conn.query_row(
             "SELECT EXISTS (SELECT 1 FROM officer_role WHERE key = ?1)",
@@ -412,13 +412,12 @@ fn insert_fund(conn: &Connection, sem: i64, f: &FundInput, order: i64) -> Res<i6
     Ok(conn.last_insert_rowid())
 }
 
-/// Leftovers go into this fund, so a semester that follows another needs it
-/// even when setup left it out.
-pub(crate) fn ensure_previous_semester_fund(conn: &Connection, sem: i64) -> Res<()> {
-    const ROLE: &str = "previous_semester";
+/// Leftovers go into the fund with this role, so a semester that follows
+/// another needs it even when setup left it out.
+pub(crate) fn ensure_fund(conn: &Connection, sem: i64, role: &str) -> Res<()> {
     let there: bool = conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM fund WHERE semester_id = ?1 AND role = ?2)",
-        params![sem, ROLE],
+        params![sem, role],
         |r| r.get(0),
     )?;
     if there {
@@ -426,7 +425,7 @@ pub(crate) fn ensure_previous_semester_fund(conn: &Connection, sem: i64) -> Res<
     }
     let mut fund = default_funds()
         .into_iter()
-        .find(|f| f.role.as_deref() == Some(ROLE))
+        .find(|f| f.role.as_deref() == Some(role))
         .ok_or_else(|| internal("no default fund for leftovers"))?;
     let taken: bool = conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM fund_template WHERE code = ?1)",

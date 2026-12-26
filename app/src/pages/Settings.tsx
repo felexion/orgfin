@@ -372,7 +372,7 @@ function Looks({ settings: s }: { settings: SettingsData }) {
   );
 }
 
-function LoginModal({ username, onClose }: { username: string; onClose: () => void }) {
+export function LoginModal({ username, onClose }: { username: string; onClose: () => void }) {
   const [current, setCurrent] = useState("");
   const [name, setName] = useState(username);
   const [password, setPassword] = useState("");

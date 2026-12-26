@@ -308,6 +308,8 @@ export interface SemesterRow {
     /** What moved on to the next semester. */
     carried: number;
     counts: { place: string; expected: number; counted: number; note: Text }[];
+    /** The report, when it closed with a turnover to new officers. */
+    turnover: Issued | null;
   } | null;
 }
 
@@ -347,6 +349,44 @@ export interface CloseInput {
   by: string;
   counts: { locationId: number; counted: number; note: Text }[];
   next: NextSemester;
+  /** The new officers, when others take over with the new school year. */
+  turnover: Officer[] | null;
+}
+
+/** The last turnover, and what the new Treasurer has done since. */
+export interface Handover {
+  report: Issued;
+  date: string;
+  to: string;
+  passphrase: boolean;
+  signIn: boolean;
+  /** Saved with the passphrase used now. */
+  backup: boolean;
+  finishedOn: Text;
+}
+
+export type DeadlineKind =
+  "receipts" | "report" | "notes" | "enrollment" | "deposit" | "close" | "meeting";
+
+export interface Deadline {
+  key: string;
+  kind: DeadlineKind;
+  date: string;
+  title: string;
+  detail: Text;
+  /** Its day has passed and it is not done. */
+  overdue: boolean;
+  /** The page of its record, and the record. */
+  page: "liquidation" | "notes" | "enrollment" | "journal" | "semesters" | "calendar";
+  id: number | null;
+  notes: { id: number; name: string; amount: number }[];
+}
+
+export interface Meeting {
+  id: number | null;
+  name: string;
+  date: string;
+  note: Text;
 }
 
 export interface SettingsInput {
@@ -369,7 +409,13 @@ export interface Overview {
   locations: { id: number; name: string; kind: LocationKind; balance: number }[];
   total: number;
   openExpenses: ExpenseRow[];
-  reminders: string[];
+  reminders: {
+    text: string;
+    page: "liquidation" | "notes" | "journal" | "petty" | "booklets" | "semesters";
+    id: number | null;
+  }[];
+  /** What falls due in the next seven days. */
+  week: Deadline[];
   canOpenBalances: boolean;
   hasOpeningBalances: boolean;
 }
@@ -1123,6 +1169,16 @@ export const api = {
   viewSemester: (id: number | null) => invoke<void>("view_semester", { id }),
   prepareClose: (today: string) => invoke<Preparation>("prepare_close", { today }),
   closeSemester: (input: CloseInput) => invoke<void>("close_semester", { input }),
+  previewTurnover: (officers: Officer[], date: string) =>
+    invoke<void>("preview_turnover", { officers, date }),
+  handover: () => invoke<Handover | null>("get_handover"),
+  finishTurnover: (date: string) => invoke<void>("finish_turnover", { date }),
+
+  deadlines: (today: string) => invoke<Deadline[]>("list_deadlines", { today }),
+  saveMeeting: (input: Meeting) => invoke<number>("save_meeting", { input }),
+  removeMeeting: (id: number) => invoke<void>("remove_meeting", { id }),
+  exportDeadlines: (path: string, today: string) =>
+    invoke<number>("export_deadlines", { path, today }),
 
   feeSchedule: () => invoke<FeeSchedule>("fee_schedule"),
   saveFeeSchedule: (items: FeeItem[]) => invoke<void>("save_fee_schedule", { items }),

@@ -775,3 +775,62 @@ pre.license {
   font-family: var(--mono);
   font-size: 12px;
 }
+
+/* The calendar by month */
+.month {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  background: var(--panel);
+}
+.month th {
+  padding: 6px 8px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.month td {
+  height: 92px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  vertical-align: top;
+}
+.month .day {
+  display: inline-block;
+  min-width: 24px;
+  padding: 1px 4px;
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: center;
+}
+.month .other .day {
+  color: var(--muted);
+}
+.month [aria-current="date"] .day {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.month .due {
+  display: block;
+  width: 100%;
+  margin-top: 3px;
+  padding: 2px 5px;
+  overflow: hidden;
+  border: 0;
+  border-left: 3px solid var(--accent);
+  background: var(--panel2);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.month .due:hover {
+  text-decoration: underline;
+}
+.month .due.late {
+  border-left-color: var(--bad);
+}

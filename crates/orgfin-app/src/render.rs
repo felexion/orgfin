@@ -35,6 +35,7 @@ const MOVEMENT: &str = include_str!("../templates/jits-default/movement.typ");
 const PLAN: &str = include_str!("../templates/jits-default/plan.typ");
 const PACKET: &str = include_str!("../templates/jits-default/packet.typ");
 const MEETING: &str = include_str!("../templates/jits-default/meeting.typ");
+const TURNOVER: &str = include_str!("../templates/jits-default/turnover.typ");
 const RECOVERY: &str = include_str!("../templates/jits-default/recovery.typ");
 
 const FONTS: [&[u8]; 4] = [
@@ -119,6 +120,7 @@ fn compile(
         "plan" => PLAN,
         "packet" => PACKET,
         "meeting" => MEETING,
+        "turnover" => TURNOVER,
         "recovery" => RECOVERY,
         other => return Err(internal(format!("no template named {other}"))),
     };
