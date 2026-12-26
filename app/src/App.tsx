@@ -16,6 +16,7 @@ import { type Appearance, api, type Opened } from "./api";
 import { php } from "./money";
 import { Backup, RestoreModal } from "./pages/Backup";
 import { Booklets } from "./pages/Booklets";
+import { Calendar } from "./pages/Calendar";
 import { Clearance } from "./pages/Clearance";
 import { Counts } from "./pages/Counts";
 import { Enrollment } from "./pages/Enrollment";
@@ -55,6 +56,7 @@ import {
 
 export type Page =
   | "overview"
+  | "calendar"
   | "funds"
   | "enrollment"
   | "members"
@@ -80,9 +82,15 @@ export type Go = (page: Page, id?: number, find?: string) => void;
 
 type Item = [page: Page, label: string, icon: string];
 
-/** The sidebar, part by part. The Overview stands alone on top. */
+/** The sidebar, part by part. What needs attention stands on top. */
 export const NAV: { part: string | null; items: Item[] }[] = [
-  { part: null, items: [["overview", "Overview", "M3 11l9-8 9 8M5 10v10h14V10"]] },
+  {
+    part: null,
+    items: [
+      ["overview", "Overview", "M3 11l9-8 9 8M5 10v10h14V10"],
+      ["calendar", "Calendar", "M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"],
+    ],
+  },
   {
     part: "Collections",
     items: [
@@ -142,7 +150,7 @@ export const NAV: { part: string | null; items: Item[] }[] = [
 ];
 
 /** What is about now has no place in a closed semester. */
-const NOW_ONLY: Page[] = ["clearance", "backup", "settings"];
+const NOW_ONLY: Page[] = ["calendar", "clearance", "backup", "settings"];
 
 /** The sidebar as it is for this semester. */
 export function useNav() {
@@ -280,6 +288,7 @@ function Main({ start, version }: { start: Opened; version: string }) {
   }, []);
   const pages: Record<Page, () => ReactNode> = {
     overview: () => <Overview go={go} hasPassphrase={start.hasPassphrase} />,
+    calendar: () => <Calendar open={id} go={go} />,
     funds: () => <Funds go={go} />,
     enrollment: () => <Enrollment session={id} receipt={find} go={go} />,
     members: () => <Members find={find ?? ""} go={go} />,
@@ -297,7 +306,9 @@ function Main({ start, version }: { start: Opened; version: string }) {
     counts: () => <Counts />,
     booklets: () => <Booklets />,
     statements: () => <Statements kind={find} go={go} />,
-    semesters: () => <Semesters go={go} hasPassphrase={start.hasPassphrase} />,
+    semesters: () => (
+      <Semesters go={go} hasPassphrase={start.hasPassphrase} username={start.username} />
+    ),
     backup: () => <Backup hasPassphrase={start.hasPassphrase} />,
     settings: () => <Settings username={start.username} tab={find} />,
     help: () => <Help version={version} page={find} />,

@@ -52,6 +52,7 @@ const SIGNERS: (keyof InCharge)[] = ["treasurer", "auditor", "president", "advis
 const OTHER = "other";
 const MEETINGS = ["Regular meeting", "General Assembly"];
 
+/** `kind` is one of the statements, or "MR:" and the name of a meeting. */
 export function Statements({ kind: first, go }: { kind: string | undefined; go: Go }) {
   const day = today();
   const list = useQuery({ queryKey: ["statements", day], queryFn: () => api.statements(day) });
@@ -59,8 +60,10 @@ export function Statements({ kind: first, go }: { kind: string | undefined; go: 
     queryKey: ["meeting-period", day],
     queryFn: () => api.meetingPeriod(day),
   });
-  const [kind, setKind] = useState<StatementKind>(first === "FM" || first === "MR" ? first : "SCF");
-  const [meeting, setMeeting] = useState(MEETINGS[0] ?? "");
+  const [kind, setKind] = useState<StatementKind>(
+    first === "FM" ? "FM" : first?.startsWith("MR") ? "MR" : "SCF",
+  );
+  const [meeting, setMeeting] = useState(first?.slice(3) || (MEETINGS[0] ?? ""));
   const reports = kind === "MR";
   const [chosen, setChosen] = useState<string | null>(null);
   const [days, setDays] = useState<Period | null>(null);

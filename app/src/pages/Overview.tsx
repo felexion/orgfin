@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Alert, Button, Stack, Table, Text } from "@mantine/core";
+import { Alert, Button, Group, Stack, Table, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Go } from "../App";
 import { api, type ExpenseRow, type JournalEntry, type Overview as OverviewData } from "../api";
 import { php, sum } from "../money";
 import { Empty, Loaded, Money, PageTitle, Panel, Stats, showDate, today } from "../ui";
+import { DeadlineList } from "./Calendar";
 import { useSessions } from "./Enrollment";
 import { ExpenseTable } from "./Expenses";
 import { KINDS, OpeningModal } from "./Journal";
@@ -51,9 +52,18 @@ export function Overview({ go, hasPassphrase }: { go: Go; hasPassphrase: boolean
             {o.reminders.length > 0 && (
               <Alert color="yellow" title="Reminders">
                 {o.reminders.map((r) => (
-                  <Text size="sm" key={r}>
-                    {r}
-                  </Text>
+                  <Group key={r.text} justify="space-between" gap="xs" wrap="nowrap" py={2}>
+                    <Text size="sm">{r.text}</Text>
+                    <Button
+                      size="compact-xs"
+                      variant="default"
+                      style={{ flex: "none" }}
+                      aria-label={`Go to: ${r.text}`}
+                      onClick={() => go(r.page, r.id ?? undefined)}
+                    >
+                      Go there
+                    </Button>
+                  </Group>
                 ))}
               </Alert>
             )}
@@ -65,6 +75,18 @@ export function Overview({ go, hasPassphrase }: { go: Go; hasPassphrase: boolean
                 ["Reminders", o.reminders.length],
               ]}
             />
+            {o.week.length > 0 && (
+              <Panel
+                title="Due this week"
+                note={
+                  <Button size="compact-xs" variant="subtle" onClick={() => go("calendar")}>
+                    See the calendar
+                  </Button>
+                }
+              >
+                <DeadlineList rows={o.week} go={go} />
+              </Panel>
+            )}
             <div className="grid2">
               <Panel title="Recent activity" note="newest first">
                 <Activity entries={journal.data ?? []} />

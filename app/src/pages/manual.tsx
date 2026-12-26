@@ -32,6 +32,7 @@ const ORDER = [
   "counts",
   "booklets",
   "statements",
+  "calendar",
   "semesters",
   "backup",
   "settings",

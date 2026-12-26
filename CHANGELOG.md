@@ -3,6 +3,28 @@
 
 What changed in each published version of OrgFin. The section of a version is also its release notes on GitHub.
 
+## [0.3.0-alpha.6]
+
+The sixth test version on the way to 0.3.0. Books made with earlier versions open in it. OrgFin makes a backup first, then updates them. They can't be opened with an earlier version afterwards.
+
+### New
+
+- **Turn over to new officers.** When you end the school year, choose **New officers take over**. All leftover money goes to Funds from the Previous Administration, which needs a resolution to spend. OrgFin prints a Turnover Report to sign, then lists what is left: a new passphrase, a new sign-in and a backup for the new Treasurer.
+- **Calendar.** Receipts, liquidation reports, promissory notes, enrollment, the deposit, the end of the semester and your meetings, by month or as a list. Click one to open its record.
+- **Save for a phone.** One `.ics` file adds the deadlines to a phone calendar. It names no member and no payee. It does not sync.
+- **Due this week** on the Overview, and a reminder for overdue promissory notes. Each reminder has a button that opens its record.
+
+### Changed
+
+- The Overview reminds you about receipts and liquidation reports only when they are overdue. Those due soon are under **Due this week**, and later ones are on the **Calendar**.
+
+### Limits
+
+- A turnover is part of ending a school year. If the Treasurer changes in the middle of one, change the name in **Settings**.
+- A turnover can't be undone, except by restoring the backup made just before.
+- The phone file does not update by itself. Save a new one when dates change.
+- The other limits of 0.3.0-alpha.5 below still apply. Keep your paper records. The books on the computer are not encrypted.
+
 ## [0.3.0-alpha.5]
 
 The fifth test version on the way to 0.3.0. Books made with earlier versions open in it. OrgFin makes a backup first, then updates them. They can't be opened with an earlier version afterwards.

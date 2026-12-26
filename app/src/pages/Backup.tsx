@@ -35,6 +35,16 @@ const pickSheet = () =>
     filters: [{ name: "PDF", extensions: ["pdf"] }],
   });
 
+/** Asks where, and returns where it was saved. */
+export async function saveBackup(): Promise<string | null> {
+  const path = await save({
+    title: "Save a backup",
+    defaultPath: await api.backupName(),
+    filters: [{ name: "OrgFin backup", extensions: ["orgfin"] }],
+  });
+  return path ? (await api.createBackup(path)).path : null;
+}
+
 export function Backup({ hasPassphrase }: { hasPassphrase: boolean }) {
   const status = useQuery({ queryKey: ["backup"], queryFn: api.backupStatus });
   const [dialog, setDialog] = useState<"passphrase" | "restore" | null>(null);
@@ -42,13 +52,8 @@ export function Backup({ hasPassphrase }: { hasPassphrase: boolean }) {
   const { busy, error, run } = useAction();
 
   async function backUp() {
-    const path = await save({
-      title: "Save a backup",
-      defaultPath: await api.backupName(),
-      filters: [{ name: "OrgFin backup", extensions: ["orgfin"] }],
-    });
-    if (!path) return;
-    setMade((await api.createBackup(path)).path);
+    const path = await saveBackup();
+    if (path) setMade(path);
   }
   async function reprint() {
     const path = await pickSheet();
@@ -148,7 +153,13 @@ export function Backup({ hasPassphrase }: { hasPassphrase: boolean }) {
   );
 }
 
-function PassphraseModal({ replacing, onClose }: { replacing: boolean; onClose: () => void }) {
+export function PassphraseModal({
+  replacing,
+  onClose,
+}: {
+  replacing: boolean;
+  onClose: () => void;
+}) {
   const suggestion = useQuery({
     queryKey: ["suggested passphrase"],
     queryFn: api.suggestPassphrase,

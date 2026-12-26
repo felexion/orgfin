@@ -136,7 +136,7 @@ fn from_receipts_to_a_closed_expense() {
     assert!(liquidation::list(a.db(), "2026-11-16").unwrap()[0].overdue);
     let o = overview::overview(a.db(), "2026-11-16").unwrap();
     assert!(
-        o.reminders.iter().any(|r| r.contains("overdue")),
+        o.reminders.iter().any(|r| r.text.contains("overdue")),
         "{:?}",
         o.reminders
     );

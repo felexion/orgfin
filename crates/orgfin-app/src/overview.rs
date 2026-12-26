@@ -4,11 +4,12 @@
 use rusqlite::Connection;
 use serde::Serialize;
 
+use crate::calendar::{self, Deadline};
 use crate::common::{open_semester, Res};
 use crate::expenses::{list_expenses, ExpenseRow};
-use crate::liquidation;
 use crate::petty;
 use crate::text::{long_date, php};
+use crate::{booklets, turnover};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +32,14 @@ pub struct LocationRow {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct Reminder {
+    pub text: String,
+    /// The page of its record, and the record.
+    pub page: &'static str,
+    pub id: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Overview {
     pub funds: Vec<FundRow>,
@@ -38,7 +47,10 @@ pub struct Overview {
     pub total: i64,
     /// Expenses still moving toward release.
     pub open_expenses: Vec<ExpenseRow>,
-    pub reminders: Vec<String>,
+    /// What wants attention now.
+    pub reminders: Vec<Reminder>,
+    /// What falls due in the next seven days.
+    pub week: Vec<Deadline>,
     /// Opening balances can still be entered.
     pub can_open_balances: bool,
     pub has_opening_balances: bool,
@@ -95,60 +107,93 @@ pub fn overview(conn: &Connection, today: &str) -> Res<Overview> {
     let expenses = list_expenses(conn)?;
 
     let mut reminders = Vec::new();
-    let enrollment_ends: Option<String> = conn.query_row(
-        "SELECT enrollment_ends_on FROM semester WHERE id = ?1",
-        [sem.id],
+    let mut remind = |page: &'static str, id: Option<i64>, text: String| {
+        reminders.push(Reminder { text, page, id });
+    };
+    let all = calendar::deadlines(conn, today)?;
+    for d in all.iter().filter(|d| d.overdue) {
+        let day = long_date(&d.date);
+        let text = match (d.kind, d.notes.as_slice()) {
+            // Said below, from the first day.
+            ("deposit", _) => continue,
+            // Together below.
+            ("notes", _) => continue,
+            ("close", _) => format!(
+                "The semester was planned to end on {day}. End it when everything is recorded."
+            ),
+            ("report", _) => format!("{} was due on {day}. This is overdue.", who(d)),
+            _ => format!("{} were due on {day}. This is overdue.", who(d)),
+        };
+        remind(d.page, d.id, text);
+    }
+    let late: Vec<_> = all
+        .iter()
+        .filter(|d| d.kind == "notes" && d.overdue)
+        .flat_map(|d| d.notes.iter().map(move |n| (n, &d.date)))
+        .collect();
+    match late.as_slice() {
+        [] => {}
+        [(n, day)] => remind(
+            "notes",
+            Some(n.id),
+            format!(
+                "The promissory note of {} was due on {}, {}. This is overdue.",
+                n.name,
+                long_date(day),
+                php(n.amount)
+            ),
+        ),
+        many => remind(
+            "notes",
+            None,
+            format!(
+                "{} promissory notes are overdue, {} in all.",
+                many.len(),
+                php(many.iter().map(|(n, _)| n.amount).sum())
+            ),
+        ),
+    }
+    let enrollment_ended: bool = conn.query_row(
+        "SELECT COALESCE(enrollment_ends_on < ?2, 0) FROM semester WHERE id = ?1",
+        rusqlite::params![sem.id, today],
         |r| r.get(0),
     )?;
-    // Cash waiting for a release is not idle.
-    let withdrawn: i64 = expenses
-        .iter()
-        .filter(|x| x.stage == "cash_withdrawn")
-        .map(|x| x.total)
-        .sum();
-    let idle = locations
-        .iter()
-        .filter(|l| l.kind == "cash_on_hand")
-        .map(|l| l.balance)
-        .sum::<i64>()
-        - withdrawn;
-    if idle > 0 && enrollment_ends.is_some_and(|d| today > d.as_str()) {
-        reminders.push(format!(
-            "Enrollment has ended and {} is still in Cash on Hand. Deposit it in the bank.",
-            php(idle)
-        ));
-    }
-    for x in liquidation::list(conn, today)? {
-        let (what, due) = match x.stage.as_str() {
-            "released" => (
-                format!("Receipts for {} from {}", x.project, x.payee),
-                &x.receipts_due,
+    let idle = calendar::idle_cash(conn)?;
+    if idle > 0 && enrollment_ended {
+        remind(
+            "journal",
+            None,
+            format!(
+                "Enrollment has ended and {} is still in Cash on Hand. Deposit it in the bank.",
+                php(idle)
             ),
-            "receipts_in" => (
-                format!("The liquidation report for {}", x.project),
-                &x.report_due,
-            ),
-            _ => continue,
-        };
-        let verb = match (x.stage.as_str(), x.overdue) {
-            ("released", true) => "were due on",
-            ("released", false) => "are due by",
-            (_, true) => "was due on",
-            (_, false) => "is due by",
-        };
-        let late = if x.overdue { " This is overdue." } else { "" };
-        reminders.push(format!("{what} {verb} {}.{late}", long_date(due)));
+        );
     }
 
     let box_ = petty::state(conn)?;
     if box_.refill {
-        reminders.push(format!(
-            "Petty Cash has {} left to spend. Refill it by resolution.",
-            php(box_.budget)
-        ));
+        remind(
+            "petty",
+            None,
+            format!(
+                "Petty Cash has {} left to spend. Refill it by resolution.",
+                php(box_.budget)
+            ),
+        );
     }
-
-    reminders.extend(crate::booklets::reminder(conn)?);
+    if let Some(text) = booklets::reminder(conn)? {
+        remind("booklets", None, text);
+    }
+    if turnover::handover(conn)?
+        .is_some_and(|h| h.finished_on.is_none() && !(h.passphrase && h.sign_in && h.backup))
+    {
+        remind(
+            "semesters",
+            None,
+            "The turnover is not finished. The new Treasurer still needs their own sign-in, passphrase or backup."
+                .into(),
+        );
+    }
 
     let (has_opening_balances, started): (bool, bool) = conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM journal_entry e JOIN journal_entry_audit a ON a.entry_id = e.id
@@ -160,8 +205,10 @@ pub fn overview(conn: &Connection, today: &str) -> Res<Overview> {
         [sem.id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
+    let mut week = calendar::this_week(&all, today)?;
     if crate::semesters::viewed(conn)?.is_some() {
         reminders.clear();
+        week.clear();
     }
     Ok(Overview {
         total: locations.iter().map(|l| l.balance).sum(),
@@ -181,7 +228,13 @@ pub fn overview(conn: &Connection, today: &str) -> Res<Overview> {
             })
             .collect(),
         reminders,
+        week,
         can_open_balances: !started,
         has_opening_balances,
     })
+}
+
+/// The deadline's title without "due", for a sentence.
+fn who(d: &Deadline) -> String {
+    d.title.replacen(" due: ", " for ", 1)
 }

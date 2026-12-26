@@ -45,10 +45,18 @@ Click **Change the passphrase**, then give the Adviser a new recovery sheet. Bac
 
 ## Hand over to the next Treasurer
 
-1. Save a backup.
-2. Give the file to the next Treasurer in person.
-3. They install OrgFin, create their own sign-in and restore the backup.
-4. Give them the passphrase separately from the file.
-5. They set a new passphrase and update the officers in [Settings](/manual/settings#officers).
+When the school year ends, use [Turn over to new officers](/manual/semesters#turn-over-to-new-officers). It moves the money, prints the report and leads you through the passphrase, the sign-in and the backup.
 
-This version cannot start a new school year in the same books yet.
+If the Treasurer changes in the middle of a school year, change the name in [Settings](/manual/settings#officers). The new Treasurer then changes the passphrase and the sign-in, and saves a backup.
+
+## Move the books to another computer
+
+1. Save a backup, and give the file and its passphrase to the new Treasurer. Give them separately.
+2. The new Treasurer installs OrgFin on the other computer, creates a sign-in and restores the backup.
+3. Compare the balances on both computers.
+4. The new Treasurer sets the backup passphrase on that computer.
+5. Delete the books, the backups and the saved passphrase from the old computer. The [privacy notice](/legal/privacy#removing-what-is-stored) says where they are.
+
+::: warning
+From then on, record only on the new computer. Books on two computers can't be joined again.
+:::

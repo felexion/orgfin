@@ -436,7 +436,7 @@ fn income_deposits_and_undo() {
     );
     // Enrollment ended Aug 31: what is left should be deposited.
     let o = overview::overview(a.db(), "2026-09-01").unwrap();
-    assert!(o.reminders[0].contains("PHP 50.00"));
+    assert!(o.reminders[0].text.contains("PHP 50.00"));
 
     // Undoing the income now would overdraw Cash on Hand.
     refused(

@@ -411,7 +411,7 @@ fn petty_cash_is_spent_by_voucher() {
     );
     let o = overview::overview(a.db(), "2026-10-06").unwrap();
     assert!(
-        o.reminders.iter().any(|r| r.contains("Refill")),
+        o.reminders.iter().any(|r| r.text.contains("Refill")),
         "{:?}",
         o.reminders
     );
@@ -561,6 +561,7 @@ fn petty_cash_needs_a_new_resolution_each_semester() {
                 note: None,
             })
             .to_vec(),
+        turnover: None,
         next: NextSemester {
             semester: SemesterInput {
                 term: "2".into(),
@@ -571,7 +572,7 @@ fn petty_cash_needs_a_new_resolution_each_semester() {
             ..next
         },
     };
-    semesters::close(a.db(), &input, |_| Ok(())).unwrap();
+    semesters::close(a.conn.as_mut().unwrap(), &a.store, &input, |_| Ok(())).unwrap();
     let p = petty::petty_cash(a.db()).unwrap();
     assert_eq!((p.balance, p.budget, p.loose), (300_00, 0, 300_00));
     assert!(p.vouchers.is_empty());

@@ -12,10 +12,11 @@ use base64::prelude::{Engine, BASE64_STANDARD};
 
 use orgfin_app::booklets::{self, BookletInput, Booklets};
 use orgfin_app::budgets::{budgets, ProjectBudget};
+use orgfin_app::calendar::{self, Deadline, Meeting};
 use orgfin_app::cash::{self, IncomeInput, JournalEntry, OpeningInput, TransferInput};
 use orgfin_app::checks::{self, BankInput, CheckInput, Checks, Sheet};
 use orgfin_app::clearance::{self, Scope, Standing};
-use orgfin_app::common::{internal, rule};
+use orgfin_app::common::{audit, internal, rule};
 use orgfin_app::courses::{self, CourseInput, OldText};
 use orgfin_app::documents::{self, InCharge, Issued, Voucher};
 use orgfin_app::enrollment::{
@@ -42,11 +43,12 @@ use orgfin_app::resolutions::{
 };
 use orgfin_app::semesters::{self, CloseInput, Preparation, SemesterRow};
 use orgfin_app::settings::{
-    self, Appearance, FundInput, LocationInput, Settings, SettingsInput, SetupInput,
+    self, Appearance, FundInput, LocationInput, Officer, Settings, SettingsInput, SetupInput,
 };
 use orgfin_app::soc;
 use orgfin_app::statements::{self, Period, Statement, Statements};
 use orgfin_app::store::write_new;
+use orgfin_app::turnover::{self, Handover};
 use orgfin_app::{backup, lock, Res, Store};
 use rusqlite::Connection;
 use serde::Serialize;
@@ -237,7 +239,16 @@ fn reset_login(s: S, passphrase: String, username: String, password: String) -> 
     }
     lock::set(&s.store, &username, &password)?;
     s.unlocked.store(true, Relaxed);
+    on_record(&s, turnover::SIGN_IN);
     Ok(())
+}
+
+/// Writes in the books that a secret changed, never the secret. The change
+/// itself is made already, so nothing fails here.
+fn on_record(s: &S, action: &str) {
+    if let Some(c) = &mut books(s).conn {
+        let _ = semesters::printing(c, |c| audit(c, action, "sign_in", None, None, None));
+    }
 }
 
 #[tauri::command(async)]
@@ -246,7 +257,9 @@ fn change_login(s: S, current: String, username: String, password: String) -> Re
     let now = lock::username(&s.store)?.unwrap_or_default();
     slow_failure(lock::verify(&s.store, &now, &current))
         .map_err(|_| rule("The current password is wrong."))?;
-    lock::set(&s.store, &username, &password)
+    lock::set(&s.store, &username, &password)?;
+    on_record(&s, turnover::SIGN_IN);
+    Ok(())
 }
 
 // Setup and settings
@@ -328,10 +341,52 @@ fn prepare_close(s: S, today: String) -> Res<Preparation> {
 fn close_semester(s: S, input: CloseInput) -> Res<()> {
     let pass = saved_passphrase(&s)?;
     with(&s, |c| {
-        semesters::close(c, &input, |c| {
+        semesters::close(c, &s.store, &input, |c| {
             backup::create_automatic(c, &s.store, &pass, backup::BEFORE_CLOSING).map(drop)
         })
     })
+}
+
+/// The turnover report as it would print now. It takes no number.
+#[tauri::command(async)]
+fn preview_turnover(app: AppHandle, s: S, officers: Vec<Officer>, date: String) -> Res<()> {
+    let pdf = with(&s, |c| turnover::preview(c, &s.store, &officers, &date))?;
+    view(&app, &s.store, "DRAFT turnover report", "pdf", &pdf)
+}
+
+#[tauri::command(async)]
+fn get_handover(s: S) -> Res<Option<Handover>> {
+    with(&s, |c| turnover::handover(c))
+}
+
+#[tauri::command(async)]
+fn finish_turnover(s: S, date: String) -> Res<()> {
+    with(&s, |c| turnover::finish(c, &date))
+}
+
+// Calendar
+
+#[tauri::command(async)]
+fn list_deadlines(s: S, today: String) -> Res<Vec<Deadline>> {
+    with(&s, |c| calendar::deadlines(c, &today))
+}
+
+#[tauri::command(async)]
+fn save_meeting(s: S, input: Meeting) -> Res<i64> {
+    with(&s, |c| calendar::save_meeting(c, &input))
+}
+
+#[tauri::command(async)]
+fn remove_meeting(s: S, id: i64) -> Res<()> {
+    with(&s, |c| calendar::remove_meeting(c, id))
+}
+
+/// Returns how many deadlines the file has.
+#[tauri::command(async)]
+fn export_deadlines(s: S, path: PathBuf, today: String) -> Res<usize> {
+    let (text, count) = with(&s, |c| calendar::ics(c, &today))?;
+    write_new(&path, text.as_bytes())?;
+    Ok(count)
 }
 
 // Enrollment
@@ -1156,6 +1211,7 @@ fn set_passphrase(
     let pdf = with(&s, |c| backup::recovery_sheet(c, &passphrase, &today))?;
     write_new(&sheet, &pdf)?;
     vault::save(&s.store, &passphrase)?;
+    on_record(&s, turnover::PASSPHRASE);
     // The passphrase is set either way; the sheet is where the treasurer put it.
     let _ = open_file(&app, &sheet);
     Ok(())
@@ -1236,6 +1292,13 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         view_semester,
         prepare_close,
         close_semester,
+        preview_turnover,
+        get_handover,
+        finish_turnover,
+        list_deadlines,
+        save_meeting,
+        remove_meeting,
+        export_deadlines,
         fee_schedule,
         save_fee_schedule,
         list_members,
