@@ -152,7 +152,7 @@ function SettingsForm({
               </Text>
               <Text size="sm" c="dimmed">
                 This locks the screen. The books file itself is not encrypted yet, so keep a
-                password on your Windows account too. If you forget this password, the backup
+                password on your computer account too. If you forget this password, the backup
                 passphrase sets a new one.
               </Text>
               <Button variant="default" onClick={() => setAdding("login")}>
@@ -361,7 +361,7 @@ function Looks({ settings: s }: { settings: SettingsData }) {
           data={[
             { value: "light", label: "Light" },
             { value: "dark", label: "Dark" },
-            { value: "system", label: "Same as Windows" },
+            { value: "system", label: "Same as the computer" },
           ]}
           value={s.appearance.theme}
           onChange={(theme) => change({ theme: theme as Appearance["theme"] })}

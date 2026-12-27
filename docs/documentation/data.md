@@ -17,9 +17,11 @@ Everything is on your computer, in this folder:
 | `login.json` | the username and a hash of the password |
 | `viewed` | copies opened for viewing, emptied when OrgFin locks or starts |
 
+That is the folder on Windows. On a Mac it is `~/Library/Application Support/io.github.felexion.orgfin`, and on Linux `~/.local/share/io.github.felexion.orgfin`.
+
 Don't edit these files or keep the folder in a synced drive. Use a backup to move the books.
 
-OrgFin connects to the internet only when you click **Check for updates** on the Help page. It then asks GitHub for the newest version, and sends nothing about you or the organization. There is no account, no cloud copy and no usage reporting.
+OrgFin connects to the internet only when you click **Check for updates** on the Help page, or install an update there. It then asks GitHub for the newest version or downloads it, and sends nothing about you or the organization. There is no account, no cloud copy and no usage reporting.
 
 ## What the password protects
 
@@ -37,9 +39,9 @@ A backup is one `.orgfin` file with the books, the issued DVs, the attached file
 
 It is encrypted with the backup passphrase in the open [age](https://age-encryption.org) format. OrgFin checks the books before making a backup and reads the file back after writing it.
 
-The passphrase is kept in Windows Credential Manager on your computer and printed on the recovery sheet. **If both are lost, nobody can open the backups**, including the makers of OrgFin.
+The passphrase is kept in the credential store of your computer (Windows Credential Manager, the Mac's Keychain or the Linux keyring) and printed on the recovery sheet. **If both are lost, nobody can open the backups**, including the makers of OrgFin.
 
-Automatic backups are made when an enrollment session ends, before a semester closes, before a restore, and before a new version changes the books. The newest 10, and every one made before a semester closed, are kept on the same computer, so they don't help if the laptop is lost. Before a passphrase is set, no encrypted backup can be made.
+Automatic backups are made when an enrollment session ends, before a semester closes, before a restore, before an update is installed, and before a new version changes the books. The newest 10, and every one made before a semester closed, are kept on the same computer, so they don't help if the laptop is lost. Before a passphrase is set, no encrypted backup can be made.
 
 ## The calendar file
 

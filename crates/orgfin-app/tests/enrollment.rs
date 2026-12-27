@@ -425,6 +425,35 @@ fn alpha_books_upgrade() {
     assert!(saved.path.to_string_lossy().contains("session-end"));
 }
 
+/// An update of the books that fails halfway leaves them as they were.
+#[test]
+fn a_failed_upgrade_is_undone() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    let mut old = rusqlite::Connection::open(dir.path().join("orgfin.sqlite")).unwrap();
+    orgfin_db::configure(&old).unwrap();
+    orgfin_db::migrations().to_version(&mut old, 2).unwrap();
+    settings::setup(&mut old, &setup_input()).unwrap();
+    // The last migration makes this table, so only it fails.
+    old.execute_batch("CREATE TABLE meeting (x)").unwrap();
+    drop(old);
+    for _ in 0..2 {
+        refused(
+            backup::open_with_migration_backup(&store, None),
+            "put back as they were",
+        );
+        assert_eq!(store.schema_on_disk().unwrap(), Some(2));
+    }
+    let old = rusqlite::Connection::open(dir.path().join("orgfin.sqlite")).unwrap();
+    let orgs: i64 = old
+        .query_row("SELECT COUNT(*) FROM org", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(orgs, 1);
+    old.execute_batch("DROP TABLE meeting").unwrap();
+    drop(old);
+    backup::open_with_migration_backup(&store, None).unwrap();
+}
+
 #[test]
 fn appearance_and_logo() {
     let mut a = app();

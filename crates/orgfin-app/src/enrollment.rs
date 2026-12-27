@@ -555,6 +555,15 @@ fn add_collectors(conn: &Connection, s: &mut Session) -> Res<()> {
     Ok(())
 }
 
+/// Whether a session is running or paused, in any semester.
+pub fn in_session(conn: &Connection) -> Res<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM enrollment_session WHERE closed_at IS NULL)",
+        [],
+        |r| r.get(0),
+    )?)
+}
+
 /// The semester's sessions, newest first.
 pub fn list_sessions(conn: &Connection) -> Res<Vec<Session>> {
     let sem = open_semester(conn)?;

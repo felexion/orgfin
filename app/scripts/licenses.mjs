@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Writes src-tauri/licenses/third-party.txt: the license and notice files of
-// every Rust crate and npm package that ends up in the Windows app. Runs
+// every Rust crate and npm package that ends up in the app. Runs
 // before each `pnpm tauri build`, so the list always matches the lockfiles.
 
 import { execFileSync } from "node:child_process";
@@ -19,12 +19,18 @@ function texts(dir) {
     .filter(Boolean);
 }
 
-/** Crates linked into the app: normal dependencies for Windows, no build or test tools. */
+const TARGETS = {
+  win32: "x86_64-pc-windows-msvc",
+  darwin: "aarch64-apple-darwin",
+  linux: "x86_64-unknown-linux-gnu",
+};
+
+/** Crates linked into the app on this system: normal dependencies, no build or test tools. */
 function crates() {
   const meta = JSON.parse(
     execFileSync(
       "cargo",
-      ["metadata", "--format-version=1", "--locked", "--filter-platform=x86_64-pc-windows-msvc"],
+      ["metadata", "--format-version=1", "--locked", `--filter-platform=${TARGETS[process.platform]}`],
       { cwd: app, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] },
     ).toString(),
   );

@@ -168,7 +168,7 @@ function NewLogin({ onBack }: { onBack?: () => void }) {
         <Alert>
           <Text size="sm">
             This locks the screen. The books file itself is not encrypted yet, so keep a password on
-            your Windows account too.
+            your computer account too.
           </Text>
         </Alert>
       )}

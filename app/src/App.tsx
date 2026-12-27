@@ -311,7 +311,7 @@ function Main({ start, version }: { start: Opened; version: string }) {
     ),
     backup: () => <Backup hasPassphrase={start.hasPassphrase} />,
     settings: () => <Settings username={start.username} tab={find} />,
-    help: () => <Help version={version} page={find} />,
+    help: () => <Help version={version} page={find} hasPassphrase={start.hasPassphrase} go={go} />,
   };
   return (
     <Frame.Provider value={lock}>

@@ -53,6 +53,14 @@ OrgFin shows a page where you can restore a backup, and tells you the folder it 
 
 The computer may be offline, or GitHub may be blocked on that network. Nothing else in OrgFin needs the internet, so you can keep working and try again later.
 
+## The update was not installed
+
+Your books and the version you have are not changed. The message says why:
+
+- **An enrollment session has not ended.** End it, then try again.
+- **The update was not signed by OrgFin's makers.** Don't install that file by hand either. Report it.
+- **It could not be downloaded.** Try again on another network, or [install it by hand](/installation/update#install-it-by-hand).
+
 ## Report a problem
 
 Open an [issue on GitHub](https://github.com/felexion/orgfin/issues). Say what you did, what you expected and what happened.

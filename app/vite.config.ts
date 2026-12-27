@@ -13,6 +13,9 @@ export default defineConfig({
     // The Help page reads the User Manual from docs/.
     fs: { allow: [".", "../docs"] },
   },
-  // WebView2 is evergreen Chromium.
-  build: { target: "chrome120", chunkSizeWarningLimit: 1500 },
+  // WebView2 is evergreen Chromium. The others draw with WebKit.
+  build: {
+    target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome120" : "safari16.4",
+    chunkSizeWarningLimit: 1500,
+  },
 });

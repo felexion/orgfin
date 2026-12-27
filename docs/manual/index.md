@@ -57,7 +57,7 @@ Click a column heading to sort the list by it, and click again to reverse the or
 
 The **Help** page has this manual, the [terms](/legal/terms), the [privacy notice](/legal/privacy) and the [licenses](/legal/credits). It works without the internet.
 
-**Check for updates** on the same page tells you if a newer version is out. OrgFin connects to GitHub only when you click it, and never installs anything by itself. See [how to update](/installation/update).
+**Check for updates** on the same page tells you if a newer version is out, and can install it if you want. OrgFin connects to GitHub only when you click, and never installs anything without asking. See [how to update](/installation/update).
 
 ## Leaving the computer
 
