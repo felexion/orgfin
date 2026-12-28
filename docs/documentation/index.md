@@ -97,4 +97,6 @@ DVs are numbered automatically, for example `ORGFIN-SCS-DV-AY2627-001`. The part
 
 ## Going deeper
 
+The [system diagrams](/documentation/diagrams/) show who uses OrgFin, how data moves through it, the steps of each task and how the records are connected.
+
 The [database schema](/schema) describes the tables, the rules the database enforces and the tests behind them.
