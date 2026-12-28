@@ -102,6 +102,8 @@ assets/              README banner
 
 ## Development
 
+[Build from source](docs/installation/build.md) goes through this step by step on Windows, with the common errors.
+
 The accounting needs only a stable Rust toolchain (1.95 or later):
 
 ```sh
