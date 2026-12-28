@@ -18,7 +18,7 @@ features:
     details: What the computer needs, the warning you will see, updating, uninstalling, and building it yourself.
     link: /installation/
   - title: Documentation
-    details: How the funds and entries work, where the data is kept, what a backup holds, and what is not built yet.
+    details: How the funds and entries work, diagrams of the whole system, where the data is kept, what a backup holds, and what is not built yet.
     link: /documentation/
   - title: User Manual
     details: Each task of the treasurer, step by step, with pictures of the screens.

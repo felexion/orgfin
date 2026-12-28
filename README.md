@@ -125,7 +125,8 @@ The documentation site is separate from the app:
 cd docs
 pnpm install
 pnpm dev           # preview with live reload
-pnpm build         # also fails on dead links
+pnpm build         # also fails on dead links and outdated entity diagrams
+pnpm entities      # redraw those diagrams after a new migration
 ```
 
 It is published to GitHub Pages by `.github/workflows/docs.yml` when changes to `docs/` reach `main`.

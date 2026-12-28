@@ -13,6 +13,17 @@ export default defineConfig({
   cleanUrls: true,
   lastUpdated: true,
   head: [["link", { rel: "icon", type: "image/png", href: "/orgfin/icon.png" }]],
+  markdown: {
+    config(md) {
+      const fence = md.renderer.rules.fence;
+      md.renderer.rules.fence = (tokens, i, ...rest) =>
+        tokens[i].info.trim() === "mermaid"
+          ? `<Diagram code="${encodeURIComponent(tokens[i].content)}" />`
+          : (fence?.(tokens, i, ...rest) ?? "");
+    },
+  },
+  // Mermaid, which draws the diagrams, is loaded only on pages that have one.
+  vite: { build: { chunkSizeWarningLimit: 1500 } },
   themeConfig: {
     // The logotype is drawn by the stylesheet, in the text color.
     siteTitle: "OrgFin",
@@ -43,6 +54,17 @@ export default defineConfig({
           { text: "What is built, what is next", link: "/documentation/status" },
           { text: "Release plan in detail", link: "/v1-cut-line" },
           { text: "Database schema", link: "/schema" },
+        ],
+      },
+      {
+        text: "System diagrams",
+        items: [
+          { text: "Overview and structure", link: "/documentation/diagrams/" },
+          { text: "Use cases", link: "/documentation/diagrams/use-cases" },
+          { text: "Data flow", link: "/documentation/diagrams/data-flow" },
+          { text: "Activities", link: "/documentation/diagrams/activities" },
+          { text: "States and sequences", link: "/documentation/diagrams/states" },
+          { text: "Entity relationships", link: "/documentation/diagrams/entities" },
         ],
       },
       {

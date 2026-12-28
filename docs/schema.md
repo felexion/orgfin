@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # OrgFin database schema
 
-The schema lives in `crates/orgfin-db/migrations/` as ordered SQL scripts. The `orgfin-db` crate embeds them, runs them on open, and refuses a database whose `user_version` is newer than it knows. A script that has shipped in a tagged release is never edited; changes go in a new script.
+The schema lives in `crates/orgfin-db/migrations/` as ordered SQL scripts. The `orgfin-db` crate embeds them, runs them on open, and refuses a database whose `user_version` is newer than it knows. A script that has shipped in a tagged release is never edited; changes go in a new script. The [entity relationship diagrams](/documentation/diagrams/entities) show every table and are drawn from these scripts.
 
 | Script | Contents |
 |---|---|
