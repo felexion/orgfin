@@ -3,9 +3,9 @@
 </h1>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.0--alpha.8-b3541e" alt="Version 0.3.0-alpha.8"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.0--beta.1-b3541e" alt="Version 0.3.0-beta.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-1f8a5b" alt="License: GPL-3.0-or-later"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-1d6fa5" alt="Platforms: Windows, macOS and Linux">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-1d6fa5" alt="Platforms: Windows and macOS">
   <br>
   <img src="https://img.shields.io/badge/Tauri-2-24C8D8?logo=tauri&amp;logoColor=white" alt="Tauri 2">
   <img src="https://img.shields.io/badge/React-19-087EA4?logo=react&amp;logoColor=white" alt="React 19">
@@ -18,7 +18,7 @@ OrgFin is a free, open-source, offline desktop app for a student organization's 
 
 OrgFin was created by Philip Bentoso, who designs and maintains it.
 
-> **Early test version.** `v0.3.0-alpha.8` is for treasurers who want to try OrgFin on Windows. The macOS and Linux builds are best effort and hardly tried. Keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
+> **Beta.** `v0.3.0-beta.1` has every feature planned for 1.0.0, and gets only fixes from here. It is for treasurers who want to try OrgFin on Windows. The macOS build is best effort and hardly tried. Keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
 
 ## What it does
 
@@ -32,6 +32,7 @@ OrgFin was created by Philip Bentoso, who designs and maintains it.
 - **Meeting report:** a Treasurer's Report that is already filled in, from the last meeting to today.
 - **Audit packets:** one PDF for each resolution, with its DV, receipts and liquidation report in order.
 - **Receipt booklets:** offers the next number, lists skipped ones, and says when the booklets are nearly used up.
+- **Transfers between funds:** moves money from one fund to another by resolution, with the exact amounts it states.
 - **Strict funds:** computes every split and fund routing, and checks each entry again before it is saved.
 - **Enrollment days:** runs collection sessions, with expected against counted cash at the end of each.
 - **Events and fines:** records who missed a sign-in or sign-out, collects or waives the fines, and imports an Excel fines sheet.
@@ -44,7 +45,7 @@ OrgFin was created by Philip Bentoso, who designs and maintains it.
 - **Deadlines:** a calendar made from the records, reminders on the first page, and a file for a phone calendar.
 - **Attached files:** keeps scans with resolutions, expenses and petty cash vouchers.
 - **Help:** has the user manual inside the app, without the internet.
-- **Updates:** installs a newer version when you agree, after a backup, and only if the project signed it.
+- **Updates:** says when a newer version is out and what it changes, then installs it when you agree, after a backup, and only if the project signed it.
 - **Encrypted backups:** saves the books to one file that only the backup passphrase opens.
 - **Your organization's look:** its own logo and accent color, on light or dark.
 
@@ -63,11 +64,11 @@ The installation guide, the documentation and the user manual are at <https://fe
 
 [`docs/v1-cut-line.md`](docs/v1-cut-line.md) lists what ships when.
 
-## Installing the alpha
+## Installing the beta
 
-The installer is not signed, so Windows SmartScreen warns about an unknown publisher. Choose **More info**, then **Run anyway**, only if you got the file from this repository's releases page. It installs for the current user and needs no administrator password. It downloads Microsoft's WebView2 runtime if the computer doesn't have it; OrgFin itself connects to the internet only when you click **Check for updates** or install one, and only to GitHub.
+The installer is not signed, so Windows SmartScreen warns about an unknown publisher. Choose **More info**, then **Run anyway**, only if you got the file from this repository's releases page. It installs for the current user and needs no administrator password. It downloads Microsoft's WebView2 runtime if the computer doesn't have it; OrgFin itself connects only to GitHub, to see if a newer version is out after you sign in, and to download it if you choose to install it. You can turn the first off on the **Help** page.
 
-The [installation guide](https://felexion.github.io/orgfin/installation/) also covers macOS and Linux.
+The [installation guide](https://felexion.github.io/orgfin/installation/) also covers macOS.
 
 ## Signing in
 
@@ -115,7 +116,7 @@ assets/              README banner
 
 [Build from source](docs/installation/build.md) goes through this step by step on Windows, with the common errors.
 
-The accounting needs only a stable Rust toolchain (1.95 or later):
+The accounting needs only Rust. `rustup` installs the version in `rust-toolchain.toml` by itself:
 
 ```sh
 cargo test
@@ -150,9 +151,9 @@ To change the app icon, replace `app/icon.png`, run `pnpm tauri icon icon.png -o
 
 ## Contributing
 
-Pull requests go to the `develop` branch, where `.github/workflows/checks.yml` tests them. `main` holds reviewed releases. Report a vulnerability as [`SECURITY.md`](SECURITY.md) says, not as an issue.
+[`CONTRIBUTING.md`](CONTRIBUTING.md) says what is accepted during the beta, and how. Pull requests go to the `develop` branch, where `.github/workflows/checks.yml` tests them. `main` holds reviewed releases. Report a vulnerability as [`SECURITY.md`](SECURITY.md) says, not as an issue.
 
-A version tag on `main`, such as `v0.3.0-alpha.8`, builds the installers and their checksums into a draft release, with that version's section of `CHANGELOG.md` as the notes. The maintainer tries it, then publishes it. [The update key](docs/installation/build.md#the-update-key) says how releases are signed so that OrgFin can install them.
+A version tag on `main`, such as `v0.3.0-beta.1`, builds the installers and their checksums into a draft release, with that version's section of `CHANGELOG.md` as the notes. The maintainer tries it, then publishes it. [The update key](docs/installation/build.md#the-update-key) says how releases are signed so that OrgFin can install them.
 
 ## Use of AI
 

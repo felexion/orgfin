@@ -6,7 +6,7 @@ description: OrgFin is a free, offline app for a student organization's treasure
 hero:
   name: OrgFin
   text: The treasurer's books, on your own laptop
-  tagline: Free, open-source and offline. Strict funds, printed vouchers and enrollment days for a student organization. Early test version for Windows, with best-effort builds for macOS and Linux.
+  tagline: Free, open-source and offline. Strict funds, printed vouchers and enrollment days for a student organization. Beta for Windows, with a best-effort build for macOS.
   actions:
     - theme: brand
       text: Install OrgFin

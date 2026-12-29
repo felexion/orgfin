@@ -3,6 +3,33 @@
 
 What changed in each published version of OrgFin. The section of a version is also its release notes on GitHub.
 
+## [0.3.0-beta.1]
+
+The first beta. It has every feature planned for 1.0.0, and only fixes will be added until then. Books made with 0.3.0-alpha.7 or 0.3.0-alpha.8 open as they are. Books made with older versions are backed up first, then updated.
+
+### New
+
+- **Move money between funds** by resolution, on the **Resolutions** and **Funds** pages. Enter what each fund gives and gets. The cash stays where it is.
+- **OrgFin tells you when a new version is out.** It looks after you sign in and shows what changed. One click backs up the books, installs it and opens OrgFin again. It never installs anything without asking, and says nothing during an enrollment session. You can turn this off on the **Help** page.
+- **A reminder to save a backup.** The Overview shows it when there are new entries and you have not saved a backup yourself for 14 days.
+
+### Changed
+
+- OrgFin now connects to GitHub after you sign in, to ask for the newest version. Before, it did so only when you clicked **Check for updates**. It still sends nothing about you or your organization. The Privacy Notice says so.
+- **There are no more Linux versions.** Windows and macOS stay.
+
+### Fixed
+
+- If the computer stops in the middle of restoring a backup, the books come back the next time OrgFin opens. Before, OrgFin opened empty, with the old books left in its folder.
+- A backup that would be too large to restore is no longer made, and the Overview warns you long before that.
+- An Excel file that is small but unpacks to far too much is refused. Before, it could freeze the computer.
+
+### Limits
+
+- Versions before 0.3.0-alpha.7 can't update themselves. Install this one by hand.
+- The macOS version is best effort. It is started on GitHub's machines, but nobody has used it for real work. macOS warns that Apple has not checked the app.
+- Keep your paper records. The books on the computer are not encrypted.
+
 ## [0.3.0-alpha.8]
 
 The eighth test version, for organizations that change banks. The books themselves don't change, so books made with 0.3.0-alpha.7 open as they are. Books made with older versions are backed up first, then updated.

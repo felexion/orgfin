@@ -5,7 +5,7 @@ description: "What OrgFin can do today, what is not built yet, and the limits to
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # What is built, what is next
 
-OrgFin is at `v0.3.0-alpha.8`, an early test version. Keep your paper records beside it.
+OrgFin is at `v0.3.0-beta.1`. It has every feature planned for version 1.0.0, and gets only fixes until then. Keep your paper records beside it.
 
 ## Working now
 
@@ -13,6 +13,7 @@ OrgFin is at `v0.3.0-alpha.8`, an early test version. Keep your paper records be
 - Opening balances, income, deposits and withdrawals
 - Moving to another bank in the middle of a semester: places can be renamed, and an empty bank account closed
 - The development plan, by committee, with its printed form
+- Transfers between funds by resolution
 - Resolutions, projects and budgets, and budget against actual for each project
 - An audit packet for each resolution: one PDF with all its papers in order
 - Expenses from proposal to released cash, with a printed DV, and a list of every DV
@@ -38,26 +39,21 @@ OrgFin is at `v0.3.0-alpha.8`, an early test version. Keep your paper records be
 - Turning over to new officers, with a printed Turnover Report and the steps for handing over the books
 - A calendar of deadlines and meetings, a list of what is due this week, and an `.ics` file for a phone
 - Files attached to resolutions, expenses and petty cash vouchers
-- Sign-in, encrypted backups and restore
-- The user manual, terms, privacy notice and licenses inside the app, and a button that checks for updates and installs one when you agree
-- Builds for macOS and Linux, best effort. They are started on GitHub's machines, and no treasurer has tried them yet
+- Sign-in, encrypted backups and restore, and a reminder when you have not saved a backup for 14 days
+- The user manual, terms, privacy notice and licenses inside the app, and a notice when a newer version is out, which installs it when you agree
+- A build for macOS, best effort. It is started on GitHub's machines, and no treasurer has tried it yet
 - Light and dark themes, with the organization's logo and accent color
 
 ## Not built yet
 
-Do these on paper for now.
-
-| Upcoming | Planned for |
-| --- | --- |
-| Transfers between funds by resolution | v1.0 |
-
-Encrypting the books on the computer is planned without a version.
+Nothing more is planned before 1.0.0. An offline installer that includes WebView2, and encrypting the books on the computer, are planned without a version.
 
 Versions and their order can change. The [release plan](/v1-cut-line) has the full list and the reasons.
 
 ## Limits worth knowing
 
 - **One semester at a time.** The next semester opens when the current one closes, and a closed one can't change again.
+- **Windows and macOS only.** There are no builds for Linux.
 - **One organization** for each set of books, and one username.
 - **One computer at a time.** The books don't sync. Two laptops at the enrollment table would make two separate sets of books.
 - **No receipts from the app.** Receipts are still written in the booklet. OrgFin records their numbers.

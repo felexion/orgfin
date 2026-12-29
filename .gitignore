@@ -1,5 +1,7 @@
 /target
 *.orgfin
+# Practice books of each published version, for the upgrade tests.
+!/crates/orgfin-app/tests/books/*.orgfin
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
