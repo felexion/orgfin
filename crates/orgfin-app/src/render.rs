@@ -18,6 +18,8 @@ pub const PACK_VERSION: &str = "0.3.0";
 const LETTERHEAD: &str = include_str!("../templates/jits-default/letterhead.typ");
 const DV: &str = include_str!("../templates/jits-default/dv.typ");
 const LR: &str = include_str!("../templates/jits-default/lr.typ");
+// Laid out before the first beta. Reports issued then keep that layout.
+const LR_ALPHA: &str = include_str!("../templates/jits-default/lr-alpha.typ");
 const CRR: &str = include_str!("../templates/jits-default/crr.typ");
 const RER: &str = include_str!("../templates/jits-default/rer.typ");
 const AR: &str = include_str!("../templates/jits-default/ar.typ");
@@ -103,6 +105,7 @@ fn compile(
     let main = match template {
         "dv" => DV,
         "lr" => LR,
+        "lr-alpha" => LR_ALPHA,
         "crr" => CRR,
         "rer" => RER,
         "ar" => AR,

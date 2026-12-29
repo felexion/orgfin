@@ -538,6 +538,7 @@ fn busy(a: &mut App) {
         resolution_id: Some(res),
         payee_name: "Fin Proponent".into(),
         payee_position: None,
+        other_proponents: None,
         purpose: "Meals".into(),
         activity_starts_on: None,
         activity_ends_on: None,
@@ -568,8 +569,8 @@ fn busy(a: &mut App) {
         unit_cost: None,
         amount: 850_00,
     };
-    liquidation::save_receipt(a.db(), &r).unwrap();
-    liquidation::finish_receipts(a.db(), &store, x, "2026-11-04", &people()).unwrap();
+    save_receipt(a.db(), &r).unwrap();
+    liquidation::finish_receipts(a.db(), &store, x, "2026-11-04", &people(), &None).unwrap();
     liquidation::issue_report(a.db(), &store, x, "2026-11-04", &people()).unwrap();
     liquidation::adopt_report(a.db(), x, "2026-11-05", "2026-11-05").unwrap();
 

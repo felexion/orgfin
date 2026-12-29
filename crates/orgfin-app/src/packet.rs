@@ -140,8 +140,14 @@ fn gather(conn: &Connection, resolution: i64) -> Res<(Packet, Option<Expense>)> 
         &x.rer_number,
     );
     let mut proofs = 0;
+    let mut seen = Vec::new();
     for r in liquidation::receipts(conn, &x)? {
-        proofs += usize::from(r.ar_document_id.is_some());
+        // The items of one receipt share its paper.
+        if r.ar_document_id.is_none() || seen.contains(&r.ar_document_id) {
+            continue;
+        }
+        seen.push(r.ar_document_id);
+        proofs += 1;
         p.document("Acknowledgement Receipt", r.ar_document_id, &r.ar_number);
     }
     proofs += p.files(conn, "Receipt or proof", Target::Expense(x.id))?;

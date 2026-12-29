@@ -6,6 +6,7 @@
 
 use std::fs;
 
+use orgfin_app::liquidation::{self, ItemInput, PaperInput, ReceiptInput};
 use orgfin_app::settings::{self, *};
 use orgfin_app::{overview, AppError, Store};
 use rusqlite::Connection;
@@ -146,4 +147,24 @@ pub fn keep(name: &str, pdf: &[u8]) {
     if let Ok(dir) = std::env::var("ORGFIN_PDF_DIR") {
         fs::write(std::path::Path::new(&dir).join(name), pdf).unwrap();
     }
+}
+
+/// A receipt with one item on it.
+pub fn save_receipt(conn: &mut Connection, r: &ReceiptInput) -> Result<i64, AppError> {
+    let input = PaperInput {
+        id: r.id,
+        expense_id: r.expense_id,
+        date: r.date.clone(),
+        reference: r.reference.clone(),
+        own_money: false,
+        items: vec![ItemInput {
+            id: r.id,
+            line_id: None,
+            particulars: r.particulars.clone(),
+            quantity_milli: r.quantity_milli,
+            unit_cost: r.unit_cost,
+            amount: r.amount,
+        }],
+    };
+    liquidation::save_receipt(conn, &input)
 }

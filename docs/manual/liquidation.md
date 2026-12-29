@@ -15,25 +15,37 @@ Receipts are usually due 7 days after the activity, and the report after 15 days
 
 Open the expense from the list. For each receipt:
 
-1. Enter the date, the receipt number and what was bought.
-2. Enter the quantity and the unit cost if the receipt shows them. OrgFin fills in the amount.
-3. Check the amount against the paper, then click **Add**.
+1. Enter the date and the receipt number once.
+2. For the first item, choose the **budget line** it was spent on and enter what was bought. The budget lines are those of the DV, with the contingency. If it was not planned, choose **Not in the budget**.
+3. Enter the quantity and the unit cost if the receipt shows them. OrgFin fills in the amount.
+4. Click **Add an item** for everything else on the same receipt. Its items can go to different budget lines.
+5. Check the **Receipt total** against the paper, then click **Add the receipt**.
 
 ![The receipts of an expense](/screens/liquidation.png)
 
-OrgFin points out a quantity and cost that do not match the amount, and a date outside the activity. It does not stop you, because the paper may really say so.
+OrgFin points out a quantity and cost that do not match the amount, a date outside the activity, and a receipt number that is entered twice. It does not stop you, because the paper may really say so.
+
+**Budget and spending** compares each line of the DV with what was spent on it, so you can see which ones went over.
 
 You can attach photos or scans of the receipts at the bottom of the page.
 
 ## If the seller has no official receipt
 
-Some sellers can't issue an official receipt, such as a tricycle driver or a market vendor. Leave the receipt number blank, add the line, then click **None? Make an AR** and type the seller's name.
+Some sellers can't issue an official receipt, such as a tricycle driver or a market vendor. Leave the receipt number blank, add the receipt with everything the seller sold, then click **None? Make an AR** and type the seller's name.
 
 OrgFin makes a numbered Acknowledgement Receipt (AR). Print it and have the seller sign it. Its number is used as the receipt number on the report.
 
-A line with an AR can't change. To correct it, click **Void** beside the AR first.
+A receipt with an AR can't change, except for its budget lines. To correct it, click **Void** beside the AR first.
 
 ![A printed Acknowledgement Receipt with invented details](/screens/print-ar.png)
+
+## If someone used their own money
+
+The payee, or another proponent, may pay for something themselves and take the money back from the released cash. Tick **Paid with someone's own money** on that receipt.
+
+When you mark the receipts complete, enter who was **paid back**. OrgFin makes a Reimbursement Expense Receipt (RER) for that person and the Treasurer to sign, and the liquidation report shows its number and amount. The books don't change, because the cash already left with the release.
+
+If the payee paid for everything before any cash was released, see [reimburse someone who already paid](/manual/reimburse).
 
 ## Return the unspent cash
 
@@ -64,6 +76,8 @@ If the organization will not pay for the excess, leave it out of the receipts.
 3. If a deputy signs for an officer, tick **Someone signs in place of an officer** and enter the name.
 4. Click **Open the report to print**, and have it signed by the Auditor, the payee, the President and the Adviser.
 
+The report lists the receipts under the lines of the budget. What one receipt has under a line is one numbered entry.
+
 ![A printed liquidation report with invented details](/screens/print-lr.png)
 
 ## Record the adoption of the report
@@ -72,7 +86,7 @@ After a meeting adopts the report, click **Record the adoption** and enter the d
 
 ## Correct a liquidation report
 
-Before the report is adopted, click **Open the receipts again** and enter the reason. The report and the Cash Return Receipt become void, and their numbers are not used again. The returned cash is taken out of Cash on Hand until you record it again.
+Before the report is adopted, click **Open the receipts again** and enter the reason. The report, the Cash Return Receipt and the RER for own money become void, and their numbers are not used again. The returned cash is taken out of Cash on Hand until you record it again.
 
 For a reimbursement, click **Take the report back** instead. The receipts stay as they were paid. To correct those, [cancel the DV](/manual/expenses#cancel-an-expense-or-a-dv).
 

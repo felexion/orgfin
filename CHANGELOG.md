@@ -5,16 +5,21 @@ What changed in each published version of OrgFin. The section of a version is al
 
 ## [0.3.0-beta.1]
 
-The first beta. It has every feature planned for 1.0.0, and only fixes will be added until then. Books made with 0.3.0-alpha.7 or 0.3.0-alpha.8 open as they are. Books made with older versions are backed up first, then updated.
+The first beta. It has every feature planned for 1.0.0, and only fixes will be added until then. Books made with earlier versions open in it. OrgFin makes a backup first, then updates them. They can't be opened with an earlier version afterwards.
 
 ### New
 
+- **Receipts with many items.** Enter the date and number of a receipt once, then everything on it. Each item goes to a line of the budget, and OrgFin compares what was planned with what was spent.
+- **Paid with own money.** A receipt that someone paid themselves and took back from the released cash gets a Reimbursement Expense Receipt, and shows on the liquidation report.
+- **More than one proponent.** List the others on the expense, and the liquidation report names them.
 - **Move money between funds** by resolution, on the **Resolutions** and **Funds** pages. Enter what each fund gives and gets. The cash stays where it is.
 - **OrgFin tells you when a new version is out.** It looks after you sign in and shows what changed. One click backs up the books, installs it and opens OrgFin again. It never installs anything without asking, and says nothing during an enrollment session. You can turn this off on the **Help** page.
 - **A reminder to save a backup.** The Overview shows it when there are new entries and you have not saved a backup yourself for 14 days.
 
 ### Changed
 
+- **The liquidation report has a new layout**: cash inflows, cash outflows under the lines of the budget, reimbursements and returns with their numbers, a certification, and a date beside each signature. Reports already issued keep the old one.
+- One Acknowledgement Receipt covers everything on a receipt.
 - OrgFin now connects to GitHub after you sign in, to ask for the newest version. Before, it did so only when you clicked **Check for updates**. It still sends nothing about you or your organization. The Privacy Notice says so.
 - **There are no more Linux versions.** Windows and macOS stay.
 

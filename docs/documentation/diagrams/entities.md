@@ -542,6 +542,7 @@ erDiagram
     expense ||--o{ expense_fund_share : "expense"
     expense |o--o{ expense_receipt : "expense"
     petty_cash_voucher |o--o{ expense_receipt : "petty_cash_voucher"
+    expense_line |o--o{ expense_receipt : "expense_line"
     expense |o--o{ record_file : "expense"
     petty_cash_voucher |o--o{ record_file : "petty_cash_voucher"
     expense {
@@ -569,6 +570,7 @@ erDiagram
         text created_at
         integer crr_document_id FK "to document, optional"
         integer rer_document_id FK "to document, optional"
+        text other_proponents "optional"
     }
     expense_line {
         integer id PK
@@ -599,6 +601,9 @@ erDiagram
         text created_at
         text vendor_name "optional"
         integer ar_document_id FK "to document, optional"
+        integer slip "optional"
+        integer expense_line_id FK "to expense_line, optional"
+        integer own_money
     }
     petty_cash_voucher {
         integer id PK

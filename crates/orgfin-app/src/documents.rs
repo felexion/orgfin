@@ -358,7 +358,12 @@ pub fn document_pdf(
         }
     }
     let data: Value = serde_json::from_str(&data)?;
-    let pdf = render::render(conn, store, template(&doc_type)?, &data)?;
+    // Reports from before the first beta hold a flat list of receipts.
+    let layout = match template(&doc_type)? {
+        "lr" if data.get("groups").is_none() => "lr-alpha",
+        other => other,
+    };
+    let pdf = render::render(conn, store, layout, &data)?;
     Ok((number, None, pdf))
 }
 

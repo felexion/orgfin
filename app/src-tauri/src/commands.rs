@@ -29,7 +29,7 @@ use orgfin_app::expenses::{self, Expense, ExpenseInput, ExpenseRow};
 use orgfin_app::files::{self, RecordFile, Target};
 use orgfin_app::fines::{self, EventInput, FinesPayment, FinesSheet, MarkInput};
 use orgfin_app::fines_import::{self, ImportInput, Imported, Layout, Preview};
-use orgfin_app::liquidation::{self, Liquidation, LiquidationDetail, ReceiptInput};
+use orgfin_app::liquidation::{self, Liquidation, LiquidationDetail, PaperInput};
 use orgfin_app::meeting::{self, Report};
 use orgfin_app::membership::{self, FileKind};
 use orgfin_app::notes::{self, NoteInput, NotePayment, NotesBook, Route};
@@ -976,7 +976,7 @@ fn get_liquidation(s: S, id: i64, today: String) -> Res<LiquidationDetail> {
 }
 
 #[tauri::command(async)]
-fn save_receipt(s: S, input: ReceiptInput) -> Res<i64> {
+fn save_receipt(s: S, input: PaperInput) -> Res<i64> {
     with(&s, |c| liquidation::save_receipt(c, &input))
 }
 
@@ -986,9 +986,15 @@ fn delete_receipt(s: S, expense: i64, id: i64) -> Res<()> {
 }
 
 #[tauri::command(async)]
-fn finish_receipts(s: S, id: i64, date: String, in_charge: InCharge) -> Res<Option<Issued>> {
+fn finish_receipts(
+    s: S,
+    id: i64,
+    date: String,
+    in_charge: InCharge,
+    paid_back_to: Option<String>,
+) -> Res<Option<Issued>> {
     with(&s, |c| {
-        liquidation::finish_receipts(c, &s.store, id, &date, &in_charge)
+        liquidation::finish_receipts(c, &s.store, id, &date, &in_charge, &paid_back_to)
     })
 }
 

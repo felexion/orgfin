@@ -25,6 +25,12 @@ pub fn quantity(milli: i64) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
+/// `2026-07-26` as `07/26/26`, for a narrow column.
+pub fn short_date(iso: &str) -> String {
+    chrono::NaiveDate::parse_from_str(iso, "%Y-%m-%d")
+        .map_or_else(|_| iso.to_owned(), |d| d.format("%m/%d/%y").to_string())
+}
+
 /// `2026-07-26` as `July 26, 2026`. Anything else comes back unchanged.
 pub fn long_date(iso: &str) -> String {
     match chrono::NaiveDate::parse_from_str(iso, "%Y-%m-%d") {

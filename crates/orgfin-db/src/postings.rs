@@ -490,9 +490,10 @@ fn cancel_expense_inner(
 pub fn replace_expense(tx: &Transaction, cancelled_expense: i64, now: &str) -> R<i64> {
     tx.execute(
         "INSERT INTO expense (project_id, kind, parent_expense_id, resolution_id, payee_name, payee_position,
-                              purpose, activity_starts_on, activity_ends_on, replaces_expense_id, created_at)
+                              purpose, activity_starts_on, activity_ends_on, other_proponents,
+                              replaces_expense_id, created_at)
          SELECT project_id, kind, parent_expense_id, resolution_id, payee_name, payee_position,
-                purpose, activity_starts_on, activity_ends_on, id, ?2
+                purpose, activity_starts_on, activity_ends_on, other_proponents, id, ?2
            FROM expense WHERE id = ?1",
         params![cancelled_expense, now],
     )?;
@@ -513,9 +514,9 @@ pub fn replace_expense(tx: &Transaction, cancelled_expense: i64, now: &str) -> R
     )?;
     tx.execute(
         "INSERT INTO expense_receipt (expense_id, receipt_date, reference, particulars, quantity_milli, unit_cost,
-                                      amount, attachment_id, vendor_name, ar_document_id, created_at)
+                                      amount, attachment_id, vendor_name, ar_document_id, slip, created_at)
          SELECT ?1, receipt_date, reference, particulars, quantity_milli, unit_cost, amount, attachment_id,
-                vendor_name, ar_document_id, ?3
+                vendor_name, ar_document_id, slip, ?3
            FROM expense_receipt WHERE expense_id = ?2 ORDER BY id",
         params![new, cancelled_expense, now],
     )?;

@@ -14,7 +14,7 @@ A Disbursement Voucher (DV) is the numbered paper that is signed before money is
 You need a [project](/manual/projects) first.
 
 1. Click **New expense** and keep **Release cash to be spent**. If someone already paid, see [reimburse someone who already paid](/manual/reimburse).
-2. Choose the project and the resolution, and enter the payee and the purpose.
+2. Choose the project and the resolution, and enter the payee and the purpose. If others proposed the activity too, list them under **Other proponents**. They are named on the liquidation report, and the payee signs it.
 3. Add the budget lines. Tick the contingency box to add your usual percentage.
 4. Divide the total among the funds.
 5. Save.

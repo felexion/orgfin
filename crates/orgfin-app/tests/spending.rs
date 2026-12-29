@@ -88,6 +88,7 @@ fn expense(a: &App, kind: &str, project_id: i64, resolution: i64, amount: i64) -
         resolution_id: Some(resolution),
         payee_name: "Fin Proponent".into(),
         payee_position: Some("Councilor".into()),
+        other_proponents: None,
         purpose: "Meals".into(),
         activity_starts_on: None,
         activity_ends_on: None,
@@ -118,7 +119,9 @@ fn show(a: &mut App, name: &str, document: i64) {
     let store = a.store.clone();
     let (_, _, pdf) = documents::document_pdf(a.db(), &store, document).unwrap();
     keep(name, &pdf);
-    assert_eq!(pages(&pdf), 1, "{name}");
+    // A liquidation report may keep its signatures for a second page.
+    let most = if name.starts_with("lr") { 2 } else { 1 };
+    assert!(pages(&pdf) <= most, "{name}");
 }
 
 #[test]
@@ -188,7 +191,7 @@ fn someone_who_paid_first_is_paid_back() {
     );
     show(&mut a, "dv-reimbursement.pdf", d.dv_document_id.unwrap());
     refused(
-        liquidation::save_receipt(a.db(), &receipt(x, "2026-10-06", None, 1_00)),
+        save_receipt(a.db(), &receipt(x, "2026-10-06", None, 1_00)),
         "complete",
     );
     let locked = a.db().execute("UPDATE expense_receipt SET amount = 1", []);
@@ -250,11 +253,11 @@ fn spending_above_the_release_is_paid_by_a_second_dv() {
         amount: 250_00,
     }];
     let r = receipt(x, "2026-10-11", Some("OR 5"), 1_000_00);
-    liquidation::save_receipt(a.db(), &r).unwrap();
+    save_receipt(a.db(), &r).unwrap();
     refused(expenses::save_expense(a.db(), &more), "not more than");
-    let extra = liquidation::save_receipt(a.db(), &receipt(x, "2026-10-11", None, 200_00)).unwrap();
+    let extra = save_receipt(a.db(), &receipt(x, "2026-10-11", None, 200_00)).unwrap();
     refused(
-        liquidation::finish_receipts(a.db(), &store, x, "2026-10-12", &all()),
+        liquidation::finish_receipts(a.db(), &store, x, "2026-10-12", &all(), &None),
         "200.00 more",
     );
     let y = expenses::save_expense(a.db(), &more).unwrap();
@@ -267,7 +270,7 @@ fn spending_above_the_release_is_paid_by_a_second_dv() {
         id: Some(extra),
         ..receipt(x, "2026-10-11", None, 250_00)
     };
-    liquidation::save_receipt(a.db(), &fixed).unwrap();
+    save_receipt(a.db(), &fixed).unwrap();
     let d = expenses::get_expense(a.db(), y).unwrap();
     assert!(
         d.readiness.blocks[0].contains("250.00"),
@@ -310,14 +313,14 @@ fn spending_above_the_release_is_paid_by_a_second_dv() {
         amount: 100_00,
         ..fixed.clone()
     };
-    liquidation::save_receipt(a.db(), &few).unwrap();
+    save_receipt(a.db(), &few).unwrap();
     refused(
-        liquidation::finish_receipts(a.db(), &store, x, "2026-10-14", &all()),
+        liquidation::finish_receipts(a.db(), &store, x, "2026-10-14", &all(), &None),
         "less than what was paid",
     );
-    liquidation::save_receipt(a.db(), &fixed).unwrap();
+    save_receipt(a.db(), &fixed).unwrap();
     assert!(
-        liquidation::finish_receipts(a.db(), &store, x, "2026-10-14", &all())
+        liquidation::finish_receipts(a.db(), &store, x, "2026-10-14", &all(), &None)
             .unwrap()
             .is_none()
     );
