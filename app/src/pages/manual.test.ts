@@ -45,7 +45,9 @@ test("every link and picture in the manual leads somewhere", () => {
 
 test("markdown is read as written", () => {
   expect(
-    parse("# A\n\n1. One\n2. Two\n\n| H |\n| --- |\n| x |\n\n::: warning Mind\nText\n:::"),
+    parse(
+      "---\ntitle: T\n---\n# A\n\n1. One\n2. Two\n\n| H |\n| --- |\n| x |\n\n::: warning Mind\nText\n:::",
+    ),
   ).toEqual([
     { is: "heading", level: 1, text: "A", id: "a" },
     { is: "list", ordered: true, items: ["One", "Two"] },

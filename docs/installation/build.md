@@ -1,3 +1,7 @@
+---
+title: "How to build OrgFin from source on Windows"
+description: "Build OrgFin from its source code on Windows step by step, run it with practice books, and fix the common build errors."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Build from source
 

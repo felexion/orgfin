@@ -1,3 +1,7 @@
+---
+title: "Data privacy checklist for student organizations (RA 10173)"
+description: "A checklist under the Data Privacy Act of 2012 for a student organization that keeps members' records in OrgFin, with what to do after a leak."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Data privacy checklist for the organization
 
@@ -14,7 +18,7 @@ Names, student IDs, courses, payments and fines are personal information. The Da
 - **Know why you may collect each detail.** Usually it is needed for the membership the student is applying for. For anything beyond that, ask for consent first, and keep the proof.
 - **Collect only what you need.** OrgFin asks for no birthday, address or phone number. Don't type them in the notes.
 - **Decide how long you keep details.** Agree on the years with your adviser and type them in **Settings**, under **Privacy**.
-- **Give every member the privacy notice.** [Print it](/manual/settings#privacy) and post it at the enrollment table, or let each member sign a copy.
+- **Give every member the privacy notice.** [Print it](/manual/settings#print-the-privacy-notice) and post it at the enrollment table, or let each member sign a copy.
 
 ## While you use the books
 
@@ -33,7 +37,7 @@ Names, student IDs, courses, payments and fines are personal information. The Da
 
 ## When a member asks
 
-- **To see their data or get a copy:** check that it is really them, then use **Data** beside the name on the [Members page](/manual/enrollment#give-a-member-their-data).
+- **To see their data or get a copy:** check that it is really them, then use **Data** beside the name on the [Members page](/manual/members#give-a-member-a-copy-of-their-data).
 - **To correct a mistake:** use **Edit**. Payments are corrected on the page where they were recorded.
 - **To have details removed:** OrgFin allows it once the years you set have passed and nothing is owed. If they ask sooner, answer in writing and say why you still need the records.
 - **To complain:** they may go to the [National Privacy Commission](https://privacy.gov.ph/).

@@ -1,7 +1,8 @@
 ---
 layout: home
 title: OrgFin
-titleTemplate: Offline books for a student organization's treasurer
+titleTemplate: ":title | Free offline app for student organization treasurers"
+description: OrgFin is a free, offline app for a student organization's treasurer. It prints disbursement vouchers, liquidation reports and cash flow statements.
 hero:
   name: OrgFin
   text: The treasurer's books, on your own laptop
@@ -24,3 +25,13 @@ features:
     details: Each task of the treasurer, step by step, with pictures of the screens.
     link: /manual/
 ---
+
+## Common tasks
+
+- [Make a Disbursement Voucher (DV)](/manual/expenses)
+- [Record enrollment payments](/manual/enrollment)
+- [Make a liquidation report](/manual/liquidation)
+- [Make a Statement of Cash Flows](/manual/statements)
+- [End a semester or school year](/manual/semesters)
+- [Turn over to new officers](/manual/turnover)
+- [Fix a problem](/manual/problems) or look up an [error message](/manual/messages)

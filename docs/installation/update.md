@@ -1,7 +1,11 @@
+---
+title: "How to update or uninstall OrgFin"
+description: "Update OrgFin from the Help page or by hand without losing the books, and uninstall it without deleting your records by accident."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Update or uninstall
+# Update or uninstall OrgFin
 
-## Update
+## Update OrgFin
 
 Open **Help** and click **Check for updates**. If there is a newer version, OrgFin shows what changed. You decide if and when to install it.
 
@@ -29,15 +33,9 @@ If the new version changes how the books are stored, OrgFin makes its own copy f
 
 An older version can't open books that a newer one has changed.
 
-## Move to another computer
+To use OrgFin on another laptop, see [Move the books to another computer](/manual/move).
 
-1. On the old computer, save a backup and copy the `.orgfin` file to a USB drive.
-2. Install OrgFin on the new computer and create a sign-in there. The sign-in is not part of a backup.
-3. Choose **Restore from a backup**, pick the file, and type the passphrase from the recovery sheet.
-
-See [Backup and restore](/manual/backup) for the details.
-
-## Uninstall
+## Uninstall OrgFin
 
 Save a backup first. Then open Windows **Settings**, **Apps**, **Installed apps**, find **OrgFin** and choose **Uninstall**.
 

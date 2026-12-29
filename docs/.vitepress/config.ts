@@ -1,18 +1,54 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { defineConfig } from "vitepress";
+import { defineConfig, type HeadConfig } from "vitepress";
 
 const repo = "https://github.com/felexion/orgfin";
+const site = "https://felexion.github.io/orgfin/";
+
+/** The one address of a page, without .html, as the sitemap has it. */
+const address = (file: string) => site + file.replace(/(^|\/)index\.md$|\.md$/, "$1");
+
+// Search results show the title and the description, so no two pages share them.
+const taken = new Map<string, string>();
+const own = (what: string, text: string, page: string) => {
+  const other = taken.get(what + text);
+  if (!text || (other && other !== page))
+    throw new Error(`${page}: ${text ? `same ${what} as ${other}` : `no ${what}`}`);
+  taken.set(what + text, page);
+};
 
 export default defineConfig({
   // The project's address on GitHub Pages: felexion.github.io/orgfin
   base: "/orgfin/",
   lang: "en",
   title: "OrgFin",
-  description:
-    "Installation, documentation and user manual of OrgFin, the offline books for a student organization's treasurer.",
+  titleTemplate: ":title | OrgFin",
   cleanUrls: true,
   lastUpdated: true,
   head: [["link", { rel: "icon", type: "image/png", href: "/orgfin/icon.png" }]],
+  sitemap: { hostname: site },
+  transformHead({ page, title, pageData }) {
+    if (page === "404.md") return;
+    const { description = "" } = pageData.frontmatter;
+    own("title", title, page);
+    own("description", description, page);
+    const property = (name: string, content: string): HeadConfig => [
+      "meta",
+      { property: `og:${name}`, content },
+    ];
+    return [
+      ["link", { rel: "canonical", href: address(page) }],
+      property("site_name", "OrgFin"),
+      property("type", "website"),
+      property("url", address(page)),
+      property("title", title),
+      property("description", description),
+      property("image", `${site}share.png`),
+      property("image:width", "1200"),
+      property("image:height", "630"),
+      property("image:alt", "OrgFin, Student Organization Finances Assistant"),
+      ["meta", { name: "twitter:card", content: "summary_large_image" }],
+    ];
+  },
   markdown: {
     config(md) {
       const fence = md.renderer.rules.fence;
@@ -42,7 +78,7 @@ export default defineConfig({
         text: "Installation",
         items: [
           { text: "Install OrgFin", link: "/installation/" },
-          { text: "Update or uninstall", link: "/installation/update" },
+          { text: "Update or uninstall OrgFin", link: "/installation/update" },
           { text: "Build from source", link: "/installation/build" },
         ],
       },
@@ -72,23 +108,31 @@ export default defineConfig({
         items: [
           { text: "Start here", link: "/manual/" },
           { text: "Set up the books", link: "/manual/setup" },
-          { text: "Enrollment", link: "/manual/enrollment" },
-          { text: "Events and fines", link: "/manual/fines" },
-          { text: "Promissory notes and clearance", link: "/manual/notes" },
-          { text: "Income and deposits", link: "/manual/income" },
-          { text: "Projects and the plan", link: "/manual/projects" },
-          { text: "Resolutions and budgets", link: "/manual/budgets" },
-          { text: "Expenses and the DV", link: "/manual/expenses" },
-          { text: "Liquidation", link: "/manual/liquidation" },
-          { text: "Petty cash", link: "/manual/petty" },
-          { text: "Cash and passbook", link: "/manual/counts" },
-          { text: "Receipt booklets", link: "/manual/booklets" },
-          { text: "Statements", link: "/manual/statements" },
-          { text: "Deadlines and the calendar", link: "/manual/calendar" },
+          { text: "Record enrollment payments", link: "/manual/enrollment" },
+          { text: "Print the member list", link: "/manual/members" },
+          { text: "Record attendance and collect fines", link: "/manual/fines" },
+          { text: "Write a promissory note", link: "/manual/notes" },
+          { text: "Print a Financial Clearance", link: "/manual/clearance" },
+          { text: "Record income and bank deposits", link: "/manual/income" },
+          { text: "Make the development plan", link: "/manual/projects" },
+          { text: "Record a resolution and set a budget", link: "/manual/budgets" },
+          { text: "Make an audit packet", link: "/manual/audit" },
+          { text: "Make a Disbursement Voucher (DV)", link: "/manual/expenses" },
+          { text: "Reimburse someone who already paid", link: "/manual/reimburse" },
+          { text: "Make a liquidation report", link: "/manual/liquidation" },
+          { text: "Set up and use petty cash", link: "/manual/petty" },
+          { text: "Count the cash and check the passbook", link: "/manual/counts" },
+          { text: "Track receipt booklets", link: "/manual/booklets" },
+          { text: "Make a Statement of Cash Flows", link: "/manual/statements" },
+          { text: "Make a Treasurer's Report", link: "/manual/meeting" },
+          { text: "See deadlines on the calendar", link: "/manual/calendar" },
           { text: "End a semester or school year", link: "/manual/semesters" },
-          { text: "Backup and restore", link: "/manual/backup" },
-          { text: "Settings", link: "/manual/settings" },
+          { text: "Turn over to new officers", link: "/manual/turnover" },
+          { text: "Back up and restore the books", link: "/manual/backup" },
+          { text: "Move the books to another computer", link: "/manual/move" },
+          { text: "Change the settings", link: "/manual/settings" },
           { text: "Fix a problem", link: "/manual/problems" },
+          { text: "Error messages", link: "/manual/messages" },
         ],
       },
       {

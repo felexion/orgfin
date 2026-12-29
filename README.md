@@ -48,7 +48,17 @@ OrgFin was created by Philip Bentoso, who designs and maintains it.
 - **Encrypted backups:** saves the books to one file that only the backup passphrase opens.
 - **Your organization's look:** its own logo and accent color, on light or dark.
 
-The installation guide, the documentation and the user manual are at <https://felexion.github.io/orgfin/>.
+## Documentation
+
+The installation guide, the documentation and the user manual are at <https://felexion.github.io/orgfin/>. The pages people need most:
+
+- [Install OrgFin](https://felexion.github.io/orgfin/installation/)
+- [Set up the books](https://felexion.github.io/orgfin/manual/setup)
+- [Make a Disbursement Voucher (DV)](https://felexion.github.io/orgfin/manual/expenses)
+- [Record enrollment payments](https://felexion.github.io/orgfin/manual/enrollment)
+- [Make a liquidation report](https://felexion.github.io/orgfin/manual/liquidation)
+- [End a semester or school year](https://felexion.github.io/orgfin/manual/semesters)
+- [Fix a problem](https://felexion.github.io/orgfin/manual/problems) and [error messages](https://felexion.github.io/orgfin/manual/messages)
 
 [`docs/v1-cut-line.md`](docs/v1-cut-line.md) lists what ships when.
 
