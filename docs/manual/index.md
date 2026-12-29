@@ -61,7 +61,7 @@ Click a column heading to sort the list by it, and click again to reverse the or
 
 The **Help** page has this manual, the [terms](/legal/terms), the [privacy notice](/legal/privacy) and the [licenses](/legal/credits). It works without the internet. The same manual is on the web at [felexion.github.io/orgfin](https://felexion.github.io/orgfin/manual/).
 
-If something goes wrong, see [Fix a problem](/manual/problems) and the list of [error messages](/manual/messages).
+If something goes wrong, see [Fix a problem](/manual/problems) and the list of [error messages](/manual/messages). You can also [ask an AI assistant](/manual/assistant), if you give it this manual first.
 
 **Check for updates** on the same page tells you if a newer version is out, and can install it if you want. OrgFin connects to GitHub only when you click, and never installs anything without asking. See [how to update](/installation/update).
 
