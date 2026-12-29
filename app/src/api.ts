@@ -273,6 +273,7 @@ export interface Fund {
 
 export interface Location extends LocationInput {
   id: number;
+  balance: number;
 }
 
 export type ImageSlot = "logo" | "header" | "footer" | "background";
@@ -287,7 +288,9 @@ export interface Settings {
   closed: boolean;
   officers: (Officer & { title: string })[];
   funds: Fund[];
+  /** Where money can go. The closed bank accounts are apart. */
   locations: Location[];
+  closedAccounts: Location[];
   categories: { id: number; name: string }[];
   page: PageSetup;
   images: Record<ImageSlot, Text>;
@@ -1312,6 +1315,8 @@ export const api = {
   settings: () => invoke<Settings>("get_settings"),
   saveSettings: (input: SettingsInput) => invoke<void>("save_settings", { input }),
   addLocation: (input: LocationInput) => invoke<number>("add_location", { input }),
+  editLocation: (id: number, input: LocationInput) => invoke<void>("edit_location", { id, input }),
+  closeAccount: (id: number, closed: boolean) => invoke<void>("close_account", { id, closed }),
   addFund: (input: FundInput) => invoke<number>("add_fund", { input }),
   addCategory: (name: string) => invoke<number>("add_category", { name }),
   setImage: (slot: ImageSlot, path: string | null) => invoke<void>("set_image", { slot, path }),

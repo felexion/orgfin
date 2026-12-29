@@ -58,7 +58,26 @@ Every printed page also says **Generated with OrgFin** in small letters at the b
 
 ## Funds and places
 
-Add funds, places and income categories. This version cannot rename or remove them.
+Add funds, places and income categories. This version cannot rename or remove funds and categories.
+
+![Where money is kept, with an old bank account closed](/screens/settings-places.png)
+
+Click **Rename** beside a place to change its name, its bank or the last 4 digits of its number. The new name shows everywhere, also in reports for past dates. Papers already issued keep the old one.
+
+### Move to another bank
+
+Do this when the organization changes banks, even in the middle of a semester. Don't rename the old account into the new one, or the entries of both banks will be mixed.
+
+1. Click **Add a place** and add the new bank account.
+2. On the **Cash and passbook** page, [record the last interest, tax and charges](/manual/counts#record-bank-interest-tax-and-charges) of the old account, then [check its passbook](/manual/counts#check-the-passbook).
+3. On the **Income and deposits** page, click **Deposit or withdraw**. Move the whole balance from the old account to the new one, with the date and the slip number.
+4. Back here, click **Close account** beside the old account.
+
+The move changes no fund, and counts as neither income nor spending. If you carried the money as cash for a few days, record it as two moves: the old account to Cash on Hand, then Cash on Hand to the new account.
+
+An account can be closed only when the books show nothing left in it. A closed account is no longer offered, and nothing can be recorded in it. Its old entries stay in the books and in the statements for those dates.
+
+To undo an old entry of a closed account, or to use it again, click **Reopen** first.
 
 ## Print the privacy notice
 

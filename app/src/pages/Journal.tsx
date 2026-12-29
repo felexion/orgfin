@@ -27,6 +27,7 @@ import {
   useClosed,
   useSettings,
   useSorted,
+  usualPlace,
 } from "../ui";
 import { useBooklets } from "./Booklets";
 
@@ -361,10 +362,7 @@ function IncomeModal({ settings, onClose }: { settings: Settings; onClose: () =>
 }
 
 function TransferModal({ settings, onClose }: { settings: Settings; onClose: () => void }) {
-  const first = (kind: string) => {
-    const l = settings.locations.find((x) => x.kind === kind);
-    return l ? String(l.id) : null;
-  };
+  const first = (kind: string) => usualPlace(settings.locations.filter((l) => l.kind === kind));
   const [from, setFrom] = useState(first("cash_on_hand"));
   const [to, setTo] = useState(first("bank"));
   const [amount, setAmount] = useState<number | null>(null);

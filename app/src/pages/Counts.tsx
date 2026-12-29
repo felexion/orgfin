@@ -34,6 +34,7 @@ import {
   today,
   useClosed,
   useSettings,
+  usualPlace,
 } from "../ui";
 import { CashCount, type CashCounted, NOTHING } from "./EnrollmentForms";
 import { KINDS, treasurer } from "./Journal";
@@ -427,7 +428,7 @@ function BankModal({ settings, onClose }: { settings: Settings; onClose: () => v
     const fund = settings.funds.find((f) => f.code === code);
     return fund ? String(fund.id) : null;
   };
-  const [bank, setBank] = useState(banks[0] ? String(banks[0].id) : null);
+  const [bank, setBank] = useState(usualPlace(banks));
   const [kind, setKind] = useState<BankKind>("interest");
   const [fund, setFund] = useState(usual("interest"));
   const [amount, setAmount] = useState<number | null>(null);

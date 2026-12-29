@@ -11,6 +11,7 @@
 //! * money leaving a restricted fund needs a resolution that authorizes it;
 //! * each payment equals the sum of its lines, and payments sum to the cash in;
 //! * afterwards, no touched fund and no touched location is below zero;
+//! * no touched location is closed;
 //! * routing: for every kind with source records (payments, releases, cash
 //!   returns, withdrawals, category income, closes) the lines are
 //!   re-derived from those records (see [`crate::derive`]) and must match
@@ -202,6 +203,11 @@ pub enum LedgerError {
     },
     /// A domain rule refused the event (overpayment, unsigned DV, ...).
     Rule(String),
+    /// A closed bank account takes no entries, not even one that undoes an
+    /// older one.
+    LocationClosed {
+        location: String,
+    },
     /// The entry balances but its lines are not what the source records
     /// require.
     Misrouted {
@@ -241,6 +247,9 @@ impl fmt::Display for LedgerError {
             }
             LocationShort { location, balance, .. } => {
                 write!(f, "{location} would fall below zero (balance after: {balance} centavos)")
+            }
+            LocationClosed { location } => {
+                write!(f, "{location} is closed. Reopen it in Settings first.")
             }
             Rule(msg) => write!(f, "{msg}"),
             Misrouted { expected, got } => write!(
@@ -421,11 +430,15 @@ fn post_entry_inner(tx: &Transaction, entry: &NewEntry, now: &str) -> Result<i64
     }
     let locations: BTreeSet<i64> = written(tx, entry_id, "location_id")?;
     for &location_id in &locations {
-        let (balance, name): (i64, String) = tx.query_row(
-            "SELECT balance, name FROM location_balance WHERE location_id = ?1",
+        let (balance, name, active): (i64, String, bool) = tx.query_row(
+            "SELECT b.balance, b.name, l.active
+               FROM location_balance b JOIN location l ON l.id = b.location_id WHERE l.id = ?1",
             [location_id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
+        if !active {
+            return Err(LedgerError::LocationClosed { location: name });
+        }
         if balance < 0 {
             return Err(LedgerError::LocationShort {
                 location_id,

@@ -36,7 +36,7 @@ Collect fines on the [Events and fines](/manual/fines) page, so OrgFin knows who
 3. Enter the amount, the date and the bank slip number.
 4. Save.
 
-This moves money between places. It does not change how much each fund has in total.
+This moves money between places. It does not change how much each fund has in total. When the organization changes banks, follow [Move to another bank](/manual/settings#move-to-another-bank).
 
 Cash goes into Petty Cash only with a resolution, on the [Petty Cash](/manual/petty) page.
 

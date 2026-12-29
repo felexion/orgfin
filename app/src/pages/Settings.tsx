@@ -20,10 +20,12 @@ import {
   api,
   type FundInput,
   type ImageSlot,
+  type Location,
   type LocationInput,
   type Settings as SettingsData,
   type SettingsInput,
 } from "../api";
+import { php } from "../money";
 import { ACCENTS, shades } from "../theme";
 import {
   Chip,
@@ -215,14 +217,10 @@ function SettingsForm({
             </Section>
             <Section title="Where money is kept" add="Add a place" onAdd={() => setAdding("place")}>
               {s.locations.map((l) => (
-                <Table.Tr key={l.id}>
-                  <Table.Td>{l.name}</Table.Td>
-                  <Table.Td c="dimmed">
-                    {[PLACES[l.kind], l.bankName, l.accountRef && `ending ${l.accountRef}`]
-                      .filter(Boolean)
-                      .join(", ")}
-                  </Table.Td>
-                </Table.Tr>
+                <PlaceRow key={l.id} place={l} />
+              ))}
+              {s.closedAccounts.map((l) => (
+                <PlaceRow key={l.id} place={l} closed />
               ))}
             </Section>
             <Section
@@ -529,6 +527,115 @@ function PlaceModal({ onClose }: { onClose: () => void }) {
       }}
     >
       <LocationFields value={v} onChange={setV} />
+    </FormModal>
+  );
+}
+
+function PlaceRow({ place: l, closed }: { place: Location; closed?: boolean }) {
+  const [act, setAct] = useState<"edit" | "close" | "reopen" | null>(null);
+  const button = (label: string, what: typeof act) => (
+    <Button
+      size="compact-sm"
+      variant="light"
+      aria-label={`${label} ${l.name}`}
+      onClick={() => setAct(what)}
+    >
+      {label}
+    </Button>
+  );
+  const onClose = () => setAct(null);
+  return (
+    <Table.Tr>
+      <Table.Td c={closed ? "dimmed" : undefined}>
+        {l.name} {closed && <Chip>Closed</Chip>}
+      </Table.Td>
+      <Table.Td c="dimmed">
+        {[PLACES[l.kind], l.bankName, l.accountRef && `ending ${l.accountRef}`]
+          .filter(Boolean)
+          .join(", ")}
+      </Table.Td>
+      <Table.Td>
+        <Group gap="xs" justify="flex-end" wrap="nowrap">
+          {button("Rename", "edit")}
+          {l.kind === "bank" &&
+            (closed ? button("Reopen", "reopen") : button("Close account", "close"))}
+        </Group>
+        {act === "edit" && <EditPlaceModal place={l} onClose={onClose} />}
+        {act === "close" && <CloseAccountModal place={l} onClose={onClose} />}
+        {act === "reopen" && (
+          <FormModal
+            title={`Reopen ${l.name}`}
+            submit="Reopen it"
+            onClose={onClose}
+            onSubmit={async () => {
+              await api.closeAccount(l.id, false);
+              done(`${l.name} is open again.`);
+            }}
+          >
+            <Text size="sm">Deposits, withdrawals and other entries can use it again.</Text>
+          </FormModal>
+        )}
+      </Table.Td>
+    </Table.Tr>
+  );
+}
+
+function EditPlaceModal({ place, onClose }: { place: Location; onClose: () => void }) {
+  const [v, setV] = useState<LocationInput>({
+    kind: place.kind,
+    name: place.name,
+    bankName: place.bankName,
+    accountRef: place.accountRef,
+  });
+  return (
+    <FormModal
+      title={`Rename ${place.name}`}
+      submit="Save"
+      onClose={onClose}
+      onSubmit={async () => {
+        await api.editLocation(place.id, v);
+        done("Place saved.");
+      }}
+    >
+      <Text size="sm">
+        The new name shows everywhere, also in reports for past dates. Papers already issued keep
+        the old one.
+      </Text>
+      {place.kind === "bank" && (
+        <Text size="sm">
+          Moving to another bank? Add the new account as a place of its own, so the old one keeps
+          its entries.
+        </Text>
+      )}
+      <LocationFields value={v} onChange={setV} kindFixed />
+    </FormModal>
+  );
+}
+
+function CloseAccountModal({ place, onClose }: { place: Location; onClose: () => void }) {
+  const holds = place.balance !== 0;
+  return (
+    <FormModal
+      title={`Close ${place.name}`}
+      submit={holds ? undefined : "Close the account"}
+      onClose={onClose}
+      onSubmit={async () => {
+        await api.closeAccount(place.id, true);
+        done(`${place.name} is closed.`);
+      }}
+    >
+      {holds ? (
+        <Text size="sm">
+          The books still show {php(place.balance)} in {place.name}. First record any last interest
+          or charge on the Cash and passbook page. Then move the rest with{" "}
+          <b>Deposit or withdraw</b> on the Income and deposits page.
+        </Text>
+      ) : (
+        <Text size="sm">
+          {place.name} will no longer be offered, and nothing more can be recorded in it. Its old
+          entries stay in the books and the reports. You can reopen it here.
+        </Text>
+      )}
     </FormModal>
   );
 }

@@ -193,7 +193,11 @@ const KINDS: { value: LocationKind; label: string }[] = [
   { value: "petty_cash", label: "Petty Cash" },
 ];
 
-export function LocationFields({ value: v, onChange }: Edit<LocationInput>) {
+export function LocationFields({
+  value: v,
+  onChange,
+  kindFixed,
+}: Edit<LocationInput> & { kindFixed?: boolean }) {
   const set = (part: Partial<LocationInput>) => onChange({ ...v, ...part });
   return (
     <>
@@ -202,6 +206,7 @@ export function LocationFields({ value: v, onChange }: Edit<LocationInput>) {
           label="Kind"
           allowDeselect={false}
           data={KINDS}
+          disabled={kindFixed}
           value={v.kind}
           onChange={(kind) => kind && set({ kind: kind as LocationKind })}
         />

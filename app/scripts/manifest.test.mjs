@@ -26,7 +26,7 @@ function signer() {
   };
 }
 
-const V = "0.3.0-alpha.7";
+const V = "0.3.0-alpha.8";
 const SETUP = `OrgFin_${V}_x64-setup.exe`;
 let folder = "";
 const key = signer();

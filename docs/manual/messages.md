@@ -103,6 +103,16 @@ The fines sheet needs a row with IN and OUT, and each event's name above them. S
 
 The sheet needs a row of titles, such as Name, Unpaid Balance and Promised Date. See [Import old promissory notes from Excel](/manual/notes#import-old-promissory-notes-from-excel).
 
+## Bank accounts
+
+### … is closed. Reopen it in Settings first
+
+You tried to record or undo something in a bank account that was closed. If it really belongs there, reopen the account under [Funds and places](/manual/settings#funds-and-places), record it, and close the account again. If not, choose another account.
+
+### … still holds …. Move it to another place first
+
+A bank account can be closed only when the books show nothing left in it. See [Move to another bank](/manual/settings#move-to-another-bank).
+
 ## Sign-in and backups
 
 ### The username or password is wrong

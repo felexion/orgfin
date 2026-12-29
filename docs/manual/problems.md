@@ -37,6 +37,7 @@ If the passphrase is lost and you can no longer open the books, the backups cann
 | Bank interest, tax or a charge | [Undo it](/manual/income#undo-an-entry) and record it again |
 | A cash count or passbook check | [Remove it](/manual/counts#redo-a-count-or-a-check) and check again |
 | A petty cash voucher | [Void it](/manual/petty#attach-the-receipts-or-void-a-voucher) and issue a correct one |
+| The name of a bank account or another place | [Rename it](/manual/settings#funds-and-places) |
 | Opening balances | [Undo them](/manual/setup#enter-the-opening-balances) before recording anything else |
 
 ## The buttons are gone and nothing can be changed

@@ -3,9 +3,27 @@
 
 What changed in each published version of OrgFin. The section of a version is also its release notes on GitHub.
 
+## [0.3.0-alpha.8]
+
+The eighth test version, for organizations that change banks. The books themselves don't change, so books made with 0.3.0-alpha.7 open as they are. Books made with older versions are backed up first, then updated.
+
+### New
+
+- **Close a bank account.** In **Settings**, under **Funds and places**, an account that holds nothing can be closed. It is no longer offered, and nothing can be recorded in it. Its old entries stay in the books and the statements. You can reopen it.
+- **Rename a place**, or correct its bank and the last 4 digits of its number. Statements print the new name.
+- The manual now says how to [move to another bank](https://felexion.github.io/orgfin/manual/settings#move-to-another-bank).
+
+### Changed
+
+- When a bank account is empty and another has the money, forms offer the one with the money first.
+
+### Limits
+
+- The limits of 0.3.0-alpha.7 below still apply. Keep your paper records. The books on the computer are not encrypted.
+
 ## [0.3.0-alpha.7]
 
-The seventh test version, and the last part of the 0.3.0 plan. Books made with earlier versions open in it. OrgFin makes a backup first, then updates them. They can't be opened with an earlier version afterwards.
+The seventh test version, and the last part of the 0.3.0 plan as first made. Books made with earlier versions open in it. OrgFin makes a backup first, then updates them. They can't be opened with an earlier version afterwards.
 
 ### New
 
