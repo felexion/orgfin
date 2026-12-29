@@ -63,7 +63,7 @@ The **Help** page has this manual, the [terms](/legal/terms), the [privacy notic
 
 If something goes wrong, see [Fix a problem](/manual/problems) and the list of [error messages](/manual/messages). You can also [ask an AI assistant](/manual/assistant), if you give it this manual first.
 
-**Check for updates** on the same page tells you if a newer version is out, and can install it if you want. OrgFin connects to GitHub only when you click, and never installs anything without asking. See [how to update](/installation/update).
+When a newer version is out, OrgFin says so after you sign in, shows what changed, and can install it. It never installs anything without asking. **Check for updates** on the same page looks again. See [how to update](/installation/update).
 
 ## Leaving the computer
 

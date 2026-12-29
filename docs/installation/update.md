@@ -7,18 +7,20 @@ description: "Update OrgFin from the Help page or by hand without losing the boo
 
 ## Update OrgFin
 
-Open **Help** and click **Check for updates**. If there is a newer version, OrgFin shows what changed. You decide if and when to install it.
+After you sign in, OrgFin looks for a newer version. If there is one, a notice at the top of the page says so, except while an enrollment session is open. You decide if and when to install it.
+
+To look for one yourself, open **Help** and click **Check for updates**. To stop the check after signing in, clear **Look for a new version when I sign in** there. OrgFin works without the internet and says nothing when it can't connect.
 
 ### Let OrgFin install it
 
 1. End the enrollment session, if one is open. OrgFin doesn't update during one.
-2. Click **Install it**, then **Back up and install**.
+2. Click **See what changed** and read it, then click **Back up and install**.
 3. OrgFin downloads the update, makes a backup, closes, and opens again as the new version.
 4. Sign in, and compare the fund balances with what they were.
 
 The backup is in the `backups` folder, so you need a [backup passphrase](/manual/backup) first. OrgFin installs only a file that was signed with the project's own update key. It refuses any other.
 
-If there is no **Install it** button, that version has to be installed by hand. This is so for versions before `0.3.0-alpha.7`, for the Linux `.deb`, and for releases without signed files.
+If OrgFin offers only the download page, that version has to be installed by hand. This is so for releases without signed files. Versions before `0.3.0-alpha.7` can't update themselves at all.
 
 ### Install it by hand
 
@@ -45,4 +47,4 @@ The uninstaller has a box for deleting the application data. Leave it empty unle
 
 When the data is kept, it stays in its [folder](/documentation/data#where-the-books-are), and installing OrgFin again finds it.
 
-On a Mac, drag OrgFin from **Applications** to the Trash. On Linux, delete the `.AppImage` or remove the package. Both leave the books.
+On a Mac, drag OrgFin from **Applications** to the Trash. This leaves the books.
