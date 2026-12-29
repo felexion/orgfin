@@ -43,6 +43,20 @@ When a liquidated expense is closed, OrgFin returns what is left of its budget t
 
 For a project that ends without spending its budget, return it yourself. Click **Set a budget** and choose **Return a project's money to its fund**.
 
+## Move money between funds
+
+Only a resolution can move money from one fund to another. OrgFin records exactly what the resolution says.
+
+1. [Add the resolution](/manual/budgets#add-a-resolution) first. If money comes out of a restricted fund, choose that fund in it.
+2. Click **Move money between funds**, here or on the **Funds** page.
+3. Choose the resolution, and enter the date and the whole amount.
+4. Under **Take it from**, choose each fund and its amount. Do the same under **Give it to**. Each list must add up to the whole amount.
+5. Click **Record**.
+
+The cash stays where it is, in the bank or on hand. Only the funds change. The move is listed on the **Income and deposits** page, where you can undo it, and under **Transferred** in the [Fund Movement Report](/manual/statements).
+
+A fund can't give more than it holds. If it would keep less than what its projects have as budgets, OrgFin warns you first. Return those budgets, or record it anyway if the resolution says so.
+
 ## Undo a wrong budget
 
 Open the **Budget entries** tab and click **Undo**, then record the right one. The budgets of the development plan are undone by [reopening the plan](/manual/projects#change-an-adopted-development-plan).

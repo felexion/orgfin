@@ -503,7 +503,7 @@ export function ShareEditor({
           {left === 0
             ? "The shares match the total."
             : left > 0
-              ? `${php(left)} still to be charged to a fund`
+              ? `${php(left)} still needs a fund`
               : `The shares are ${php(-left)} more than the total`}
         </Text>
       </Group>

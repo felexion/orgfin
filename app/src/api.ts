@@ -414,7 +414,7 @@ export interface Overview {
   openExpenses: ExpenseRow[];
   reminders: {
     text: string;
-    page: "liquidation" | "notes" | "journal" | "petty" | "booklets" | "semesters";
+    page: "liquidation" | "notes" | "journal" | "petty" | "booklets" | "semesters" | "backup";
     id: number | null;
   }[];
   /** What falls due in the next seven days. */
@@ -439,6 +439,8 @@ export interface JournalEntry {
   dvNumber: Text;
   pcvNumber: Text;
   bankType: BankKind | null;
+  /** The number of the resolution behind a transfer between funds. */
+  resolution: Text;
   reason: Text;
   recordedBy: Text;
   reverses: number | null;
@@ -1344,6 +1346,11 @@ export const api = {
     date: string;
     reference: Text;
   }) => invoke<number>("transfer", { input }),
+  /** With `commit` false it only returns the warnings. */
+  transferFunds: (
+    input: { resolutionId: number; date: string; from: Share[]; to: Share[] },
+    commit: boolean,
+  ) => invoke<string[]>("transfer_funds", { input, commit }),
   reverseEntry: (id: number, date: string, reason: string, by: string) =>
     invoke<number>("reverse_entry", { id, date, reason, by }),
   journal: () => invoke<JournalEntry[]>("list_journal"),

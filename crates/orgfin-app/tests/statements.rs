@@ -8,7 +8,9 @@ mod common;
 
 use common::*;
 use orgfin_app::booklets::{self, BookletInput};
-use orgfin_app::cash::{self, IncomeInput, OpeningInput, OpeningLine, Share, TransferInput};
+use orgfin_app::cash::{
+    self, FundTransferInput, IncomeInput, OpeningInput, OpeningLine, Share, TransferInput,
+};
 use orgfin_app::checks::{self, BankInput, CheckInput};
 use orgfin_app::documents::{self, InCharge};
 use orgfin_app::enrollment::{self, *};
@@ -19,7 +21,7 @@ use orgfin_app::resolutions::{self, ProjectInput, ResolutionInput};
 use orgfin_app::semesters::{self, CloseInput, Count, NextSemester};
 use orgfin_app::settings::{self, AcademicYear, LocationInput, SemesterInput};
 use orgfin_app::statements::{self, Statement};
-use orgfin_app::{fines, overview};
+use orgfin_app::{fines, overview, packet};
 
 const BY: &str = "Alex Sample";
 
@@ -135,6 +137,132 @@ fn agrees(s: &Statement) {
         assert_eq!(f.opening + f.received - f.spent + f.transferred, f.closing);
     }
     assert_eq!(s.funds.iter().map(|f| f.closing).sum::<i64>(), c.ending);
+}
+
+#[test]
+fn money_moves_between_funds_by_resolution() {
+    let mut a = books();
+    let share = |a: &App, code: &str, amount| Share {
+        fund_id: a.fund(code),
+        amount,
+    };
+    let res = resolution(&mut a, "31");
+    // MF holds 3,000.00 and SA 4,000.00.
+    let good = FundTransferInput {
+        resolution_id: res,
+        date: "2026-10-05".into(),
+        from: vec![share(&a, "MF", 1_000_00), share(&a, "SA", 500_00)],
+        to: vec![share(&a, "PREV_ADMIN", 1_500_00)],
+    };
+
+    // A look changes nothing.
+    assert!(cash::transfer_funds(a.db(), &good, false)
+        .unwrap()
+        .is_empty());
+    assert_eq!(a.balance("MF").0, 3_000_00);
+    type Edit = fn(&mut FundTransferInput);
+    let cases: [(Edit, &str); 7] = [
+        (|i| i.to[0].amount = 1_499_00, "Both must be the same"),
+        (|i| i.to[0].amount = -1, "more than zero"),
+        (|i| i.to.clear(), "at least one fund"),
+        (|i| i.to[0].fund_id = i.from[0].fund_id, "only once"),
+        (|i| i.resolution_id = 999, "Choose the resolution"),
+        (|i| i.date = "2026-09-30".into(), "can't be before"),
+        (
+            |i| {
+                i.from[0].amount = 3_000_01;
+                i.to[0].amount = 3_500_01;
+            },
+            "is short by PHP 0.01",
+        ),
+    ];
+    for (edit, needle) in cases {
+        let mut input = good.clone();
+        edit(&mut input);
+        refused(cash::transfer_funds(a.db(), &input, true), needle);
+    }
+
+    cash::transfer_funds(a.db(), &good, true).unwrap();
+    assert_eq!(a.balance("MF").0, 2_000_00);
+    assert_eq!(a.balance("SA").0, 3_500_00);
+    assert_eq!(a.balance("PREV_ADMIN").0, 1_500_00);
+    assert_eq!(a.cash_in("bank"), 5_000_00);
+
+    // It is no receipt and no payment, and the funds' report shows it.
+    let s = statements::statement(a.db(), "2026-10-01", "2026-10-31").unwrap();
+    agrees(&s);
+    assert_eq!((s.cash.received, s.cash.paid), (0, 0));
+    let moved = |s: &Statement, name: &str| {
+        let f = s.funds.iter().find(|f| f.name.starts_with(name)).unwrap();
+        (f.received, f.spent, f.transferred)
+    };
+    assert_eq!(moved(&s, "Membership"), (0, 0, -1_000_00));
+    let p = packet::contents(a.db(), res).unwrap();
+    assert!(p.notes[0].contains("moved money between funds"));
+
+    // Out of a restricted fund only when the resolution says so.
+    let back = FundTransferInput {
+        from: vec![share(&a, "PREV_ADMIN", 100_00)],
+        to: vec![share(&a, "MF", 100_00)],
+        ..good.clone()
+    };
+    refused(cash::transfer_funds(a.db(), &back, true), "is restricted");
+
+    let e = cash::journal(a.db()).unwrap().remove(0);
+    assert_eq!(e.kind, "fund_transfer");
+    assert_eq!(e.resolution.as_deref(), Some("31"));
+    assert!(e.reversible);
+    cash::reverse(a.db(), e.id, "2026-10-06", "typo", BY).unwrap();
+    assert_eq!(a.balance("MF").0, 3_000_00);
+    assert_eq!(a.balance("PREV_ADMIN").0, 0);
+    let p = packet::contents(a.db(), res).unwrap();
+    assert!(p.notes[0].contains("No payment was made"));
+    agrees(&statements::statement(a.db(), "2026-10-01", "2026-10-31").unwrap());
+}
+
+/// The money set aside for a project may still move, after a warning.
+#[test]
+fn moving_budgeted_money_warns() {
+    let mut a = books();
+    let res = resolution(&mut a, "32");
+    let project = ProjectInput {
+        name: "Sample Fair".into(),
+        proposal_no: None,
+        proponent_name: None,
+        proponent_position: None,
+        starts_on: None,
+        ends_on: None,
+    };
+    let project_id = resolutions::create_project(a.db(), &project).unwrap();
+    let (mf, sa) = (a.fund("MF"), a.fund("SA"));
+    let budget = resolutions::AllocationInput {
+        kind: "allocate".into(),
+        date: "2026-10-02".into(),
+        resolution_id: res,
+        memo: None,
+        lines: vec![resolutions::AllocationLine {
+            project_id,
+            fund_id: mf,
+            amount: 2_500_00,
+        }],
+    };
+    resolutions::allocate(a.db(), &budget, true).unwrap();
+    let input = FundTransferInput {
+        resolution_id: res,
+        date: "2026-10-05".into(),
+        from: vec![Share {
+            fund_id: mf,
+            amount: 1_000_00,
+        }],
+        to: vec![Share {
+            fund_id: sa,
+            amount: 1_000_00,
+        }],
+    };
+    let warnings = cash::transfer_funds(a.db(), &input, false).unwrap();
+    assert!(warnings[0].contains("PHP 500.00 more than its cash"));
+    cash::transfer_funds(a.db(), &input, true).unwrap();
+    assert_eq!(a.balance("MF"), (2_000_00, -500_00));
 }
 
 #[test]

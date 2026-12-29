@@ -5,6 +5,7 @@ import type { Go } from "../App";
 import { api } from "../api";
 import { php, sum } from "../money";
 import { Chip, Loaded, Money, PageTitle, Panel, Stats, today } from "../ui";
+import { FundTransfer } from "./FundTransfer";
 
 export function Funds({ go }: { go: Go }) {
   const day = today();
@@ -18,7 +19,9 @@ export function Funds({ go }: { go: Go }) {
             Report for a period
           </Button>
         }
-      />
+      >
+        <FundTransfer />
+      </PageTitle>
       <Loaded query={query}>
         {(o) => (
           <Stack gap="md">

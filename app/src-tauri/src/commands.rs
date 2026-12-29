@@ -13,7 +13,9 @@ use base64::prelude::{Engine, BASE64_STANDARD};
 use orgfin_app::booklets::{self, BookletInput, Booklets};
 use orgfin_app::budgets::{budgets, ProjectBudget};
 use orgfin_app::calendar::{self, Deadline, Meeting};
-use orgfin_app::cash::{self, IncomeInput, JournalEntry, OpeningInput, TransferInput};
+use orgfin_app::cash::{
+    self, FundTransferInput, IncomeInput, JournalEntry, OpeningInput, TransferInput,
+};
 use orgfin_app::checks::{self, BankInput, CheckInput, Checks, Sheet};
 use orgfin_app::clearance::{self, Scope, Standing};
 use orgfin_app::common::{audit, internal, rule};
@@ -760,6 +762,11 @@ fn transfer(s: S, input: TransferInput) -> Res<i64> {
 }
 
 #[tauri::command(async)]
+fn transfer_funds(s: S, input: FundTransferInput, commit: bool) -> Res<Vec<String>> {
+    with(&s, |c| cash::transfer_funds(c, &input, commit))
+}
+
+#[tauri::command(async)]
 fn reverse_entry(s: S, id: i64, date: String, reason: String, by: String) -> Res<i64> {
     with(&s, |c| cash::reverse(c, id, &date, &reason, &by))
 }
@@ -1157,7 +1164,9 @@ fn issue_meeting_report(
 
 // Updates
 
-// The only commands that use the internet, and only when someone asks.
+// The only commands that use the internet. The first asks GitHub for the newest
+// version after signing in, unless that is turned off on the Help page. The
+// second runs only when someone clicks.
 
 #[tauri::command(async)]
 fn check_updates(app: AppHandle, s: S) -> Res<Update> {
@@ -1375,6 +1384,7 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         opening_balances,
         record_income,
         transfer,
+        transfer_funds,
         reverse_entry,
         list_journal,
         list_resolutions,

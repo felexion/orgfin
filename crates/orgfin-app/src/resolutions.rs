@@ -109,7 +109,7 @@ pub fn save_resolution(conn: &mut Connection, input: &ResolutionInput) -> Res<i6
         Some(id) => {
             if in_use(&tx, id)? {
                 return Err(rule(
-                    "This resolution is already cited by an allocation or a DV, so it can't be edited.",
+                    "This resolution is already cited by a budget, a transfer or a DV, so it can't be edited.",
                 ));
             }
             let changed = tx.execute(
