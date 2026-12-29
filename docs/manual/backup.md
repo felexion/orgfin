@@ -25,13 +25,15 @@ A backup opens only with its passphrase. If you lose both the passphrase and the
 
 Click **Save a backup** and choose where to put it. One file has everything: the books, the attached files and the letterhead images.
 
-Save one every week, and after any day with many entries. Keep it on a USB drive or in a drive the organization controls, not only on the same computer.
+Save one every week, and after any day with many entries. The Overview reminds you when there are new entries and you have not saved one for 14 days. Keep it on a USB drive or in a drive the organization controls, not only on the same computer.
 
 ## Automatic backups
 
 OrgFin makes a backup when an enrollment session ends, before a [semester closes](/manual/semesters), before every restore, before an update is installed, and before a new version changes the books. It keeps the last 10, and every one made before a semester closed. Click **Open the folder** to see them.
 
 They are on the same computer, so they do not replace the ones you save elsewhere.
+
+A backup holds 2 GB at most. That is thousands of scans, and the Overview warns you at half of it. If the warning appears, attach smaller scans from then on.
 
 ## Restore from a backup
 

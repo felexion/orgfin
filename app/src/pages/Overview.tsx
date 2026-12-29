@@ -13,7 +13,13 @@ import { KINDS, OpeningModal } from "./Journal";
 
 export function Overview({ go, hasPassphrase }: { go: Go; hasPassphrase: boolean }) {
   const day = today();
-  const query = useQuery({ queryKey: ["overview", day], queryFn: () => api.overview(day) });
+  const query = useQuery({
+    queryKey: ["overview", day],
+    queryFn: () => api.overview(day),
+    // Without a passphrase no backup can be saved, and the notice below says so.
+    select: (o) =>
+      hasPassphrase ? o : { ...o, reminders: o.reminders.filter((r) => r.page !== "backup") },
+  });
   const journal = useQuery({ queryKey: ["journal"], queryFn: api.journal });
   const sessions = useSessions();
   const [opening, setOpening] = useState(false);
@@ -129,12 +135,13 @@ function Balances({ funds }: { funds: OverviewData["funds"] }) {
   ));
 }
 
-/** What an entry put in or took out of the funds. A transfer moves no fund, so it shows what moved. */
+/** What an entry put in or took out of all the funds. A move between places or between funds
+ * changes no total, so it shows what moved. */
 function net(e: JournalEntry): number {
-  const funds = e.lines.filter((l) => l.fund);
-  return funds.length
-    ? sum(funds.map((l) => l.amount))
-    : Math.max(0, ...e.lines.map((l) => l.amount));
+  return (
+    sum(e.lines.filter((l) => l.fund).map((l) => l.amount)) ||
+    sum(e.lines.map((l) => Math.max(0, l.amount)))
+  );
 }
 
 function Activity({ entries }: { entries: JournalEntry[] }) {
@@ -157,7 +164,9 @@ function Activity({ entries }: { entries: JournalEntry[] }) {
               <Text size="xs" c="dimmed">
                 {e.dvNumber
                   ? `${e.dvNumber} ${e.project}`
-                  : (e.pcvNumber ?? e.category ?? e.reason)}
+                  : (e.pcvNumber ??
+                    e.category ??
+                    (e.resolution ? `Resolution No. ${e.resolution}` : e.reason))}
               </Text>
             </Table.Td>
             <Table.Td ta="right">

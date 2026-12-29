@@ -23,6 +23,7 @@ import {
   type AllocationInput,
   type AllocationRow,
   api,
+  type JournalEntry,
   type Project,
   type Resolution,
   type ResolutionInput,
@@ -50,6 +51,7 @@ import {
   useSorted,
 } from "../ui";
 import { Files } from "./Files";
+import { FundTransfer } from "./FundTransfer";
 
 type Dialog =
   | { is: "resolution"; edit: Resolution | null }
@@ -75,6 +77,7 @@ export function Resolutions({ open, go }: { open: number | undefined; go: Go }) 
   const resolutions = useResolutions();
   const projects = useProjects();
   const allocations = useQuery({ queryKey: ["allocations"], queryFn: api.allocations });
+  const journal = useQuery({ queryKey: ["journal"], queryFn: api.journal });
   const settings = useSettings();
   const [dialog, setDialog] = useState<Dialog | null>(
     open === undefined ? null : { is: "see", id: open },
@@ -90,6 +93,7 @@ export function Resolutions({ open, go }: { open: number | undefined; go: Go }) 
   return (
     <>
       <PageTitle title="Resolutions">
+        <FundTransfer />
         <Button variant="default" onClick={() => setDialog({ is: "resolution", edit: null })}>
           Add a resolution
         </Button>
@@ -216,6 +220,9 @@ export function Resolutions({ open, go }: { open: number | undefined; go: Go }) 
           resolution={seeing}
           funds={seeing.authorizedFunds.map(fundName).filter((f) => f !== undefined)}
           budgets={(allocations.data ?? []).filter((a) => a.resolution === seeing.number)}
+          transfers={(journal.data ?? []).filter(
+            (e) => e.kind === "fund_transfer" && e.resolution === seeing.number,
+          )}
           go={go}
           onClose={close}
         />
@@ -230,12 +237,14 @@ function SeeModal({
   resolution: r,
   funds,
   budgets,
+  transfers,
   go,
   onClose,
 }: {
   resolution: Resolution;
   funds: string[];
   budgets: AllocationRow[];
+  transfers: JournalEntry[];
   go: Go;
   onClose: () => void;
 }) {
@@ -266,6 +275,24 @@ function SeeModal({
                     <Text size="xs" c="dimmed">
                       {KINDS[a.kind] ?? a.kind}, {showDate(a.date)}
                       {a.reversed && ", undone"}
+                    </Text>
+                  </div>
+                  <Money value={l.amount} />
+                </div>
+              )),
+            )}
+          </div>
+        )}
+        {transfers.length > 0 && (
+          <div className="bill">
+            {transfers.flatMap((e) =>
+              e.lines.map((l) => (
+                <div className="row" key={`${e.id}|${l.fund}`}>
+                  <div>
+                    {l.fund}
+                    <Text size="xs" c="dimmed">
+                      Moved between funds, {showDate(e.date)}
+                      {e.reversedBy && ", undone"}
                     </Text>
                   </div>
                   <Money value={l.amount} />

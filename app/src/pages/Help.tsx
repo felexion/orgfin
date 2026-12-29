@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The User Manual, and whether a newer OrgFin is out.
+// The User Manual, the legal pages and updates.
 
-import { Anchor, Button, Group, Modal, Progress, Stack, Text } from "@mantine/core";
+import { Anchor, Stack, Text } from "@mantine/core";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { Go } from "../App";
-import { api, type Update, type UpdateProgress } from "../api";
-import { PageTitle, Panel, Problem, showDate, useAction } from "../ui";
+import { api } from "../api";
+import { PageTitle, Problem, useAction } from "../ui";
 import { Licenses } from "./Legal";
 import { Blocks, LEGAL, MANUAL, target } from "./manual";
+import { Updates } from "./Updates";
 
-const DOWNLOADS = "https://github.com/felexion/orgfin/releases";
 const SITE = "https://felexion.github.io/orgfin/manual/";
 
 export function Help({
@@ -83,156 +83,5 @@ export function Help({
         </div>
       </Stack>
     </>
-  );
-}
-
-function Updates({
-  version,
-  hasPassphrase,
-  go,
-}: {
-  version: string;
-  hasPassphrase: boolean;
-  go: Go;
-}) {
-  const [found, setFound] = useState<Update | null>(null);
-  const [installing, setInstalling] = useState(false);
-  const { busy, error, run } = useAction();
-  return (
-    <Panel
-      title={`OrgFin ${version}`}
-      note={
-        <Button
-          size="xs"
-          variant="default"
-          loading={busy}
-          onClick={() =>
-            run(async () => {
-              setFound(null);
-              setFound(await api.checkUpdates());
-            })
-          }
-        >
-          Check for updates
-        </Button>
-      }
-      pad
-    >
-      <Stack gap="sm" align="flex-start" aria-live="polite">
-        {!found && !error && (
-          <Text size="sm" c="dimmed">
-            OrgFin works without the internet. It connects to GitHub only when you click Check for
-            updates, and sends nothing about your organization.
-          </Text>
-        )}
-        <Problem text={error} />
-        {found && !found.latest && (
-          <Text size="sm">No version is published yet, so there is nothing to update to.</Text>
-        )}
-        {found?.latest && !found.newer && (
-          <Text size="sm">
-            You have the newest version. The latest published is {found.latest}.
-          </Text>
-        )}
-        {found?.newer && (
-          <>
-            <Text size="sm">
-              <b>OrgFin {found.latest}</b> was published on {showDate(found.publishedOn)}.
-            </Text>
-            {found.notes && (
-              <Text size="sm" style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>
-                {found.notes}
-              </Text>
-            )}
-            <Group gap="sm">
-              {found.canInstall && hasPassphrase && (
-                <Button size="xs" onClick={() => setInstalling(true)}>
-                  Install it
-                </Button>
-              )}
-              {found.canInstall && !hasPassphrase && (
-                <Button size="xs" onClick={() => go("backup")}>
-                  Set the backup passphrase
-                </Button>
-              )}
-              <Button
-                size="xs"
-                variant={found.canInstall ? "default" : "filled"}
-                onClick={() => run(() => api.openWeb(DOWNLOADS))}
-              >
-                Open the download page
-              </Button>
-              <Text size="xs" c="dimmed">
-                {!found.canInstall
-                  ? "Save a backup before you install it."
-                  : !hasPassphrase
-                    ? "OrgFin backs up the books before it installs an update, so it needs a passphrase first."
-                    : "You can also stay on this version."}
-              </Text>
-            </Group>
-          </>
-        )}
-      </Stack>
-      {installing && found?.latest && (
-        <Install version={found.latest} onClose={() => setInstalling(false)} />
-      )}
-    </Panel>
-  );
-}
-
-const MB = 1024 * 1024;
-
-/** OrgFin closes at the end, so this never sees the update succeed. */
-function Install({ version, onClose }: { version: string; onClose: () => void }) {
-  const [got, setGot] = useState<UpdateProgress | null>(null);
-  const { busy, error, run } = useAction();
-  const part = got?.total ? Math.min(100, (got.received / got.total) * 100) : 0;
-  return (
-    <Modal
-      opened
-      onClose={() => !busy && onClose()}
-      title={<Text fw={600}>Install OrgFin {version}</Text>}
-      closeOnClickOutside={false}
-      withCloseButton={!busy}
-    >
-      <Stack gap="sm">
-        <Text size="sm">
-          OrgFin downloads the update from GitHub and backs up the books. Then it closes, installs
-          the update and opens again. Sign in as before.
-        </Text>
-        <Text size="sm" c="dimmed">
-          An older version may not be able to open the books afterwards.
-        </Text>
-        {busy && (
-          <>
-            <Progress value={part} aria-label="Download" animated={part >= 100} />
-            <Text size="sm" aria-live="polite">
-              {part >= 100
-                ? "Backing up and installing. Don't turn off the computer."
-                : `Downloading, ${((got?.received ?? 0) / MB).toFixed(1)} MB${
-                    got?.total ? ` of ${(got.total / MB).toFixed(1)} MB` : ""
-                  }`}
-            </Text>
-          </>
-        )}
-        <Problem text={error} />
-        <Group justify="flex-end" gap="xs">
-          <Button variant="default" onClick={onClose} disabled={busy}>
-            Not now
-          </Button>
-          <Button
-            loading={busy}
-            onClick={() =>
-              run(async () => {
-                setGot(null);
-                await api.installUpdate(version, setGot);
-              })
-            }
-          >
-            Back up and install
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
   );
 }

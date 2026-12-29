@@ -23,14 +23,14 @@ body:
     attributes:
       label: OrgFin version
       description: It is at the bottom of the sidebar.
-      placeholder: 0.2.0-alpha.1
+      placeholder: 0.3.0-beta.1
     validations:
       required: true
   - type: dropdown
-    id: windows
+    id: system
     attributes:
-      label: Windows version
-      options: [Windows 11, Windows 10, Something else]
+      label: Computer
+      options: [Windows 11, Windows 10, Mac, Something else]
     validations:
       required: true
   - type: dropdown

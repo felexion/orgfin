@@ -111,8 +111,16 @@ fn gather(conn: &Connection, resolution: i64) -> Res<(Packet, Option<Expense>)> 
             [resolution],
             |r| r.get(0),
         )?;
+        let moved: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM journal_entry e JOIN journal_entry_audit a ON a.entry_id = e.id
+                             WHERE e.resolution_id = ?1 AND e.kind = 'fund_transfer' AND a.status = 'active')",
+            [resolution],
+            |r| r.get(0),
+        )?;
         p.notes.push(
-            if petty {
+            if moved {
+                "This resolution moved money between funds. No cash was paid out."
+            } else if petty {
                 "This resolution set up or refilled petty cash. Its vouchers are kept separately."
             } else {
                 "No payment was made under this resolution."
