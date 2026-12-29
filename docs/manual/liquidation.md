@@ -76,7 +76,7 @@ If the organization will not pay for the excess, leave it out of the receipts.
 3. If a deputy signs for an officer, tick **Someone signs in place of an officer** and enter the name.
 4. Click **Open the report to print**, and have it signed by the Auditor, the payee, the President and the Adviser.
 
-The report lists the receipts under the lines of the budget. What one receipt has under a line is one numbered entry. Each page has the name of the organization, or your [letterhead image](/manual/settings#paper-letterhead-and-document-numbers).
+The report lists the receipts under the lines of the budget. What one receipt has under a line is one numbered entry.
 
 ![A printed liquidation report with invented details](/screens/print-lr.png)
 

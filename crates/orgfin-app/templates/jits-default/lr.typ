@@ -2,19 +2,21 @@
 // Liquidation Report. Its expenses are under the lines of the budget, and what
 // one receipt has under a line is one numbered entry.
 
-#import "letterhead.typ": page-setup
+#import "letterhead.typ": masthead, page-setup
 
 #let d = json("data.json")
 #let or-blank(v) = if v == none { "" } else { v }
 #let rule = 0.6pt
 
 #set document(title: "Liquidation Report " + d.number)
-#show: page-setup.with(d.letterhead, label: "Liquidation Report")
+#show: page-setup.with(d.letterhead)
 #set table(stroke: rule, inset: (x: 5pt, y: 4.5pt))
 #set par(leading: 0.5em)
 
-#v(4pt)
-#align(center, text(size: 12pt, weight: "bold")[LIQUIDATION REPORT])
+#masthead(d.letterhead, "LIQUIDATION REPORT", (
+  strong[LR No.], [#d.number],
+  strong[Date], [#d.date],
+))
 
 #v(4pt)
 #table(
@@ -23,8 +25,6 @@
   [*Proponent/s*], d.proponents.join(linebreak()),
   [*Date of Implementation*], [#or-blank(d.activity)],
   [*Resolution Number*], [#or-blank(d.resolution)],
-  [*Liquidation Date*], [#d.date],
-  [*Liquidation Reference No.*], [#d.number],
 )
 
 #v(4pt)
