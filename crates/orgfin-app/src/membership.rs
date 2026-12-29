@@ -33,6 +33,7 @@ pub struct Row {
     pub student_id: String,
     pub name: String,
     pub year: &'static str,
+    pub course: String,
     pub track: String,
     pub enrolled_on: String,
     pub receipts: String,
@@ -50,7 +51,13 @@ pub struct MemberList {
     pub rows: Vec<Row>,
     /// Year level, paid in full, partly paid. Only levels that have members.
     pub summary: Vec<(&'static str, usize, usize)>,
+    /// The same by course, in the order of the course list. Empty while no
+    /// member has a course.
+    pub courses: Vec<(String, usize, usize)>,
 }
+
+/// What the lists call members who have no course yet.
+const NO_COURSE: &str = "No course yet";
 
 impl From<XlsxError> for AppError {
     fn from(e: XlsxError) -> Self {
@@ -81,7 +88,7 @@ pub fn member_list(conn: &Connection, session: Option<i64>) -> Res<MemberList> {
     let rows: Vec<Row> = conn
         .prepare(
             "SELECT COALESCE(m.student_id, ''), m.last_name, m.first_name, m.middle_name, m.suffix,
-                    e.year_level, COALESCE(e.track, ''), e.enrolled_on,
+                    e.year_level, COALESCE(t.name, e.track, ''), e.enrolled_on,
                     (SELECT group_concat(receipt_no, ', ') FROM (
                         SELECT c.receipt_no FROM collection_receipt c
                           JOIN payment p ON p.entry_id = c.entry_id
@@ -89,8 +96,10 @@ pub fn member_list(conn: &Connection, session: Option<i64>) -> Res<MemberList> {
                          WHERE (p.enrollment_id = e.id OR n.enrollment_id = e.id)
                            AND NOT EXISTS (SELECT 1 FROM journal_entry r WHERE r.reverses_entry_id = c.entry_id)
                          ORDER BY c.id)),
-                    b.paid >= b.charged
+                    b.paid >= b.charged, COALESCE(c.name, '')
                FROM enrollment e JOIN member m ON m.id = e.member_id
+               LEFT JOIN course c ON c.id = e.course_id
+               LEFT JOIN track t ON t.id = e.track_id
                JOIN enrollment_balance b ON b.enrollment_id = e.id
               WHERE e.semester_id = ?1 AND (?2 IS NULL OR e.session_id = ?2) AND b.paid > 0
               ORDER BY e.year_level IS NULL, e.year_level, m.last_name COLLATE NOCASE,
@@ -103,6 +112,7 @@ pub fn member_list(conn: &Connection, session: Option<i64>) -> Res<MemberList> {
                 student_id: r.get(0)?,
                 name: full_name(&last, &first, middle.as_deref(), suffix.as_deref()),
                 year: year_label(r.get::<_, Option<String>>(5)?.as_deref()),
+                course: r.get(10)?,
                 track: r.get(6)?,
                 enrolled_on: r.get(7)?,
                 receipts: r.get::<_, Option<String>>(8)?.unwrap_or_default(),
@@ -123,8 +133,29 @@ pub fn member_list(conn: &Connection, session: Option<i64>) -> Res<MemberList> {
             }
         }
     }
+    let mut courses: Vec<(String, usize, usize)> = Vec::new();
+    if rows.iter().any(|r| !r.course.is_empty()) {
+        let names = crate::courses::list(conn)?.into_iter().map(|c| c.name);
+        for name in names.chain([String::new()]) {
+            let of = |status| {
+                rows.iter()
+                    .filter(|r| r.course == name && r.status == status)
+                    .count()
+            };
+            let (full, partial) = (of(PAID), of(PARTLY));
+            if full + partial > 0 {
+                let shown = if name.is_empty() {
+                    NO_COURSE.to_owned()
+                } else {
+                    name
+                };
+                courses.push((shown, full, partial));
+            }
+        }
+    }
     Ok(MemberList {
         organization,
+        courses,
         semester: semester_label(conn, &sem)?,
         scope,
         rows,
@@ -167,10 +198,11 @@ pub fn export(
     Ok(number)
 }
 
-const COLUMNS: [(&str, f64); 8] = [
+const COLUMNS: [(&str, f64); 9] = [
     ("No.", 6.0),
     ("Student ID", 16.0),
     ("Name", 36.0),
+    ("Course", 16.0),
     ("Year level", 12.0),
     ("Track", 16.0),
     ("Date enrolled", 14.0),
@@ -208,6 +240,7 @@ fn xlsx(list: &MemberList, number: &str, today: &str) -> Res<Vec<u8>> {
         for (c, text) in (1u16..).zip([
             r.student_id.as_str(),
             &r.name,
+            &r.course,
             r.year,
             &r.track,
             &r.enrolled_on,
@@ -226,22 +259,35 @@ fn xlsx(list: &MemberList, number: &str, today: &str) -> Res<Vec<u8>> {
 
     let sheet = book.add_worksheet();
     sheet.set_name("Summary")?;
-    for (c, title) in (0u16..).zip(["Year level", "Paid in full", "Partly paid", "Total"]) {
-        sheet.write_string_with_format(0, c, title, &head)?;
-        sheet.set_column_width(c, 14)?;
-    }
-    let mut totals = (0, 0);
-    for (row, (year, full, partial)) in (1u32..).zip(&list.summary) {
-        sheet.write_string(row, 0, *year)?;
-        for (c, n) in (1u16..).zip([*full, *partial, full + partial]) {
-            sheet.write_number(row, c, n as u32)?;
+    let years: Vec<_> = list
+        .summary
+        .iter()
+        .map(|(y, full, partial)| ((*y).to_owned(), *full, *partial))
+        .collect();
+    let mut row = 0;
+    for (what, counts) in [("Year level", &years), ("Course", &list.courses)] {
+        if counts.is_empty() {
+            continue;
         }
-        totals = (totals.0 + full, totals.1 + partial);
-    }
-    let row = list.summary.len() as u32 + 1;
-    sheet.write_string_with_format(row, 0, "Total", &bold)?;
-    for (c, n) in (1u16..).zip([totals.0, totals.1, totals.0 + totals.1]) {
-        sheet.write_number_with_format(row, c, n as u32, &bold)?;
+        for (c, title) in (0u16..).zip([what, "Paid in full", "Partly paid", "Total"]) {
+            sheet.write_string_with_format(row, c, title, &head)?;
+            sheet.set_column_width(c, 16)?;
+        }
+        let mut totals = (0, 0);
+        for (name, full, partial) in counts {
+            row += 1;
+            sheet.write_string(row, 0, name)?;
+            for (c, n) in (1u16..).zip([*full, *partial, full + partial]) {
+                sheet.write_number(row, c, n as u32)?;
+            }
+            totals = (totals.0 + full, totals.1 + partial);
+        }
+        row += 1;
+        sheet.write_string_with_format(row, 0, "Total", &bold)?;
+        for (c, n) in (1u16..).zip([totals.0, totals.1, totals.0 + totals.1]) {
+            sheet.write_number_with_format(row, c, n as u32, &bold)?;
+        }
+        row += 2;
     }
     Ok(book.save_to_buffer()?)
 }

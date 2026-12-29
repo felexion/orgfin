@@ -177,13 +177,15 @@ export function WriteModal({
   };
   const finesOf = (id: number) => {
     if (holds(id, "fines")) return [];
-    const marks = sheet.rows.find((r) => r.memberId === id)?.marks ?? [];
+    const marks = [sheet, sheet.earlier].flatMap(
+      (s) => s.rows.find((r) => r.memberId === id)?.marks ?? [],
+    );
     return marks
       .filter((m) => m.amount > m.paid && m.note === null)
       .map((m) => ({
         id: m.fineId,
         amount: m.amount - m.paid,
-        event: sheet.events.find((e) => e.id === m.eventId),
+        event: [...sheet.earlier.events, ...sheet.events].find((e) => e.id === m.eventId),
       }));
   };
   const fee = member === null ? 0 : feeOf(member);
@@ -501,5 +503,9 @@ export function OpenNote({ id, onClose }: { id: number; onClose: () => void }) {
   ) : null;
 }
 
-export const yearOf = (x: { studentId: string | null; yearLevel: string | null }) =>
-  [x.studentId, YEARS[x.yearLevel ?? ""]].filter(Boolean).join(", ");
+/** The student ID, course and year under a name. */
+export const yearOf = (x: {
+  studentId: string | null;
+  course: string | null;
+  yearLevel: string | null;
+}) => [x.studentId, x.course, YEARS[x.yearLevel ?? ""]].filter(Boolean).join(", ");

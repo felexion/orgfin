@@ -45,14 +45,14 @@ If an enrollment session is running, choose whether the cash goes in its box. It
 
 ## Follow up
 
-The list starts with the note that was promised first, so overdue notes are on top. **Print the list** saves the unpaid notes as a PDF or an Excel file.
+The list starts with the note that was promised first, so overdue notes are on top, unless you [sort it](/manual/#sort-a-list) another way. **Print the list** saves the unpaid notes as a PDF or an Excel file.
 
 ## Import old notes
 
 Unpaid notes from before OrgFin can come from your Excel sheet.
 
 1. Click **Import old notes** and choose the file.
-2. Check the tab and which column holds what. OrgFin guesses from the headings.
+2. Check the tab and which column holds what. OrgFin guesses from the headings. If a column has the year and course together, new members get both.
 3. Choose the member for each unpaid note, or click **Add them all as new members**. Look at the names first, so nobody is added twice under another spelling.
 4. Click **Import**.
 
@@ -72,6 +72,7 @@ The **Clearance** page lists every member with everything they still owe: fees, 
 
 - **Clearance** makes a numbered Financial Clearance for a member who owes nothing. The Treasurer signs it.
 - **Statement** makes a Statement of Account that lists what the member still owes.
+- **Collect** takes a fee balance that was left in a [closed semester](/manual/semesters). It appears only beside those members.
 - **Print all balances** saves the list of everyone who owes, for the President.
 
 A member who has not enrolled this semester owes no fee for it. The page says so beside their name, so you can decide.

@@ -7,6 +7,9 @@
 #let lh = d.letterhead
 #let or-blank(v) = if v == none { "" } else { v }
 #let rule = 0.6pt
+// Reports from before these were added don't have them.
+#let reimbursed = d.at("kind", default: "standard") == "reimbursement"
+#let payments = d.at("payments", default: ())
 
 #set document(title: "Liquidation Report " + d.number)
 #show: page-setup.with(lh)
@@ -27,8 +30,21 @@
   [*Purpose:*], [#d.purpose],
   [*Proponent:*], [#upper(d.payee)#if d.position != none [, #d.position]],
   [*Reference:*], [#or-blank(d.resolution)],
-  [*Cash released on:*], [#d.releasedOn],
+  [#if reimbursed [*Paid back on:*] else [*Cash released on:*]],
+  [#d.releasedOn#if reimbursed [, with Reimbursement Expense Receipt No. #d.rerNumber]],
 )
+#if payments.len() > 0 {
+  v(4pt)
+  block(breakable: false, table(
+    columns: (1fr, auto, auto, 30mm),
+    align: (left, left, left, right),
+    table.header([*PAYMENT*], [*DV NO.*], [*DATE*], [*AMOUNT*]),
+    ..payments.map(p => (
+      [#p.what#if p.rerNumber != none [ \ #text(size: 9pt)[RER No. #p.rerNumber]]], [#p.dvNumber], [#p.date], [#p.amount],
+    )).flatten(),
+    table.cell(colspan: 3, align: right)[*TOTAL RELEASED*], [*#d.released*],
+  ))
+}
 
 #v(4pt)
 #{

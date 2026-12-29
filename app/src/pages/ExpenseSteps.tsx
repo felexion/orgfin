@@ -152,23 +152,36 @@ export function WithdrawModal({ expense: x, settings, onClose }: Props & { setti
   );
 }
 
-export function ReleaseModal({ expense: x, onClose }: Props) {
+export function ReleaseModal({ expense: x, settings, onClose }: Props & { settings: Settings }) {
   const [date, setDate] = useState(today());
+  const { fields, people } = useSigners(settings, ["treasurer"]);
+  const paysBack = x.kind !== "standard";
   return (
     <FormModal
       title={`Release ${php(x.total)} to ${x.payeeName}`}
       submit="The cash was handed over"
       onClose={onClose}
       onSubmit={async () => {
-        await api.release(x.id, date);
-        done(`${php(x.total)} released.`);
+        const rer = await api.release(x.id, date, people);
+        done(
+          rer
+            ? `${rer.number} issued. Print it for ${x.payeeName} to sign.`
+            : `${php(x.total)} released.`,
+        );
       }}
     >
       <Text size="sm">
         This takes the amount out of Cash on Hand and out of each fund charged. Record it only once
         the payee has the cash and has signed the DV.
       </Text>
+      {paysBack && (
+        <Text size="sm">
+          {x.payeeName} is paid back, so OrgFin also makes a numbered Reimbursement Expense Receipt
+          for them to sign.
+        </Text>
+      )}
       <DateField label="Date released" required value={date} onChange={setDate} />
+      {paysBack && fields}
     </FormModal>
   );
 }
@@ -201,7 +214,10 @@ export function CancelModal({
           : x.withdrawnOn
             ? "The cash already withdrawn stays in Cash on Hand. Deposit it, or use it for the corrected DV."
             : "No cash has moved yet."}
-        {x.dvNumber && " The DV number stays used and is marked void."}
+        {x.dvNumber &&
+          (x.rerNumber
+            ? " The DV and RER numbers stay used and are marked void."
+            : " The DV number stays used and is marked void.")}
       </Text>
       <TextField label="Reason" required data-autofocus value={reason} onChange={setReason} />
       <DateField label="Date" required value={date} onChange={setDate} />

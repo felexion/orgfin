@@ -24,8 +24,11 @@ import {
   TextField,
   today,
   toShares,
+  useClosed,
   useSettings,
+  useSorted,
 } from "../ui";
+import { useBooklets } from "./Booklets";
 
 export const KINDS: Record<string, string> = {
   opening_balance: "Opening balance",
@@ -33,29 +36,51 @@ export const KINDS: Record<string, string> = {
   location_transfer: "Deposit or withdrawal",
   disbursement: "Cash released",
   cash_return: "Cash returned",
+  petty_cash_spend: "Petty cash spent",
+  bank_adjustment: "Interest or bank charge",
+  interest: "Bank interest",
+  tax: "Withholding tax",
+  charge: "Bank charge",
   reversal: "Undone entry",
+  semester_close: "Moved to the next semester",
 };
+
+/** What an entry is called. */
+const kindOf = (e: JournalEntry) => KINDS[e.bankType ?? e.kind] ?? e.kind;
 
 type Dialog = "income" | "transfer" | "opening" | JournalEntry | null;
 
-export function Journal({ go }: { go: Go }) {
+/** What an entry moves: into or out of the funds, or between places. */
+const moved = (e: JournalEntry) =>
+  Math.max(
+    sum(e.lines.map((l) => Math.max(l.amount, 0))),
+    -sum(e.lines.map((l) => Math.min(l.amount, 0))),
+  );
+
+export function Journal({ go, find }: { go: Go; find: string | undefined }) {
   const day = today();
   const journal = useQuery({ queryKey: ["journal"], queryFn: api.journal });
   const overview = useQuery({ queryKey: ["overview", day], queryFn: () => api.overview(day) });
   const settings = useSettings();
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(find ?? "");
+  const order = useSorted("journal", {
+    date: (e: JournalEntry) => e.date,
+    type: kindOf,
+    amount: moved,
+  });
   const close = () => setDialog(null);
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (e: JournalEntry) => {
     const text = [
-      KINDS[e.kind],
+      kindOf(e),
       e.date,
       showDate(e.date),
       e.reference,
       e.category,
       e.project,
       e.dvNumber,
+      e.pcvNumber,
       e.reason,
       ...e.lines.flatMap((l) => [l.fund, l.location, php(Math.abs(l.amount))]),
     ]
@@ -85,14 +110,14 @@ export function Journal({ go }: { go: Go }) {
       />
       <Loaded query={journal}>
         {(entries) => {
-          const shown = entries.filter(matches);
+          const shown = order.rows(entries.filter(matches));
           return (
             <Table verticalSpacing="sm">
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th>Date</Table.Th>
-                  <Table.Th>Entry</Table.Th>
-                  <Table.Th>Funds and places</Table.Th>
+                  {order.head({ date: "Date" })}
+                  {order.head({ type: "Entry" })}
+                  {order.head({ amount: "Amount by fund and place" })}
                   <Table.Th />
                 </Table.Tr>
               </Table.Thead>
@@ -125,13 +150,14 @@ export function Journal({ go }: { go: Go }) {
 }
 
 function Entry({ entry: e, go, onUndo }: { entry: JournalEntry; go: Go; onUndo: () => void }) {
+  const closed = useClosed();
   return (
     <Table.Tr style={{ verticalAlign: "top" }}>
       <Table.Td style={{ whiteSpace: "nowrap" }}>{showDate(e.date)}</Table.Td>
       <Table.Td>
         <Group gap="xs">
           <Text size="sm" fw={600}>
-            {KINDS[e.kind] ?? e.kind}
+            {kindOf(e)}
           </Text>
           <Text size="xs" c="dimmed">
             No. {e.id}
@@ -145,6 +171,7 @@ function Entry({ entry: e, go, onUndo }: { entry: JournalEntry; go: Go; onUndo: 
             {e.dvNumber} {e.project}
           </Text>
         )}
+        {e.pcvNumber && <Text size="sm">{e.pcvNumber}</Text>}
         {e.reference && (
           <Text size="sm" c="dimmed">
             Ref. {e.reference}
@@ -175,7 +202,7 @@ function Entry({ entry: e, go, onUndo }: { entry: JournalEntry; go: Go; onUndo: 
         ))}
       </Table.Td>
       <Table.Td ta="right">
-        {e.reversible && (
+        {e.reversible && !closed && (
           <Button size="compact-xs" variant="subtle" color="red" onClick={onUndo}>
             Undo
           </Button>
@@ -187,6 +214,11 @@ function Entry({ entry: e, go, onUndo }: { entry: JournalEntry; go: Go; onUndo: 
             onClick={() => go("expenses", e.expenseId ?? undefined)}
           >
             Expense
+          </Button>
+        )}
+        {e.pcvNumber && (
+          <Button size="compact-xs" variant="subtle" onClick={() => go("petty")}>
+            Voucher
           </Button>
         )}
       </Table.Td>
@@ -208,7 +240,7 @@ function UndoModal({
   const [by, setBy] = useState(treasurer(settings));
   return (
     <FormModal
-      title={`Undo ${(KINDS[entry.kind] ?? "entry").toLowerCase()} No. ${entry.id}`}
+      title={`Undo ${kindOf(entry).toLowerCase()} No. ${entry.id}`}
       submit="Undo this entry"
       danger
       onClose={onClose}
@@ -244,6 +276,9 @@ function IncomeModal({ settings, onClose }: { settings: Settings; onClose: () =>
   const [amount, setAmount] = useState<number | null>(null);
   const [date, setDate] = useState(today());
   const [reference, setReference] = useState("");
+  const [receipt, setReceipt] = useState("");
+  const [payer, setPayer] = useState("");
+  const next = useBooklets().data?.nextNo;
   const [rows, setRows] = useState<ShareRow[]>(() => [shareRow()]);
   return (
     <FormModal
@@ -259,6 +294,8 @@ function IncomeModal({ settings, onClose }: { settings: Settings; onClose: () =>
           amount,
           date,
           reference,
+          receiptNo: receipt,
+          payer,
           shares: toShares(rows),
         });
         done(`${php(amount)} recorded.`);
@@ -287,11 +324,30 @@ function IncomeModal({ settings, onClose }: { settings: Settings; onClose: () =>
       <Group grow align="flex-start">
         <MoneyField label="Amount" required value={amount} onChange={setAmount} />
         <DateField label="Date" required value={date} onChange={setDate} />
+      </Group>
+      <Group grow align="flex-start">
+        <TextField
+          label="Receipt number"
+          description={
+            next ? `Next in the booklet: ${next}` : "If a page of a receipt booklet was written"
+          }
+          inputWrapperOrder={["label", "input", "description"]}
+          value={receipt}
+          onChange={setReceipt}
+        />
+        <TextField
+          label="Paid by"
+          description="As written on the receipt"
+          inputWrapperOrder={["label", "input", "description"]}
+          required={receipt.trim() !== ""}
+          value={payer}
+          onChange={setPayer}
+        />
         <TextField
           label="Reference"
-          description="Receipt numbers or slip"
+          description="Slip or other number"
           inputWrapperOrder={["label", "input", "description"]}
-          required
+          required={receipt.trim() === ""}
           value={reference}
           onChange={setReference}
         />
@@ -314,7 +370,10 @@ function TransferModal({ settings, onClose }: { settings: Settings; onClose: () 
   const [amount, setAmount] = useState<number | null>(null);
   const [date, setDate] = useState(today());
   const [reference, setReference] = useState("");
-  const places = settings.locations.map((l) => ({ value: String(l.id), label: l.name }));
+  const places = (into: boolean) =>
+    settings.locations
+      .filter((l) => !into || l.kind !== "petty_cash")
+      .map((l) => ({ value: String(l.id), label: l.name }));
   return (
     <FormModal
       title="Deposit or withdraw"
@@ -334,14 +393,14 @@ function TransferModal({ settings, onClose }: { settings: Settings; onClose: () 
     >
       <Text size="sm">
         Moves money between places. No fund's balance changes. To withdraw for an expense, use that
-        expense's own page.
+        expense's own page. To fill Petty Cash, use the Petty Cash page.
       </Text>
       <Group grow>
         <Select
           label="From"
           required
           allowDeselect={false}
-          data={places}
+          data={places(false)}
           value={from}
           onChange={setFrom}
         />
@@ -349,7 +408,7 @@ function TransferModal({ settings, onClose }: { settings: Settings; onClose: () 
           label="To"
           required
           allowDeselect={false}
-          data={places}
+          data={places(true)}
           value={to}
           onChange={setTo}
         />

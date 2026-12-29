@@ -110,6 +110,9 @@ fn multi_fund(a: &mut App) -> ExpenseInput {
     .unwrap();
     assert!(warnings.is_empty());
     ExpenseInput {
+        kind: "standard".into(),
+        parent_id: None,
+        receipts: vec![],
         id: None,
         project_id,
         resolution_id: Some(res),
@@ -160,6 +163,9 @@ fn from_resolution_to_released_cash() {
 
     // Locked: no edit, no second DV, no release before signing.
     let edit = ExpenseInput {
+        kind: "standard".into(),
+        parent_id: None,
+        receipts: vec![],
         id: Some(x),
         ..input.clone()
     };
@@ -168,22 +174,25 @@ fn from_resolution_to_released_cash() {
         documents::issue_dv(a.db(), &store, x, "2026-10-21", &ic),
         "already has a DV",
     );
-    refused(expenses::release(a.db(), x, "2026-10-22"), "signed");
+    refused(
+        expenses::release(a.db(), &store, x, "2026-10-22", &InCharge::default()),
+        "signed",
+    );
     expenses::mark_signed(a.db(), x, "2026-10-22").unwrap();
 
     // Nothing in Cash on Hand yet, so a release without a withdrawal fails.
     refused(
-        expenses::release(a.db(), x, "2026-10-23"),
+        expenses::release(a.db(), &store, x, "2026-10-23", &InCharge::default()),
         "Cash on Hand is short by PHP 9,281.80",
     );
     let bank = a.place("bank");
     expenses::withdraw(a.db(), x, bank, "2026-11-03", "WS-000123").unwrap();
     assert_eq!(a.cash_in("cash_on_hand"), 9_281_80);
     refused(
-        expenses::release(a.db(), x, "2026-11-02"),
+        expenses::release(a.db(), &store, x, "2026-11-02", &InCharge::default()),
         "can't be before",
     );
-    expenses::release(a.db(), x, "2026-11-04").unwrap();
+    expenses::release(a.db(), &store, x, "2026-11-04", &InCharge::default()).unwrap();
     assert_eq!(a.cash_in("cash_on_hand"), 0);
     assert_eq!(a.balance("MF"), (7_650_00, 7_650_00));
     assert_eq!(a.balance("SA").0, 70_384_70);
@@ -243,6 +252,9 @@ fn dv_is_blocked_when_a_fund_is_short() {
     let x = expenses::save_expense(
         a.db(),
         &ExpenseInput {
+            kind: "standard".into(),
+            parent_id: None,
+            receipts: vec![],
             id: None,
             project_id,
             resolution_id: Some(res),
@@ -338,7 +350,7 @@ fn cancel_and_redo_a_released_dv() {
     expenses::mark_signed(a.db(), x, "2026-10-22").unwrap();
     let bank = a.place("bank");
     expenses::withdraw(a.db(), x, bank, "2026-11-03", "WS-1").unwrap();
-    expenses::release(a.db(), x, "2026-11-04").unwrap();
+    expenses::release(a.db(), &store, x, "2026-11-04", &InCharge::default()).unwrap();
 
     refused(
         expenses::cancel(a.db(), x, "2026-11-05", " ", "Alex Sample", true),
@@ -354,6 +366,9 @@ fn cancel_and_redo_a_released_dv() {
 
     // The copy can be corrected, gets the next number, and points back.
     let fixed = ExpenseInput {
+        kind: "standard".into(),
+        parent_id: None,
+        receipts: vec![],
         id: Some(y),
         payee_name: "Gio Sponsor".into(),
         ..input
@@ -372,7 +387,7 @@ fn cancel_and_redo_a_released_dv() {
     assert_eq!(replaces, Some(dv.document_id));
     // The cash withdrawn for the first DV covers the second.
     expenses::mark_signed(a.db(), y, "2026-11-05").unwrap();
-    expenses::release(a.db(), y, "2026-11-06").unwrap();
+    expenses::release(a.db(), &store, y, "2026-11-06", &InCharge::default()).unwrap();
     assert_eq!(a.cash_in("cash_on_hand"), 0);
 }
 
@@ -387,6 +402,8 @@ fn income_deposits_and_undo() {
         amount: 650_00,
         date: "2026-08-12".into(),
         reference: "0001".into(),
+        receipt_no: None,
+        payer: None,
         shares: [("MF", 30_00), ("SA", 205_00), ("PP", 405_00)]
             .map(|(f, amount)| Share {
                 fund_id: a.fund(f),
@@ -419,7 +436,7 @@ fn income_deposits_and_undo() {
     );
     // Enrollment ended Aug 31: what is left should be deposited.
     let o = overview::overview(a.db(), "2026-09-01").unwrap();
-    assert!(o.reminders[0].contains("PHP 50.00"));
+    assert!(o.reminders[0].text.contains("PHP 50.00"));
 
     // Undoing the income now would overdraw Cash on Hand.
     refused(
@@ -443,7 +460,10 @@ fn setup_refuses_bad_input_and_saves_nothing() {
     let cases: [(Edit, &str); 7] = [
         (|i| i.organization.short_code = "scs".into(), "short code"),
         (|i| i.academic_year.label = "2026-2028".into(), "2026-2027"),
-        (|i| i.semester.ends_on = "2026-02-30".into(), "valid date"),
+        (
+            |i| i.semester.ends_on = Some("2026-02-30".into()),
+            "valid date",
+        ),
         (|i| i.officers.truncate(1), "president"),
         (|i| i.locations.remove(1).name.clear(), "Cash on Hand"),
         (

@@ -19,9 +19,10 @@
 #table(
   columns: (auto, auto, 1fr, auto, 1.3fr, auto, auto),
   align: (right, left, left, left, left, left, right),
-  table.header([*No.*], [*Student ID*], [*Name*], [*Year*], [*What is owed*], [*Promised date*], [*Amount*]),
+  table.header([*No.*], [*Student ID*], [*Name*], [*Course and year*], [*What is owed*], [*Promised date*], [*Amount*]),
   ..d.rows.enumerate().map(((i, r)) => (
-    [#(i + 1)], [#r.studentId], [#r.name], [#r.year], [#r.what], [#r.due], [#r.amount],
+    [#(i + 1)], [#r.studentId], [#r.name], [#(r.course, r.year).filter(x => x != "").join(", ")], [#r.what], [#r.due],
+    [#r.amount],
   )).flatten(),
   table.cell(colspan: 6, align: right)[*Total*], [*#d.owed*],
 )

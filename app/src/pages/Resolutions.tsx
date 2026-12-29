@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {
   Alert,
+  Anchor,
   Button,
   Group,
+  List,
   Modal,
   MultiSelect,
   SegmentedControl,
@@ -14,13 +16,14 @@ import {
   Textarea,
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
+import { save } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
+import type { Go } from "../App";
 import {
   type AllocationInput,
   type AllocationRow,
   api,
   type Project,
-  type ProjectInput,
   type Resolution,
   type ResolutionInput,
   type Settings,
@@ -37,23 +40,29 @@ import {
   MoneyField,
   nextKey,
   PageTitle,
+  Problem,
   showDate,
   TextField,
   today,
+  useAction,
+  useClosed,
   useSettings,
+  useSorted,
 } from "../ui";
 import { Files } from "./Files";
 
 type Dialog =
   | { is: "resolution"; edit: Resolution | null }
-  | { is: "project" }
   | { is: "allocate" }
   | { is: "undo"; row: AllocationRow }
-  | { is: "files"; resolution: Resolution };
+  | { is: "see"; id: number };
 
 const KINDS: Record<string, string> = {
+  dev_plan: "Development plan adopted",
   allocate: "Budget set",
   reallocate: "Budget returned",
+  closeout: "Leftover returned on closing",
+  petty_cash: "Petty cash",
   reversal: "Undone entry",
 };
 
@@ -61,22 +70,28 @@ export const useProjects = () => useQuery({ queryKey: ["projects"], queryFn: api
 export const useResolutions = () =>
   useQuery({ queryKey: ["resolutions"], queryFn: api.resolutions });
 
-export function Resolutions() {
+/** `open` is a resolution to show. */
+export function Resolutions({ open, go }: { open: number | undefined; go: Go }) {
   const resolutions = useResolutions();
   const projects = useProjects();
   const allocations = useQuery({ queryKey: ["allocations"], queryFn: api.allocations });
   const settings = useSettings();
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(
+    open === undefined ? null : { is: "see", id: open },
+  );
+  const order = useSorted("resolutions", {
+    number: (r: Resolution) => r.number,
+    title: (r) => r.title,
+    date: (r) => r.adoptedOn,
+  });
   const close = () => setDialog(null);
+  const seeing = dialog?.is === "see" && resolutions.data?.find((r) => r.id === dialog.id);
   const fundName = (id: number) => settings.data?.funds.find((f) => f.id === id)?.name;
   return (
     <>
       <PageTitle title="Resolutions">
         <Button variant="default" onClick={() => setDialog({ is: "resolution", edit: null })}>
           Add a resolution
-        </Button>
-        <Button variant="default" onClick={() => setDialog({ is: "project" })}>
-          Add a project
         </Button>
         <Button
           disabled={!projects.data?.length || !resolutions.data?.length}
@@ -87,12 +102,15 @@ export function Resolutions() {
       </PageTitle>
       <Text size="sm" c="dimmed" mb="md">
         A budget sets aside money for a project from one or more funds, by a resolution. No cash
-        moves until an expense is released.
+        moves until an expense is released. Projects are added on the{" "}
+        <Anchor component="button" size="sm" onClick={() => go("projects")}>
+          Projects
+        </Anchor>{" "}
+        page, and an adopted development plan sets their budgets by itself.
       </Text>
       <Tabs defaultValue="resolutions" keepMounted={false}>
         <Tabs.List mb="sm">
           <Tabs.Tab value="resolutions">Resolutions</Tabs.Tab>
-          <Tabs.Tab value="projects">Projects</Tabs.Tab>
           <Tabs.Tab value="budgets">Budget entries</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="resolutions">
@@ -101,19 +119,26 @@ export function Resolutions() {
               <Table verticalSpacing="sm">
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th>No.</Table.Th>
-                    <Table.Th>Title</Table.Th>
-                    <Table.Th>Adopted</Table.Th>
+                    {order.head({ number: "No." })}
+                    {order.head({ title: "Title" })}
+                    {order.head({ date: "Adopted" })}
                     <Table.Th />
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
                   {rows.length === 0 && <Empty columns={4}>No resolutions yet.</Empty>}
-                  {rows.map((r) => (
+                  {order.rows(rows).map((r) => (
                     <Table.Tr key={r.id}>
                       <Table.Td>{r.number}</Table.Td>
                       <Table.Td>
-                        {r.title}
+                        <Anchor
+                          component="button"
+                          ta="left"
+                          size="sm"
+                          onClick={() => setDialog({ is: "see", id: r.id })}
+                        >
+                          {r.title}
+                        </Anchor>
                         {r.sponsorName && (
                           <Text size="sm" c="dimmed">
                             Sponsored by {r.sponsorName}
@@ -126,13 +151,6 @@ export function Resolutions() {
                       </Table.Td>
                       <Table.Td style={{ whiteSpace: "nowrap" }}>{showDate(r.adoptedOn)}</Table.Td>
                       <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                        <Button
-                          size="compact-xs"
-                          variant="subtle"
-                          onClick={() => setDialog({ is: "files", resolution: r })}
-                        >
-                          Files
-                        </Button>
                         {r.inUse ? (
                           <Text size="xs" c="dimmed" span>
                             In use, locked
@@ -148,29 +166,6 @@ export function Resolutions() {
                         )}
                       </Table.Td>
                     </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
-            )}
-          </Loaded>
-        </Tabs.Panel>
-        <Tabs.Panel value="projects">
-          <Loaded query={projects}>
-            {(rows) => (
-              <Table verticalSpacing="sm">
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>Project</Table.Th>
-                    <Table.Th>Fund</Table.Th>
-                    <Table.Th ta="right">Budget</Table.Th>
-                    <Table.Th ta="right">Spent</Table.Th>
-                    <Table.Th ta="right">Left</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {rows.length === 0 && <Empty columns={5}>No projects yet.</Empty>}
-                  {rows.map((p) => (
-                    <ProjectRows key={p.id} project={p} />
                   ))}
                 </Table.Tbody>
               </Table>
@@ -208,7 +203,6 @@ export function Resolutions() {
       {dialog?.is === "resolution" && settings.data && (
         <ResolutionModal edit={dialog.edit} settings={settings.data} onClose={close} />
       )}
-      {dialog?.is === "project" && <ProjectModal onClose={close} />}
       {dialog?.is === "allocate" && settings.data && projects.data && resolutions.data && (
         <AllocateModal
           settings={settings.data}
@@ -217,22 +211,156 @@ export function Resolutions() {
           onClose={close}
         />
       )}
-      {dialog?.is === "files" && (
-        <Modal
-          opened
+      {seeing && (
+        <SeeModal
+          resolution={seeing}
+          funds={seeing.authorizedFunds.map(fundName).filter((f) => f !== undefined)}
+          budgets={(allocations.data ?? []).filter((a) => a.resolution === seeing.number)}
+          go={go}
           onClose={close}
-          size="lg"
-          title={<Text fw={600}>Files of Resolution No. {dialog.resolution.number}</Text>}
-        >
-          <Files target={{ resolution: dialog.resolution.id }} />
-        </Modal>
+        />
       )}
       {dialog?.is === "undo" && <UndoModal row={dialog.row} onClose={close} />}
     </>
   );
 }
 
+/** One resolution: what it says, the budgets and expense under it, its files. */
+function SeeModal({
+  resolution: r,
+  funds,
+  budgets,
+  go,
+  onClose,
+}: {
+  resolution: Resolution;
+  funds: string[];
+  budgets: AllocationRow[];
+  go: Go;
+  onClose: () => void;
+}) {
+  const expense = r.expenseId;
+  return (
+    <Modal
+      opened
+      onClose={onClose}
+      size="lg"
+      title={<Text fw={600}>Resolution No. {r.number}</Text>}
+    >
+      <Stack gap="sm">
+        <Text>{r.title}</Text>
+        <Text size="sm" c="dimmed">
+          Adopted {showDate(r.adoptedOn)}
+          {r.sponsorName && `, sponsored by ${r.sponsorName}`}
+          {r.sponsorPosition && `, ${r.sponsorPosition}`}.
+          {funds.length > 0 && ` Authorizes ${funds.join(", ")}.`}
+        </Text>
+        {r.notes && <Text size="sm">{r.notes}</Text>}
+        {budgets.length > 0 && (
+          <div className="bill">
+            {budgets.flatMap((a) =>
+              a.lines.map((l) => (
+                <div className="row" key={`${a.id}|${l.project}|${l.fund}`}>
+                  <div>
+                    {l.project}, {l.fund}
+                    <Text size="xs" c="dimmed">
+                      {KINDS[a.kind] ?? a.kind}, {showDate(a.date)}
+                      {a.reversed && ", undone"}
+                    </Text>
+                  </div>
+                  <Money value={l.amount} />
+                </div>
+              )),
+            )}
+          </div>
+        )}
+        {expense !== null && (
+          <Group>
+            <Button size="xs" variant="default" onClick={() => go("expenses", expense)}>
+              Open its expense
+            </Button>
+          </Group>
+        )}
+        <Text size="sm" fw={600}>
+          Files
+        </Text>
+        <Files target={{ resolution: r.id }} />
+        <AuditPacket resolution={r} />
+      </Stack>
+    </Modal>
+  );
+}
+
+/** Everything about the resolution in one PDF, for the Auditor. */
+function AuditPacket({ resolution: r }: { resolution: Resolution }) {
+  const packet = useQuery({ queryKey: ["packet", r.id], queryFn: () => api.packet(r.id) });
+  const { busy, error, run } = useAction();
+  async function saveAs() {
+    const path = await save({
+      defaultPath: `Audit packet, Resolution No. ${r.number.replace(/[<>:"/\\|?*]/g, "-")}.pdf`,
+      filters: [{ name: "PDF", extensions: ["pdf"] }],
+    });
+    if (!path) return;
+    await api.exportPacket(r.id, today(), path);
+    done("Audit packet saved.");
+  }
+  return (
+    <>
+      <Text size="sm" fw={600}>
+        Audit packet
+      </Text>
+      <Loaded query={packet}>
+        {({ parts, missing, notes }) => (
+          <Stack gap="xs">
+            <Text size="sm" c="dimmed">
+              One PDF for the Auditor, with every paper and file of this resolution in order.
+            </Text>
+            {parts.length > 0 && (
+              <List type="ordered" size="sm">
+                {parts.map((p) => (
+                  <List.Item key={`${p.what} ${p.name}`}>
+                    {p.what}: <span className="num">{p.name}</span>
+                  </List.Item>
+                ))}
+              </List>
+            )}
+            {missing.length > 0 && (
+              <Alert color="yellow" title="Not in the packet yet">
+                {missing.map((m) => (
+                  <Text size="sm" key={m}>
+                    {m}
+                  </Text>
+                ))}
+              </Alert>
+            )}
+            {notes.map((n) => (
+              <Text size="sm" key={n}>
+                {n}
+              </Text>
+            ))}
+            <Group gap="xs">
+              <Button
+                size="xs"
+                variant="default"
+                loading={busy}
+                onClick={() => run(() => api.viewPacket(r.id, today()))}
+              >
+                Open the packet
+              </Button>
+              <Button size="xs" variant="default" disabled={busy} onClick={() => run(saveAs)}>
+                Save it as a file
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </Loaded>
+      <Problem text={error} />
+    </>
+  );
+}
+
 function BudgetRow({ row: a, onUndo }: { row: AllocationRow; onUndo: () => void }) {
+  const closed = useClosed();
   return (
     <Table.Tr style={{ verticalAlign: "top" }}>
       <Table.Td style={{ whiteSpace: "nowrap" }}>{showDate(a.date)}</Table.Td>
@@ -260,55 +388,18 @@ function BudgetRow({ row: a, onUndo }: { row: AllocationRow; onUndo: () => void 
         ))}
       </Table.Td>
       <Table.Td ta="right">
-        {!a.reversed && a.kind !== "reversal" && (
-          <Button size="compact-xs" variant="subtle" color="red" onClick={onUndo}>
-            Undo
-          </Button>
-        )}
+        {!closed &&
+          !a.reversed &&
+          a.kind !== "reversal" &&
+          a.kind !== "closeout" &&
+          a.kind !== "dev_plan" && (
+            <Button size="compact-xs" variant="subtle" color="red" onClick={onUndo}>
+              Undo
+            </Button>
+          )}
       </Table.Td>
     </Table.Tr>
   );
-}
-
-function ProjectRows({ project: p }: { project: Project }) {
-  const name = (
-    <>
-      {p.name}
-      {p.proposalNo && (
-        <Text size="sm" c="dimmed">
-          {p.proposalNo}
-        </Text>
-      )}
-    </>
-  );
-  if (p.funds.length === 0)
-    return (
-      <Table.Tr>
-        <Table.Td>{name}</Table.Td>
-        <Table.Td colSpan={4} c="dimmed">
-          No budget yet
-        </Table.Td>
-      </Table.Tr>
-    );
-  return p.funds.map((f, i) => (
-    <Table.Tr key={f.fundId}>
-      {i === 0 && (
-        <Table.Td rowSpan={p.funds.length} style={{ verticalAlign: "top" }}>
-          {name}
-        </Table.Td>
-      )}
-      <Table.Td>{f.fund}</Table.Td>
-      <Table.Td ta="right">
-        <Money value={f.allocated} />
-      </Table.Td>
-      <Table.Td ta="right">
-        <Money value={f.spent} />
-      </Table.Td>
-      <Table.Td ta="right">
-        <Money value={f.remaining} />
-      </Table.Td>
-    </Table.Tr>
-  ));
 }
 
 function ResolutionModal({
@@ -387,63 +478,6 @@ function ResolutionModal({
         value={v.notes ?? ""}
         onChange={(e) => set({ notes: e.currentTarget.value })}
       />
-    </FormModal>
-  );
-}
-
-function ProjectModal({ onClose }: { onClose: () => void }) {
-  const [v, setV] = useState({
-    name: "",
-    proposalNo: "",
-    proponentName: "",
-    proponentPosition: "",
-    startsOn: "",
-    endsOn: "",
-  } satisfies ProjectInput);
-  const set = (part: Partial<typeof v>) => setV((o) => ({ ...o, ...part }));
-  return (
-    <FormModal
-      title="Add a project"
-      submit="Save"
-      size="lg"
-      onClose={onClose}
-      onSubmit={async () => {
-        await api.createProject(v);
-        done("Project saved.");
-      }}
-    >
-      <TextField
-        label="Project or activity"
-        required
-        data-autofocus
-        value={v.name}
-        onChange={(name) => set({ name })}
-      />
-      <TextField
-        label="Proposal number"
-        value={v.proposalNo}
-        onChange={(proposalNo) => set({ proposalNo })}
-      />
-      <Group grow>
-        <TextField
-          label="Proponent"
-          value={v.proponentName}
-          onChange={(proponentName) => set({ proponentName })}
-        />
-        <TextField
-          label="Proponent's position"
-          value={v.proponentPosition}
-          onChange={(proponentPosition) => set({ proponentPosition })}
-        />
-      </Group>
-      <Group grow>
-        <DateField
-          label="Starts on"
-          value={v.startsOn}
-          onChange={(startsOn) => set({ startsOn })}
-        />
-        <DateField label="Ends on" value={v.endsOn} onChange={(endsOn) => set({ endsOn })} />
-      </Group>
     </FormModal>
   );
 }

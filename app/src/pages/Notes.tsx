@@ -13,10 +13,22 @@ import {
 } from "@mantine/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useDeferredValue, useState } from "react";
-import { api, type NotesBook } from "../api";
+import { api, type Note, type NotesBook } from "../api";
 import { php, sum } from "../money";
-import { Empty, Loaded, Money, PageTitle, Panel, Stats, showDate, today } from "../ui";
-import { matching } from "./attendance";
+import {
+  CourseFilter,
+  Empty,
+  Loaded,
+  Money,
+  PageTitle,
+  Panel,
+  Stats,
+  showDate,
+  today,
+  useClosed,
+  useSorted,
+} from "../ui";
+import { MEMBER_ORDER, matching } from "./attendance";
 import { FIRST_ROWS, FinesReceipts } from "./Fines";
 import { UndoPaymentModal } from "./FinesForms";
 import { LimitModal, NoteModal, NoteState, useNotes, WriteModal, yearOf } from "./NotesForms";
@@ -24,7 +36,14 @@ import { NotesImport } from "./NotesImport";
 import { BalancesModal } from "./Papers";
 import { noteName, overdue } from "./promises";
 
-export function Notes() {
+/** `open` is a note to show, and `receipt` a number to point out. */
+export function Notes({
+  open: note,
+  receipt,
+}: {
+  open: number | undefined;
+  receipt: string | undefined;
+}) {
   const query = useNotes();
   const [file, setFile] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"write" | "print" | null>(null);
@@ -53,16 +72,27 @@ export function Notes() {
         </Button>
         <Button onClick={() => setDialog("write")}>Write a note</Button>
       </PageTitle>
-      <Loaded query={query}>{(book) => <Home book={book} />}</Loaded>
+      <Loaded query={query}>
+        {(book) => <Home book={book} first={note ?? null} find={receipt} />}
+      </Loaded>
       {dialog === "write" && <WriteModal onClose={() => setDialog(null)} />}
       {dialog === "print" && <BalancesModal scope="notes" onClose={() => setDialog(null)} />}
     </>
   );
 }
 
-function Home({ book }: { book: NotesBook }) {
+function Home({
+  book,
+  first,
+  find,
+}: {
+  book: NotesBook;
+  first: number | null;
+  find: string | undefined;
+}) {
+  const closed = useClosed();
   const day = today();
-  const [seeing, setSeeing] = useState<number | null>(null);
+  const [seeing, setSeeing] = useState(first);
   const [undoing, setUndoing] = useState<number | null>(null);
   const [limiting, setLimiting] = useState(false);
   const unpaid = book.notes.filter((n) => n.status === "open");
@@ -86,11 +116,13 @@ function Home({ book }: { book: NotesBook }) {
             ? "Enter how many members you expect, to set the limit on fee notes."
             : `The limit is ${p.capBp / 100}% of the ${p.expectedMembers} members you expect.`}
         </Text>
-        <Button size="compact-sm" variant="subtle" onClick={() => setLimiting(true)}>
-          {p.cap === null ? "Set the limit" : "Change the limit"}
-        </Button>
+        {!closed && (
+          <Button size="compact-sm" variant="subtle" onClick={() => setLimiting(true)}>
+            {p.cap === null ? "Set the limit" : "Change the limit"}
+          </Button>
+        )}
       </Group>
-      <Tabs defaultValue="notes" keepMounted={false}>
+      <Tabs defaultValue={find ? "receipts" : "notes"} keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="notes">Notes</Tabs.Tab>
           <Tabs.Tab value="receipts">Receipts</Tabs.Tab>
@@ -103,6 +135,7 @@ function Home({ book }: { book: NotesBook }) {
             title="Receipts for notes"
             empty="No note has been paid yet."
             rows={book.receipts}
+            find={find}
             onUndo={setUndoing}
           />
         </Tabs.Panel>
@@ -132,12 +165,23 @@ function List({
   day: string;
   onOpen: (id: number) => void;
 }) {
+  const closed = useClosed();
   const [typed, setTyped] = useState("");
   const [which, setWhich] = useState("open");
   const [all, setAll] = useState(false);
   const filter = useDeferredValue(typed);
-  const rows = matching(book.notes, filter, (n) => noteName(n)).filter(
-    (n) => which === "all" || (which === "late" ? overdue(n, day) : n.status === "open"),
+  const [course, setCourse] = useState("");
+  const order = useSorted("notes", {
+    ...MEMBER_ORDER,
+    due: (n: Note) => n.dueOn,
+    amount: (n: Note) => n.amount,
+  });
+  const rows = order.rows(
+    matching(book.notes, filter, (n) => noteName(n)).filter(
+      (n) =>
+        (which === "all" || (which === "late" ? overdue(n, day) : n.status === "open")) &&
+        (!course || n.course === course),
+    ),
   );
   const listed = all ? rows : rows.slice(0, FIRST_ROWS);
   return (
@@ -145,11 +189,12 @@ function List({
       <Group wrap="nowrap">
         <TextInput
           style={{ flex: 1 }}
-          placeholder="Find by name, student ID, year or note number"
+          placeholder="Find by name, student ID, course, year or note number"
           aria-label="Find notes"
           value={typed}
           onChange={(e) => setTyped(e.currentTarget.value)}
         />
+        <CourseFilter value={course} onChange={setCourse} />
         <SegmentedControl
           aria-label="Which notes"
           data={[
@@ -161,14 +206,14 @@ function List({
           onChange={setWhich}
         />
       </Group>
-      <Panel title="Notes" note={`${rows.length} of ${book.notes.length}, soonest promise first`}>
+      <Panel title="Notes" note={`${rows.length} of ${book.notes.length}`}>
         <Table verticalSpacing={6}>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>Student</Table.Th>
+              {order.head({ name: "Student", course: "Course", year: "Year" })}
               <Table.Th>Note</Table.Th>
-              <Table.Th>Promised date</Table.Th>
-              <Table.Th ta="right">Amount</Table.Th>
+              {order.head({ due: "Promised date" })}
+              {order.head({ amount: "Amount" }, { ta: "right" })}
               <Table.Th />
             </Table.Tr>
           </Table.Thead>
@@ -208,7 +253,7 @@ function List({
                     aria-label={`Note of ${n.name}, ${noteName(n)}`}
                     onClick={() => onOpen(n.id)}
                   >
-                    {n.status === "open" ? "Collect" : "See"}
+                    {n.status === "open" && !closed ? "Collect" : "See"}
                   </Button>
                 </Table.Td>
               </Table.Tr>

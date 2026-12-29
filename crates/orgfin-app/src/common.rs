@@ -41,9 +41,15 @@ pub fn internal(message: impl fmt::Display) -> AppError {
     }
 }
 
+/// Said when a change is tried while a closed semester is shown.
+const CLOSED: &str = "A closed semester can be read and printed, but not changed. Go back to the current semester first.";
+
 impl From<rusqlite::Error> for AppError {
     fn from(e: rusqlite::Error) -> Self {
         if let rusqlite::Error::SqliteFailure(code, Some(msg)) = &e {
+            if code.code == rusqlite::ErrorCode::ReadOnly {
+                return rule(CLOSED);
+            }
             // Messages raised by the schema's own triggers are written for
             // people; built-in constraint messages are not.
             if code.code == rusqlite::ErrorCode::ConstraintViolation
@@ -65,6 +71,8 @@ impl From<LedgerError> for AppError {
             LedgerError::LocationShort {
                 location, balance, ..
             } => rule(format!("{location} is short by {}.", php(-balance))),
+            LedgerError::SemesterNotOpen { .. } => rule(CLOSED),
+            LedgerError::Sqlite(m) if m.contains("readonly database") => rule(CLOSED),
             LedgerError::Sqlite(m) => internal(format!("database error: {m}")),
             e @ (LedgerError::Misrouted { .. } | LedgerError::Unbalanced { .. }) => internal(e),
             e => rule(e.to_string()),
@@ -154,11 +162,14 @@ pub struct Semester {
     pub ay_label: String,
 }
 
+/// The semester that everything is about: the open one, or a closed one while
+/// it is shown. Then the connection refuses every change.
 pub fn open_semester(conn: &Connection) -> Res<Semester> {
+    let viewed = crate::semesters::viewed(conn)?;
     conn.query_row(
         "SELECT s.id, y.id, y.code, y.label FROM semester s JOIN academic_year y ON y.id = s.academic_year_id
-          WHERE s.status = 'open'",
-        [],
+          WHERE CASE WHEN ?1 IS NULL THEN s.status = 'open' ELSE s.id = ?1 END",
+        [viewed],
         |r| {
             Ok(Semester {
                 id: r.get(0)?,

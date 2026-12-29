@@ -4,12 +4,16 @@
 import { Modal, Text, TextInput } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { type Go, NAV } from "../App";
+import { type Go, useNav } from "../App";
 import { api } from "../api";
 import { showDate } from "../ui";
 import { useMembers, useSessions } from "./Enrollment";
+import { useFines } from "./Fines";
 import { useLiquidations } from "./Liquidation";
-import { MANUAL } from "./manual";
+import { LEGAL, MANUAL } from "./manual";
+import { useNotes } from "./NotesForms";
+import { usePettyCash } from "./PettyCash";
+import { noteName } from "./promises";
 import { useResolutions } from "./Resolutions";
 
 interface Hit {
@@ -22,21 +26,28 @@ interface Hit {
 const SHOWN = 12;
 
 export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
+  const nav = useNav();
   const expenses = useQuery({ queryKey: ["expenses"], queryFn: api.expenses });
   const resolutions = useResolutions();
   const members = useMembers();
   const sessions = useSessions();
   const liquidations = useLiquidations();
+  const receipts = useQuery({ queryKey: ["receipts"], queryFn: api.receipts });
+  const petty = usePettyCash();
+  const notes = useNotes();
+  const fines = useFines();
   const [text, setText] = useState("");
   const [at, setAt] = useState(0);
 
   const all: Hit[] = [
-    ...NAV.flatMap((n) => n.items).map(([page, label]) => ({
-      key: page,
-      label,
-      kind: "Page",
-      open: () => go(page),
-    })),
+    ...nav
+      .flatMap((n) => n.items)
+      .map(([page, label]) => ({
+        key: page,
+        label,
+        kind: "Page",
+        open: () => go(page),
+      })),
     ...(expenses.data ?? []).map((x) => ({
       key: `x${x.id}`,
       label: [x.dvNumber, x.project, x.payee].filter(Boolean).join(", "),
@@ -47,7 +58,13 @@ export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
       key: `r${r.id}`,
       label: `No. ${r.number}: ${r.title}`,
       kind: "Resolution",
-      open: () => go("resolutions"),
+      open: () => go("resolutions", r.id),
+    })),
+    ...(fines.data?.events ?? []).map((e) => ({
+      key: `e${e.id}`,
+      label: `${e.name}, ${showDate(e.date)}`,
+      kind: "Event",
+      open: () => go("fines", e.id),
     })),
     ...(sessions.data ?? []).map((s) => ({
       key: `s${s.id}`,
@@ -67,10 +84,37 @@ export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
       kind: "Liquidation",
       open: () => go("liquidation", l.expenseId),
     })),
-    ...MANUAL.map((m) => ({
+    ...(petty.data?.vouchers ?? []).map((v) => ({
+      key: `v${v.id}`,
+      label: [v.number, v.purpose, v.payee].join(", "),
+      kind: "Petty cash voucher",
+      open: () => go("petty", v.id),
+    })),
+    ...(notes.data?.notes ?? []).map((n) => ({
+      key: `n${n.id}`,
+      label: [noteName(n), n.name].join(", "),
+      kind: "Promissory note",
+      open: () => go("notes", n.id),
+    })),
+    ...(receipts.data ?? []).map((r) => ({
+      key: `c${r.id}`,
+      label: `${r.receiptNo}, ${r.payer || "spoiled page"}, ${showDate(r.date)}`,
+      kind: "Receipt",
+      open: () =>
+        r.pays === "fines"
+          ? go("fines", undefined, r.receiptNo)
+          : r.pays === "note"
+            ? go("notes", undefined, r.receiptNo)
+            : r.pays === "income"
+              ? go("journal", undefined, r.receiptNo)
+              : r.pays === null && r.sessionId === null
+                ? go("booklets")
+                : go("enrollment", r.sessionId ?? undefined, r.receiptNo),
+    })),
+    ...[...MANUAL, ...LEGAL].map((m) => ({
       key: `h${m.slug}`,
       label: m.title,
-      kind: "User Manual",
+      kind: m.slug.startsWith("legal/") ? "Legal" : "User Manual",
       open: () => go("help", undefined, m.slug),
     })),
   ];
@@ -88,7 +132,7 @@ export function Search({ go, onClose }: { go: Go; onClose: () => void }) {
       <TextInput
         data-autofocus
         aria-label="Search"
-        placeholder="Page, member, student ID, document number, resolution"
+        placeholder="Page, member, student ID, receipt, document number, event"
         value={text}
         onChange={(e) => {
           setText(e.currentTarget.value);

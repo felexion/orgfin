@@ -18,6 +18,7 @@ import {
   showDate,
   type Tone,
   useSettings,
+  useSorted,
 } from "../ui";
 import { DocumentButtons } from "./Documents";
 import { IssueModal } from "./ExpenseSteps";
@@ -29,7 +30,16 @@ const STATUS: Record<Voucher["status"], [string, Tone?]> = {
   void: ["Void", "bad"],
 };
 
+const PLACE = Object.keys(STATUS);
+
 export function Vouchers({ go }: { go: Go }) {
+  const order = useSorted("vouchers", {
+    number: (v: Voucher) => v.number,
+    date: (v) => v.date,
+    payee: (v) => v.payee,
+    amount: (v) => v.total,
+    status: (v) => PLACE.indexOf(v.status),
+  });
   const list = useQuery({ queryKey: ["vouchers"], queryFn: api.vouchers });
   const settings = useSettings();
   const [filter, setFilter] = useState("");
@@ -71,16 +81,16 @@ export function Vouchers({ go }: { go: Go }) {
       </Group>
       <Loaded query={list}>
         {(all) => {
-          const rows = all.filter(matches);
+          const rows = order.rows(all.filter(matches));
           return (
             <Panel title="Vouchers" note={`${rows.length} of ${all.length}`}>
               <Table verticalSpacing="sm">
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th>DV No.</Table.Th>
-                    <Table.Th>Payee</Table.Th>
-                    <Table.Th ta="right">Amount</Table.Th>
-                    <Table.Th>Status</Table.Th>
+                    {order.head({ number: "DV No.", date: "Date" })}
+                    {order.head({ payee: "Payee" })}
+                    {order.head({ amount: "Amount" }, { ta: "right" })}
+                    {order.head({ status: "Status" })}
                     <Table.Th />
                   </Table.Tr>
                 </Table.Thead>

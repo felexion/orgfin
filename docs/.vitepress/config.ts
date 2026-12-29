@@ -13,6 +13,17 @@ export default defineConfig({
   cleanUrls: true,
   lastUpdated: true,
   head: [["link", { rel: "icon", type: "image/png", href: "/orgfin/icon.png" }]],
+  markdown: {
+    config(md) {
+      const fence = md.renderer.rules.fence;
+      md.renderer.rules.fence = (tokens, i, ...rest) =>
+        tokens[i].info.trim() === "mermaid"
+          ? `<Diagram code="${encodeURIComponent(tokens[i].content)}" />`
+          : (fence?.(tokens, i, ...rest) ?? "");
+    },
+  },
+  // Mermaid, which draws the diagrams, is loaded only on pages that have one.
+  vite: { build: { chunkSizeWarningLimit: 1500 } },
   themeConfig: {
     // The logotype is drawn by the stylesheet, in the text color.
     siteTitle: "OrgFin",
@@ -24,12 +35,13 @@ export default defineConfig({
         activeMatch: "^/(documentation/|schema|v1-cut-line)",
       },
       { text: "User Manual", link: "/manual/", activeMatch: "^/manual/" },
+      { text: "Legal", link: "/legal/terms", activeMatch: "^/legal/" },
     ],
     sidebar: [
       {
         text: "Installation",
         items: [
-          { text: "Install on Windows", link: "/installation/" },
+          { text: "Install OrgFin", link: "/installation/" },
           { text: "Update or uninstall", link: "/installation/update" },
           { text: "Build from source", link: "/installation/build" },
         ],
@@ -45,6 +57,17 @@ export default defineConfig({
         ],
       },
       {
+        text: "System diagrams",
+        items: [
+          { text: "Overview and structure", link: "/documentation/diagrams/" },
+          { text: "Use cases", link: "/documentation/diagrams/use-cases" },
+          { text: "Data flow", link: "/documentation/diagrams/data-flow" },
+          { text: "Activities", link: "/documentation/diagrams/activities" },
+          { text: "States and sequences", link: "/documentation/diagrams/states" },
+          { text: "Entity relationships", link: "/documentation/diagrams/entities" },
+        ],
+      },
+      {
         text: "User Manual",
         items: [
           { text: "Start here", link: "/manual/" },
@@ -53,12 +76,28 @@ export default defineConfig({
           { text: "Events and fines", link: "/manual/fines" },
           { text: "Promissory notes and clearance", link: "/manual/notes" },
           { text: "Income and deposits", link: "/manual/income" },
+          { text: "Projects and the plan", link: "/manual/projects" },
           { text: "Resolutions and budgets", link: "/manual/budgets" },
           { text: "Expenses and the DV", link: "/manual/expenses" },
           { text: "Liquidation", link: "/manual/liquidation" },
+          { text: "Petty cash", link: "/manual/petty" },
+          { text: "Cash and passbook", link: "/manual/counts" },
+          { text: "Receipt booklets", link: "/manual/booklets" },
+          { text: "Statements", link: "/manual/statements" },
+          { text: "Deadlines and the calendar", link: "/manual/calendar" },
+          { text: "End a semester or school year", link: "/manual/semesters" },
           { text: "Backup and restore", link: "/manual/backup" },
           { text: "Settings", link: "/manual/settings" },
           { text: "Fix a problem", link: "/manual/problems" },
+        ],
+      },
+      {
+        text: "Legal",
+        items: [
+          { text: "Terms of Use", link: "/legal/terms" },
+          { text: "Privacy Notice of the app", link: "/legal/privacy" },
+          { text: "Data privacy checklist", link: "/legal/organization" },
+          { text: "Credits and licenses", link: "/legal/credits" },
         ],
       },
     ],

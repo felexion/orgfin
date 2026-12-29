@@ -7,6 +7,8 @@
 #let lh = d.letterhead
 #let or-blank(v) = if v == none { "" } else { v }
 #let rule = 0.6pt
+// Vouchers from before OrgFin 0.3.0 don't say what kind they are.
+#let kind = d.at("kind", default: "standard")
 
 #set document(title: "Disbursement Voucher " + d.number)
 #show: page-setup.with(lh, draft: d.draft)
@@ -97,7 +99,12 @@
 ))
 
 #v(8pt)
-#align(center, text(size: 9pt)[
+#align(center, text(size: 9pt, if kind == "reimbursement" [
+  This disbursement pays back expenses that the payee already paid. The original receipts are attached.
+] else if kind == "supplemental" [
+  This disbursement pays back what the payee spent above an earlier release. The original receipts are with
+  the liquidation report of that release.
+] else [
   This disbursement is subject to liquidation. All original receipts must be submitted to the Treasurer
   not later than #d.receiptDueDays days after the activity.
-])
+]))

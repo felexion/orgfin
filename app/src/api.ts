@@ -2,7 +2,7 @@
 // Every command of the shell, typed. Field names follow the Rust structs.
 // Amounts are centavos; dates are YYYY-MM-DD. A blank string is an empty field.
 
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type Text = string | null;
 
@@ -36,7 +36,190 @@ export interface Organization {
   contingencyBp: number;
   receiptDueDays: number;
   liquidationDueDays: number;
+  /** Who members ask about their data. */
+  privacyContact: Text;
+  /** How long a member's details are kept after their last record. */
+  retentionYears: number | null;
 }
+
+export interface CourseInput {
+  id: number | null;
+  name: string;
+  fullName: Text;
+  retired: boolean;
+  tracks: { id: number | null; name: string; retired: boolean }[];
+}
+
+export interface Course extends CourseInput {
+  id: number;
+  /** Something is recorded with it, so it can only be retired. */
+  used: boolean;
+  tracks: { id: number; name: string; retired: boolean; used: boolean }[];
+}
+
+/** A track typed by hand that is not on the list. */
+export interface OldTrack {
+  text: string;
+  courseId: number | null;
+  course: Text;
+  members: number;
+}
+
+export interface Removal {
+  lastRecord: string;
+  keepUntil: Text;
+  /** Why the details can't be removed now. */
+  blocked: Text;
+}
+
+export interface Privacy {
+  due: { memberId: number; studentId: Text; name: string; lastRecord: string }[];
+  removed: { memberId: number; at: string; by: string }[];
+}
+
+export interface FoundReceipt {
+  id: number;
+  receiptNo: string;
+  date: string;
+  payer: string;
+  sessionId: number | null;
+  pays: "fees" | "fines" | "note" | "income" | null;
+}
+
+/** A check of a place that nothing was recorded after. */
+export interface Standing {
+  date: string;
+  /** The counted cash or the passbook balance. */
+  found: number;
+  /** In the books and not in the passbook yet. */
+  pending: number;
+  expected: number;
+  note: Text;
+}
+
+export interface CheckedPlace {
+  locationId: number;
+  name: string;
+  kind: LocationKind;
+  balance: number;
+  checked: Standing | null;
+}
+
+export interface Check {
+  id: number;
+  place: string;
+  kind: LocationKind;
+  date: string;
+  by: string;
+  expected: number;
+  found: number;
+  pending: number;
+  /** Over when above zero, short when below. */
+  difference: number;
+  note: Text;
+  pieces: [denomination: number, pieces: number][];
+}
+
+export interface CheckSheet {
+  expected: number;
+  lastCheck: Text;
+  /** Only for a bank account. */
+  lines: {
+    entryId: number;
+    date: string;
+    kind: string;
+    reference: Text;
+    project: Text;
+    amount: number;
+    waiting: boolean;
+  }[];
+}
+
+export type BankKind = "interest" | "tax" | "charge";
+
+export interface Booklet {
+  id: number;
+  firstNo: string;
+  lastNo: string;
+  startedOn: string;
+  finishedOn: Text;
+  used: number;
+  spoiled: number;
+  gaps: string[];
+  nextNo: Text;
+  left: number;
+}
+
+export interface Booklets {
+  booklets: Booklet[];
+  nextNo: Text;
+  left: number;
+  few: boolean;
+  /** Receipts whose number is in no booklet. */
+  loose: { receiptNo: string; date: string; payer: string }[];
+}
+
+/** Statement of Cash Flows, Fund Movement Report, or the report for a meeting. */
+export type StatementKind = "SCF" | "FM" | "MR";
+
+export interface Period {
+  label: string;
+  from: string;
+  to: string;
+}
+
+export interface StatementRow {
+  name: string;
+  note: number;
+  amount: number;
+  items: { date: string; reference: Text; particulars: string; amount: number }[];
+}
+
+export interface CashFlow {
+  places: {
+    name: string;
+    kind: LocationKind;
+    beginning: number;
+    ending: number;
+    checked: Standing | null;
+  }[];
+  beginning: number;
+  receipts: StatementRow[];
+  received: number;
+  projects: StatementRow[];
+  others: StatementRow[];
+  paid: number;
+  ending: number;
+  /** Null until every place is checked. */
+  actual: number | null;
+  difference: number | null;
+}
+
+export interface FundMovement {
+  name: string;
+  restricted: boolean;
+  opening: number;
+  received: number;
+  spent: number;
+  transferred: number;
+  closing: number;
+}
+
+export interface Statements {
+  periods: Period[];
+  issued: {
+    documentId: number;
+    kind: StatementKind;
+    number: string;
+    date: string;
+    from: string;
+    to: string;
+    voided: boolean;
+    meeting: Text;
+  }[];
+}
+
+export type License = "orgfin" | "arimo" | "geist" | "packages";
 
 export interface Officer {
   role: string;
@@ -71,8 +254,10 @@ export interface PageSetup {
 
 export interface SetupInput {
   organization: Organization;
-  academicYear: { label: string; startsOn: string; endsOn: string };
-  semester: { term: string; startsOn: string; endsOn: string; enrollmentEndsOn: Text };
+  courses: CourseInput[];
+  /** The ends are planned, and null when nobody knows them yet. */
+  academicYear: { label: string; startsOn: string; endsOn: Text };
+  semester: { term: string; startsOn: string; endsOn: Text; enrollmentEndsOn: Text };
   officers: Officer[];
   funds: FundInput[];
   locations: LocationInput[];
@@ -95,8 +280,11 @@ export type ImageSlot = "logo" | "header" | "footer" | "background";
 export interface Settings {
   appearance: Appearance;
   organization: Organization;
+  courses: Course[];
   academicYear: SetupInput["academicYear"];
   semester: SetupInput["semester"];
+  /** A closed semester is shown, so nothing can change. */
+  closed: boolean;
   officers: (Officer & { title: string })[];
   funds: Fund[];
   locations: Location[];
@@ -105,6 +293,100 @@ export interface Settings {
   images: Record<ImageSlot, Text>;
   numberPattern: string;
   numberReset: string;
+}
+
+export interface SemesterRow {
+  id: number;
+  label: string;
+  startsOn: string;
+  /** The day it closed, or the planned end if it is known. */
+  endsOn: Text;
+  /** Null for the current semester. */
+  closing: {
+    date: string;
+    by: string;
+    /** What moved on to the next semester. */
+    carried: number;
+    counts: { place: string; expected: number; counted: number; note: Text }[];
+    /** The report, when it closed with a turnover to new officers. */
+    turnover: Issued | null;
+  } | null;
+}
+
+export interface Preparation {
+  checks: {
+    level: "stop" | "look" | "fine";
+    title: string;
+    details: string[];
+    page:
+      | "enrollment"
+      | "expenses"
+      | "liquidation"
+      | "journal"
+      | "resolutions"
+      | "clearance"
+      | "petty"
+      | "counts"
+      | null;
+  }[];
+  places: { locationId: number; name: string; expected: number }[];
+  leftovers: { fund: string; amount: number }[];
+  lastEntry: Text;
+  next: NextSemester;
+  followingYear: SetupInput["academicYear"];
+}
+
+export interface NextSemester {
+  academicYear: SetupInput["academicYear"];
+  semester: SetupInput["semester"];
+  expectedMembers: number | null;
+  /** By the funds of the semester that closes. */
+  fees: FeeItem[];
+}
+
+export interface CloseInput {
+  date: string;
+  by: string;
+  counts: { locationId: number; counted: number; note: Text }[];
+  next: NextSemester;
+  /** The new officers, when others take over with the new school year. */
+  turnover: Officer[] | null;
+}
+
+/** The last turnover, and what the new Treasurer has done since. */
+export interface Handover {
+  report: Issued;
+  date: string;
+  to: string;
+  passphrase: boolean;
+  signIn: boolean;
+  /** Saved with the passphrase used now. */
+  backup: boolean;
+  finishedOn: Text;
+}
+
+export type DeadlineKind =
+  "receipts" | "report" | "notes" | "enrollment" | "deposit" | "close" | "meeting";
+
+export interface Deadline {
+  key: string;
+  kind: DeadlineKind;
+  date: string;
+  title: string;
+  detail: Text;
+  /** Its day has passed and it is not done. */
+  overdue: boolean;
+  /** The page of its record, and the record. */
+  page: "liquidation" | "notes" | "enrollment" | "journal" | "semesters" | "calendar";
+  id: number | null;
+  notes: { id: number; name: string; amount: number }[];
+}
+
+export interface Meeting {
+  id: number | null;
+  name: string;
+  date: string;
+  note: Text;
 }
 
 export interface SettingsInput {
@@ -127,7 +409,13 @@ export interface Overview {
   locations: { id: number; name: string; kind: LocationKind; balance: number }[];
   total: number;
   openExpenses: ExpenseRow[];
-  reminders: string[];
+  reminders: {
+    text: string;
+    page: "liquidation" | "notes" | "journal" | "petty" | "booklets" | "semesters";
+    id: number | null;
+  }[];
+  /** What falls due in the next seven days. */
+  week: Deadline[];
   canOpenBalances: boolean;
   hasOpeningBalances: boolean;
 }
@@ -146,6 +434,8 @@ export interface JournalEntry {
   expenseId: number | null;
   project: Text;
   dvNumber: Text;
+  pcvNumber: Text;
+  bankType: BankKind | null;
   reason: Text;
   recordedBy: Text;
   reverses: number | null;
@@ -185,6 +475,88 @@ export interface Project extends ProjectInput {
   funds: { fundId: number; fund: string; allocated: number; spent: number; remaining: number }[];
 }
 
+/** Budget against actual. */
+export interface ProjectBudget {
+  id: number;
+  name: string;
+  committee: Text;
+  kind: "activity" | "petty_cash";
+  /** On the development plan, or added later. */
+  planned: boolean;
+  budget: number;
+  released: number;
+  returned: number;
+  liquidated: number;
+  /** Below zero when overspent. */
+  left: number;
+  /** What of it is still set aside. The rest is back in its fund. */
+  setAside: number;
+}
+
+export interface PlanLine {
+  particulars: string;
+  quantityMilli: number | null;
+  unitCost: number | null;
+  amount: number;
+}
+
+export interface PlanItemInput extends ProjectInput {
+  id: number | null;
+  committee: Text;
+  lines: PlanLine[];
+  contingency: boolean;
+  shares: Share[];
+}
+
+export interface PlanItem extends ProjectInput {
+  id: number;
+  committee: Text;
+  lines: PlanLine[];
+  contingency: number;
+  shares: Share[];
+  total: number;
+}
+
+export interface Plan {
+  adoptedOn: Text;
+  resolution: Text;
+  document: Issued | null;
+  committees: string[];
+  items: PlanItem[];
+  funds: { id: number; name: string; planned: number; cash: number }[];
+  total: number;
+}
+
+export interface Packet {
+  parts: { what: string; name: string }[];
+  missing: string[];
+  notes: string[];
+}
+
+export interface MeetingReport {
+  from: string;
+  to: string;
+  cash: CashFlow;
+  funds: FundMovement[];
+  budgets: ProjectBudget[];
+  open: {
+    id: number;
+    project: string;
+    dvNumber: Text;
+    amount: number;
+    stage: Stage;
+    due: Text;
+    overdue: boolean;
+  }[];
+  notes: {
+    kind: "fee" | "fines";
+    count: number;
+    amount: number;
+    overdue: number;
+    overdueAmount: number;
+  }[];
+}
+
 export interface AllocationInput {
   kind: "allocate" | "reallocate";
   date: string;
@@ -215,13 +587,22 @@ export type Stage =
   | "closed"
   | "cancelled";
 
+/**
+ * A `reimbursement` pays back receipts that are already in. A `supplemental`
+ * one pays what was spent above another expense's release.
+ */
+export type ExpenseKind = "standard" | "reimbursement" | "supplemental";
+
 export interface ExpenseRow {
   id: number;
+  kind: ExpenseKind;
   stage: Stage;
   project: string;
   payee: string;
   resolution: Text;
   dvNumber: Text;
+  /** Of the DV, or the day it was added. */
+  date: string;
   total: number;
   activityEndsOn: Text;
   releasedOn: Text;
@@ -229,6 +610,11 @@ export interface ExpenseRow {
 
 export interface ExpenseInput {
   id: number | null;
+  kind: ExpenseKind;
+  /** The expense that a supplemental one adds to. */
+  parentId: number | null;
+  /** Of a reimbursement, in place of `lines`. */
+  receipts: ReceiptInput[];
   projectId: number;
   resolutionId: number | null;
   payeeName: string;
@@ -248,6 +634,12 @@ export interface ExpenseInput {
 
 export interface Expense {
   id: number;
+  kind: ExpenseKind;
+  parentId: number | null;
+  parentDv: Text;
+  rerDocumentId: number | null;
+  rerNumber: Text;
+  receipts: Receipt[];
   stage: Stage;
   projectId: number;
   project: string;
@@ -314,13 +706,26 @@ export interface ReceiptInput {
   amount: number;
 }
 
-export interface Receipt extends Omit<ReceiptInput, "expenseId"> {
+/** One line that can have an Acknowledgement Receipt. */
+export interface PaidLine {
+  id: number;
+  reference: Text;
+  particulars: string;
+  amount: number;
+  /** Who signed the Acknowledgement Receipt. */
+  vendor: Text;
+  arDocumentId: number | null;
+  arNumber: Text;
+}
+
+export interface Receipt extends Omit<ReceiptInput, "expenseId">, PaidLine {
   id: number;
   flags: string[];
 }
 
 export interface Liquidation {
   expenseId: number;
+  kind: "standard" | "reimbursement";
   stage: "released" | "receipts_in" | "liquidated" | "closed";
   project: string;
   payee: string;
@@ -346,6 +751,71 @@ export interface LiquidationDetail extends Liquidation {
   activityEndsOn: Text;
   receipts: Receipt[];
   funds: { fund: string; released: number; returned: number }[];
+  rerDocumentId: number | null;
+  rerNumber: Text;
+  /** Payments for what was spent above the release. */
+  additional: {
+    expenseId: number;
+    stage: Stage;
+    dvNumber: Text;
+    releasedOn: Text;
+    amount: number;
+    rerDocumentId: number | null;
+    rerNumber: Text;
+  }[];
+}
+
+export interface PettyVoucher {
+  id: number;
+  documentId: number;
+  number: string;
+  date: string;
+  payee: string;
+  purpose: string;
+  fund: string;
+  total: number;
+  files: number;
+  voidedOn: Text;
+  voidReason: Text;
+  lines: PaidLine[];
+}
+
+export interface PettyFunding {
+  id: number;
+  date: string;
+  resolution: string;
+  /** Below zero when it was given back. */
+  amount: number;
+  funds: Share[];
+  undone: boolean;
+}
+
+export interface PettyCash {
+  /** Null when Settings has no such place. */
+  location: Text;
+  balance: number;
+  /** What the vouchers may still use. */
+  budget: number;
+  /** Cash in the box that no resolution covers this semester. */
+  loose: number;
+  low: number | null;
+  refill: boolean;
+  funds: { fundId: number; fund: string; allocated: number; spent: number; remaining: number }[];
+  vouchers: PettyVoucher[];
+  fundings: PettyFunding[];
+}
+
+export interface PettyVoucherInput {
+  date: string;
+  purpose: string;
+  payee: string;
+  fundId: number;
+  lines: { particulars: string; reference: Text; amount: number }[];
+}
+
+export interface UpdateProgress {
+  received: number;
+  total: number | null;
 }
 
 export interface Update {
@@ -353,6 +823,7 @@ export interface Update {
   publishedOn: Text;
   notes: string;
   newer: boolean;
+  canInstall: boolean;
 }
 
 export interface BackupStatus {
@@ -384,13 +855,18 @@ export interface MemberInput {
   middleName: Text;
   suffix: Text;
   yearLevel: string;
-  track: Text;
+  courseId: number | null;
+  trackId: number | null;
+  /** Typed before there was a list, and not matched yet. */
+  oldTrack: Text;
 }
 
 export interface Member extends Omit<MemberInput, "studentId" | "yearLevel"> {
   id: number;
   studentId: Text;
   yearLevel: Text;
+  course: Text;
+  track: Text;
   name: string;
   charged: number | null;
   paid: number | null;
@@ -439,6 +915,7 @@ export interface ReceiptRow {
 }
 
 export interface SessionDetail extends Session {
+  courses: { course: Text; full: number; partial: number }[];
   receipts: ReceiptRow[];
   gaps: string[];
   nextReceiptNo: Text;
@@ -484,6 +961,7 @@ export interface FinesRow {
   studentId: Text;
   name: string;
   yearLevel: Text;
+  course: Text;
   marks: FineMark[];
   charged: number;
   paid: number;
@@ -494,6 +972,8 @@ export interface FinesSheet {
   rows: FinesRow[];
   receipts: ReceiptRow[];
   nextReceiptNo: Text;
+  /** Still owed from closed semesters: only who owes, and only what they owe. */
+  earlier: { events: FineEvent[]; rows: FinesRow[] };
 }
 
 export interface MarkInput {
@@ -507,6 +987,7 @@ export interface FinesLayout {
   idColumn: number | null;
   nameColumn: number | null;
   firstNameColumn: number | null;
+  courseColumn: number | null;
   /** The columns are the treasurer's choice, not a guess. */
   chosen: boolean;
 }
@@ -543,6 +1024,7 @@ export interface Note {
   studentId: Text;
   name: string;
   yearLevel: Text;
+  course: Text;
   amount: number;
   issuedOn: string;
   dueOn: string;
@@ -650,6 +1132,7 @@ export interface Standing {
   studentId: Text;
   name: string;
   yearLevel: Text;
+  course: Text;
   enrolled: boolean;
   debts: {
     kind: "fee" | "fine" | "note";
@@ -657,12 +1140,14 @@ export interface Standing {
     since: string;
     dueOn: Text;
     amount: number;
+    /** Set on the fees of a closed semester. */
+    enrollmentId: number | null;
   }[];
   owed: number;
   clearance: { documentId: number; number: string; date: string } | null;
 }
 
-export type FileTarget = { resolution: number } | { expense: number };
+export type FileTarget = { resolution: number } | { expense: number } | { voucher: number };
 
 export interface RecordFile {
   id: number;
@@ -685,10 +1170,44 @@ export const api = {
   setAppearance: (input: Appearance) => invoke<void>("set_appearance", { input }),
   logo: () => invoke<Text>("get_logo"),
 
+  semesters: () => invoke<SemesterRow[]>("list_semesters"),
+  /** Shows a closed semester, or with null the current one again. */
+  viewSemester: (id: number | null) => invoke<void>("view_semester", { id }),
+  prepareClose: (today: string) => invoke<Preparation>("prepare_close", { today }),
+  closeSemester: (input: CloseInput) => invoke<void>("close_semester", { input }),
+  previewTurnover: (officers: Officer[], date: string) =>
+    invoke<void>("preview_turnover", { officers, date }),
+  handover: () => invoke<Handover | null>("get_handover"),
+  finishTurnover: (date: string) => invoke<void>("finish_turnover", { date }),
+
+  deadlines: (today: string) => invoke<Deadline[]>("list_deadlines", { today }),
+  saveMeeting: (input: Meeting) => invoke<number>("save_meeting", { input }),
+  removeMeeting: (id: number) => invoke<void>("remove_meeting", { id }),
+  exportDeadlines: (path: string, today: string) =>
+    invoke<number>("export_deadlines", { path, today }),
+
   feeSchedule: () => invoke<FeeSchedule>("fee_schedule"),
   saveFeeSchedule: (items: FeeItem[]) => invoke<void>("save_fee_schedule", { items }),
   members: () => invoke<Member[]>("list_members"),
   saveMember: (input: MemberInput) => invoke<number>("save_member", { input }),
+  saveCourses: (courses: CourseInput[]) => invoke<void>("save_courses", { courses }),
+  setCourse: (members: number[], course: number) =>
+    invoke<number>("set_course", { members, course }),
+  oldTracks: () => invoke<OldTrack[]>("old_tracks"),
+  settleTrack: (
+    text: string,
+    of: number | null,
+    to: { course: number | null; track: number | null },
+  ) => invoke<void>("settle_track", { text, of, ...to }),
+  privacy: (today: string) => invoke<Privacy>("get_privacy", { today }),
+  checkRemoval: (member: number, today: string) =>
+    invoke<Removal>("check_removal", { member, today }),
+  exportMember: (member: number, format: "xlsx" | "pdf", path: string, today: string) =>
+    invoke<string>("export_member", { member, format, path, today }),
+  removeMemberDetails: (member: number, today: string) =>
+    invoke<void>("remove_member_details", { member, today }),
+  issuePrivacyNotice: (date: string) => invoke<Issued>("issue_privacy_notice", { date }),
+  receipts: () => invoke<FoundReceipt[]>("find_receipts"),
   sessions: () => invoke<Session[]>("list_sessions"),
   session: (id: number) => invoke<SessionDetail>("get_session", { id }),
   startSession: (input: SessionInput) => invoke<number>("start_session", { input }),
@@ -698,6 +1217,14 @@ export const api = {
     invoke<{ session: Session; backupProblem: Text }>("end_session", { id, countedCash, pieces }),
   collect: (input: CollectInput) =>
     invoke<{ entryId: number; balance: number }>("collect", { input }),
+  collectEarlier: (input: {
+    enrollmentId: number;
+    amount: number;
+    receiptNo: string;
+    date: string;
+    receivedBy: Text;
+    sessionId: number | null;
+  }) => invoke<number>("collect_earlier", { input }),
   correctReceipt: (input: {
     entryId: number;
     amount: number;
@@ -708,7 +1235,7 @@ export const api = {
   }) => invoke<number>("correct_receipt", { input }),
   undoReceipt: (id: number, date: string, reason: string, by: string) =>
     invoke<number>("undo_receipt", { id, date, reason, by }),
-  voidReceipt: (session: number, receiptNo: string, date: string) =>
+  voidReceipt: (session: number | null, receiptNo: string, date: string) =>
     invoke<void>("void_receipt", { session, receiptNo, date }),
   exportMembers: (session: number | null, format: "xlsx" | "pdf", path: string, today: string) =>
     invoke<string>("export_members", { session, format, path, today }),
@@ -744,7 +1271,10 @@ export const api = {
       rows: [row: number, member: number][];
     },
   ) =>
-    invoke<{ newEvents: number; written: number; kept: string[] }>("import_fines", { path, input }),
+    invoke<{ newEvents: number; written: number; courses: number; kept: string[] }>(
+      "import_fines",
+      { path, input },
+    ),
 
   notes: () => invoke<NotesBook>("notes_book"),
   setExpectedMembers: (expected: number) => invoke<void>("set_expected_members", { expected }),
@@ -798,6 +1328,9 @@ export const api = {
     date: string;
     reference: string;
     shares: Share[];
+    /** The booklet receipt given for it, and who paid. */
+    receiptNo: Text;
+    payer: Text;
   }) => invoke<number>("record_income", { input }),
   transfer: (input: {
     fromLocation: number;
@@ -814,6 +1347,22 @@ export const api = {
   saveResolution: (input: ResolutionInput) => invoke<number>("save_resolution", { input }),
   projects: () => invoke<Project[]>("list_projects"),
   createProject: (input: ProjectInput) => invoke<number>("create_project", { input }),
+  budgets: () => invoke<ProjectBudget[]>("list_budgets"),
+  plan: () => invoke<Plan>("get_plan"),
+  savePlanItem: (input: PlanItemInput) => invoke<number>("save_plan_item", { input }),
+  /** True when the project stayed on record without a planned budget. */
+  removePlanItem: (id: number) => invoke<boolean>("remove_plan_item", { id }),
+  renameCommittee: (from: string, to: string) => invoke<void>("rename_committee", { from, to }),
+  adoptPlan: (date: string, resolution: number | null, commit: boolean) =>
+    invoke<string[]>("adopt_plan", { date, resolution, commit }),
+  reopenPlan: (date: string, reason: string) => invoke<void>("reopen_plan", { date, reason }),
+  previewPlan: (date: string) => invoke<void>("preview_plan", { date }),
+  issuePlan: (date: string, inCharge: InCharge) => invoke<Issued>("issue_plan", { date, inCharge }),
+  packet: (resolution: number) => invoke<Packet>("packet_contents", { resolution }),
+  viewPacket: (resolution: number, today: string) =>
+    invoke<void>("view_packet", { resolution, today }),
+  exportPacket: (resolution: number, today: string, path: string) =>
+    invoke<void>("export_packet", { resolution, today, path }),
   allocations: () => invoke<AllocationRow[]>("list_allocations"),
   allocate: (input: AllocationInput, commit: boolean) =>
     invoke<string[]>("allocate", { input, commit }),
@@ -832,7 +1381,8 @@ export const api = {
   markSigned: (id: number, date: string) => invoke<void>("mark_signed", { id, date }),
   withdraw: (id: number, bankId: number, date: string, slipNo: string) =>
     invoke<number>("withdraw", { id, bankId, date, slipNo }),
-  release: (id: number, date: string) => invoke<number>("release", { id, date }),
+  release: (id: number, date: string, inCharge: InCharge) =>
+    invoke<Issued | null>("release", { id, date, inCharge }),
   cancelExpense: (id: number, date: string, reason: string, by: string, redo: boolean) =>
     invoke<number | null>("cancel_expense", { id, date, reason, by, redo }),
 
@@ -851,9 +1401,92 @@ export const api = {
     invoke<void>("adopt_report", { id, adoptedOn, today }),
   reopenReceipts: (id: number, date: string, reason: string, by: string) =>
     invoke<void>("reopen_receipts", { id, date, reason, by }),
+  issueAr: (receipt: number, vendor: string, date: string) =>
+    invoke<Issued>("issue_ar", { receipt, vendor, date }),
+  voidAr: (receipt: number, date: string, reason: string) =>
+    invoke<void>("void_ar", { receipt, date, reason }),
+
+  pettyCash: () => invoke<PettyCash>("get_petty_cash"),
+  fundPettyCash: (input: {
+    resolutionId: number;
+    date: string;
+    funds: Share[];
+    fromLocation: number | null;
+    reference: Text;
+  }) => invoke<number>("fund_petty_cash", { input }),
+  giveBackPettyCash: (input: {
+    date: string;
+    funds: Share[];
+    toLocation: number;
+    reference: Text;
+  }) => invoke<number>("give_back_petty_cash", { input }),
+  undoPettyCash: (id: number, date: string, reason: string, by: string) =>
+    invoke<void>("undo_petty_cash", { id, date, reason, by }),
+  setPettyCashReminder: (low: number | null) => invoke<void>("set_petty_cash_reminder", { low }),
+  issuePcv: (input: PettyVoucherInput, inCharge: InCharge) =>
+    invoke<Issued>("issue_pcv", { input, inCharge }),
+  voidPcv: (id: number, date: string, reason: string, by: string) =>
+    invoke<void>("void_pcv", { id, date, reason, by }),
+
+  checks: () => invoke<{ places: CheckedPlace[]; checks: Check[] }>("list_checks"),
+  checkSheet: (location: number, date: string) =>
+    invoke<CheckSheet>("check_sheet", { location, date }),
+  saveCheck: (input: {
+    locationId: number;
+    date: string;
+    found: number;
+    by: string;
+    note: Text;
+    pieces: [number, number][];
+    pending: number[];
+  }) => invoke<number>("save_check", { input }),
+  removeCheck: (id: number) => invoke<void>("remove_check", { id }),
+  recordBank: (input: {
+    locationId: number;
+    kind: BankKind;
+    fundId: number;
+    amount: number;
+    date: string;
+    reference: Text;
+  }) => invoke<number>("record_bank", { input }),
+
+  booklets: () => invoke<Booklets>("list_booklets"),
+  saveBooklet: (input: { id: number | null; firstNo: string; lastNo: string; startedOn: string }) =>
+    invoke<number>("save_booklet", { input }),
+  putAwayBooklet: (id: number, on: Text) => invoke<void>("put_away_booklet", { id, on }),
+  removeBooklet: (id: number) => invoke<void>("remove_booklet", { id }),
+
+  statements: (today: string) => invoke<Statements>("list_statements", { today }),
+  statement: (from: string, to: string) =>
+    invoke<{ from: string; to: string; cash: CashFlow; funds: FundMovement[] }>("get_statement", {
+      from,
+      to,
+    }),
+  meetingPeriod: (today: string) => invoke<Period>("meeting_period", { today }),
+  meetingReport: (from: string, to: string, today: string) =>
+    invoke<MeetingReport>("get_meeting_report", { from, to, today }),
+  issueMeetingReport: (
+    meeting: string,
+    from: string,
+    to: string,
+    date: string,
+    today: string,
+    inCharge: InCharge,
+  ) => invoke<Issued>("issue_meeting_report", { meeting, from, to, date, today, inCharge }),
+  issueStatement: (
+    kind: StatementKind,
+    from: string,
+    to: string,
+    date: string,
+    inCharge: InCharge,
+  ) => invoke<Issued>("issue_statement", { kind, from, to, date, inCharge }),
 
   checkUpdates: () => invoke<Update>("check_updates"),
+  /** Backs up the books, installs `version` and opens OrgFin again. */
+  installUpdate: (version: string, onProgress: (p: UpdateProgress) => void) =>
+    invoke<void>("install_update", { version, progress: new Channel(onProgress) }),
   openWeb: (url: string) => invoke<void>("open_web", { url }),
+  license: (name: License) => invoke<string>("read_license", { name }),
 
   backupStatus: () => invoke<BackupStatus>("backup_status"),
   suggestPassphrase: () => invoke<string>("suggest_passphrase"),

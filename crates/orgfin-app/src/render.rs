@@ -7,23 +7,35 @@ use rusqlite::Connection;
 use serde_json::{json, Value};
 use typst_as_lib::TypstEngine;
 use typst_layout::PagedDocument;
+use typst_pdf::PdfOptions;
 
 use crate::common::{internal, Res};
 use crate::store::Store;
 
 pub const PACK: &str = "jits-default";
-pub const PACK_VERSION: &str = "0.2.0";
+pub const PACK_VERSION: &str = "0.3.0";
 
 const LETTERHEAD: &str = include_str!("../templates/jits-default/letterhead.typ");
 const DV: &str = include_str!("../templates/jits-default/dv.typ");
 const LR: &str = include_str!("../templates/jits-default/lr.typ");
 const CRR: &str = include_str!("../templates/jits-default/crr.typ");
+const RER: &str = include_str!("../templates/jits-default/rer.typ");
+const AR: &str = include_str!("../templates/jits-default/ar.typ");
+const PCV: &str = include_str!("../templates/jits-default/pcv.typ");
 const MEMBERS: &str = include_str!("../templates/jits-default/members.typ");
 const PN: &str = include_str!("../templates/jits-default/pn.typ");
 const CLEARANCE: &str = include_str!("../templates/jits-default/clearance.typ");
 const STATEMENT: &str = include_str!("../templates/jits-default/statement.typ");
 const BALANCES: &str = include_str!("../templates/jits-default/balances.typ");
+const MEMBER_DATA: &str = include_str!("../templates/jits-default/member-data.typ");
+const NOTICE: &str = include_str!("../templates/jits-default/notice.typ");
 const SOC: &str = include_str!("../templates/jits-default/soc.typ");
+const CASHFLOW: &str = include_str!("../templates/jits-default/cashflow.typ");
+const MOVEMENT: &str = include_str!("../templates/jits-default/movement.typ");
+const PLAN: &str = include_str!("../templates/jits-default/plan.typ");
+const PACKET: &str = include_str!("../templates/jits-default/packet.typ");
+const MEETING: &str = include_str!("../templates/jits-default/meeting.typ");
+const TURNOVER: &str = include_str!("../templates/jits-default/turnover.typ");
 const RECOVERY: &str = include_str!("../templates/jits-default/recovery.typ");
 
 const FONTS: [&[u8]; 4] = [
@@ -36,8 +48,26 @@ const FONTS: [&[u8]; 4] = [
 /// Renders a document whose data holds a `letterhead`. Image ids become files
 /// the template can read.
 pub fn render(conn: &Connection, store: &Store, template: &str, data: &Value) -> Res<Vec<u8>> {
+    render_with(
+        conn,
+        store,
+        template,
+        data,
+        Vec::new(),
+        &PdfOptions::default(),
+    )
+}
+
+/// The same, with more files the template can read by name.
+pub(crate) fn render_with(
+    conn: &Connection,
+    store: &Store,
+    template: &str,
+    data: &Value,
+    mut files: Vec<(String, Vec<u8>)>,
+    options: &PdfOptions,
+) -> Res<Vec<u8>> {
     let mut data = data.clone();
-    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     if let Some(images) = data["letterhead"]["images"].as_object_mut() {
         for (slot, value) in images.iter_mut() {
             let Some(id) = value.as_i64() else { continue };
@@ -56,25 +86,41 @@ pub fn render(conn: &Connection, store: &Store, template: &str, data: &Value) ->
             files.push((name, bytes));
         }
     }
-    compile(template, &data, files)
+    compile(template, &data, files, options)
 }
 
 /// Renders a document that needs no stored files.
 pub fn render_plain(template: &str, data: &Value) -> Res<Vec<u8>> {
-    compile(template, data, Vec::new())
+    compile(template, data, Vec::new(), &PdfOptions::default())
 }
 
-fn compile(template: &str, data: &Value, mut files: Vec<(String, Vec<u8>)>) -> Res<Vec<u8>> {
+fn compile(
+    template: &str,
+    data: &Value,
+    mut files: Vec<(String, Vec<u8>)>,
+    options: &PdfOptions,
+) -> Res<Vec<u8>> {
     let main = match template {
         "dv" => DV,
         "lr" => LR,
         "crr" => CRR,
+        "rer" => RER,
+        "ar" => AR,
+        "pcv" => PCV,
         "members" => MEMBERS,
         "pn" => PN,
         "clearance" => CLEARANCE,
         "statement" => STATEMENT,
         "balances" => BALANCES,
+        "member-data" => MEMBER_DATA,
+        "notice" => NOTICE,
         "soc" => SOC,
+        "cashflow" => CASHFLOW,
+        "movement" => MOVEMENT,
+        "plan" => PLAN,
+        "packet" => PACKET,
+        "meeting" => MEETING,
+        "turnover" => TURNOVER,
         "recovery" => RECOVERY,
         other => return Err(internal(format!("no template named {other}"))),
     };
@@ -93,6 +139,6 @@ fn compile(template: &str, data: &Value, mut files: Vec<(String, Vec<u8>)>) -> R
         .compile()
         .output
         .map_err(|e| internal(format!("The document could not be laid out: {e}")))?;
-    typst_pdf::pdf(&doc, &typst_pdf::PdfOptions::default())
+    typst_pdf::pdf(&doc, options)
         .map_err(|e| internal(format!("The PDF could not be written: {e:?}")))
 }

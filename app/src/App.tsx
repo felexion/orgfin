@@ -15,40 +15,65 @@ import { Fragment, type ReactNode, useCallback, useEffect, useState } from "reac
 import { type Appearance, api, type Opened } from "./api";
 import { php } from "./money";
 import { Backup, RestoreModal } from "./pages/Backup";
+import { Booklets } from "./pages/Booklets";
+import { Calendar } from "./pages/Calendar";
 import { Clearance } from "./pages/Clearance";
+import { Counts } from "./pages/Counts";
 import { Enrollment } from "./pages/Enrollment";
 import { ExpensePage, Expenses } from "./pages/Expenses";
 import { Fines } from "./pages/Fines";
 import { Funds } from "./pages/Funds";
 import { Help } from "./pages/Help";
 import { Journal } from "./pages/Journal";
+import { BeforeSetup } from "./pages/Legal";
 import { LiquidationPage, Liquidations } from "./pages/Liquidation";
 import { Login } from "./pages/Login";
 import { Members } from "./pages/Members";
 import { Notes } from "./pages/Notes";
 import { Overview } from "./pages/Overview";
+import { PettyCash } from "./pages/PettyCash";
+import { Projects } from "./pages/Projects";
 import { Resolutions } from "./pages/Resolutions";
 import { Search } from "./pages/Search";
+import { Semesters } from "./pages/Semesters";
 import { Settings } from "./pages/Settings";
 import { Setup } from "./pages/Setup";
+import { Statements } from "./pages/Statements";
 import { Vouchers } from "./pages/Vouchers";
 import { TitleBar } from "./TitleBar";
 import { shades } from "./theme";
-import { Frame, Loaded, OrgLogo, semesterName, today, useSettings } from "./ui";
+import {
+  Frame,
+  Loaded,
+  OrgLogo,
+  semesterName,
+  showDate,
+  today,
+  useAction,
+  useClosed,
+  useSettings,
+} from "./ui";
 
 export type Page =
   | "overview"
+  | "calendar"
   | "funds"
   | "enrollment"
   | "members"
   | "fines"
   | "notes"
   | "clearance"
+  | "projects"
   | "resolutions"
   | "expenses"
   | "vouchers"
   | "liquidation"
+  | "petty"
   | "journal"
+  | "counts"
+  | "booklets"
+  | "statements"
+  | "semesters"
   | "backup"
   | "settings"
   | "help";
@@ -57,9 +82,15 @@ export type Go = (page: Page, id?: number, find?: string) => void;
 
 type Item = [page: Page, label: string, icon: string];
 
-/** The sidebar, part by part. The Overview stands alone on top. */
+/** The sidebar, part by part. What needs attention stands on top. */
 export const NAV: { part: string | null; items: Item[] }[] = [
-  { part: null, items: [["overview", "Overview", "M3 11l9-8 9 8M5 10v10h14V10"]] },
+  {
+    part: null,
+    items: [
+      ["overview", "Overview", "M3 11l9-8 9 8M5 10v10h14V10"],
+      ["calendar", "Calendar", "M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"],
+    ],
+  },
   {
     part: "Collections",
     items: [
@@ -81,10 +112,12 @@ export const NAV: { part: string | null; items: Item[] }[] = [
   {
     part: "Spending",
     items: [
+      ["projects", "Projects", "M4 6h10M4 12h16M4 18h7M18 4v4M12 16v4"],
       ["resolutions", "Resolutions", "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"],
       ["expenses", "Expenses", "M3 12h4l3-8 4 16 3-8h4"],
       ["vouchers", "Disbursement Vouchers", "M3 6h18v12H3zM7 10h6M7 14h4M16 14h2"],
       ["liquidation", "Liquidation Reports", "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6"],
+      ["petty", "Petty Cash", "M3 8h18v12H3zM8 8V4h8v4M3 13h7M14 13h7M10 11h4v4h-4z"],
     ],
   },
   {
@@ -92,6 +125,10 @@ export const NAV: { part: string | null; items: Item[] }[] = [
     items: [
       ["funds", "Funds", "M3 6h18v13H3zM3 10h18M7 15h3"],
       ["journal", "Income and deposits", "M12 3v14M6 11l6 6 6-6M4 21h16"],
+      ["counts", "Cash and passbook", "M4 5h16v14H4zM8 9h4M8 13h4M15 13l2 2 3-4"],
+      ["booklets", "Receipt booklets", "M7 3h12v15H7zM7 7H4v14h12v-3M10 8h6M10 12h6"],
+      ["statements", "Statements", "M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"],
+      ["semesters", "Semesters", "M5 4h14v17H5zM9 2v4M15 2v4M9 11h6M9 15h4"],
     ],
   },
   {
@@ -111,6 +148,17 @@ export const NAV: { part: string | null; items: Item[] }[] = [
     ],
   },
 ];
+
+/** What is about now has no place in a closed semester. */
+const NOW_ONLY: Page[] = ["calendar", "clearance", "backup", "settings"];
+
+/** The sidebar as it is for this semester. */
+export function useNav() {
+  const closed = useClosed();
+  return closed
+    ? NAV.map((n) => ({ ...n, items: n.items.filter(([page]) => !NOW_ONLY.includes(page)) }))
+    : NAV;
+}
 
 export function App() {
   const start = useQuery({ queryKey: ["start"], queryFn: api.start });
@@ -180,8 +228,10 @@ function Broken({ start }: { start: Opened }) {
 }
 
 function FirstRun() {
-  const [step, setStep] = useState<"choose" | "new" | "restore">("choose");
-  if (step === "new") return <Setup onBack={() => setStep("choose")} />;
+  const [step, setStep] = useState<"choose" | "read" | "new" | "restore">("choose");
+  if (step === "new") return <Setup onBack={() => setStep("read")} />;
+  if (step === "read")
+    return <BeforeSetup onBack={() => setStep("choose")} onNext={() => setStep("new")} />;
   return (
     <Container size="sm" py="xl">
       <Stack>
@@ -196,7 +246,7 @@ function FirstRun() {
           Keep your paper records beside it.
         </Alert>
         <Group>
-          <Button onClick={() => setStep("new")}>Set up a new organization</Button>
+          <Button onClick={() => setStep("read")}>Set up a new organization</Button>
           <Button variant="default" onClick={() => setStep("restore")}>
             Restore from a backup
           </Button>
@@ -208,6 +258,7 @@ function FirstRun() {
 }
 
 function Main({ start, version }: { start: Opened; version: string }) {
+  const closed = useClosed();
   const [{ page, id, find, visit }, setPlace] = useState<{
     page: Page;
     id: number | undefined;
@@ -237,21 +288,30 @@ function Main({ start, version }: { start: Opened; version: string }) {
   }, []);
   const pages: Record<Page, () => ReactNode> = {
     overview: () => <Overview go={go} hasPassphrase={start.hasPassphrase} />,
-    funds: () => <Funds />,
-    enrollment: () => <Enrollment session={id} go={go} />,
-    members: () => <Members find={find ?? ""} />,
-    fines: () => <Fines />,
-    notes: () => <Notes />,
+    calendar: () => <Calendar open={id} go={go} />,
+    funds: () => <Funds go={go} />,
+    enrollment: () => <Enrollment session={id} receipt={find} go={go} />,
+    members: () => <Members find={find ?? ""} go={go} />,
+    fines: () => <Fines open={id} receipt={find} />,
+    notes: () => <Notes open={id} receipt={find} />,
     clearance: () => <Clearance />,
-    resolutions: () => <Resolutions />,
+    projects: () => <Projects tab={find} />,
+    resolutions: () => <Resolutions open={id} go={go} />,
     expenses: () => (id === undefined ? <Expenses go={go} /> : <ExpensePage id={id} go={go} />),
     vouchers: () => <Vouchers go={go} />,
     liquidation: () =>
       id === undefined ? <Liquidations go={go} /> : <LiquidationPage id={id} go={go} />,
-    journal: () => <Journal go={go} />,
+    petty: () => <PettyCash open={id} go={go} />,
+    journal: () => <Journal key={find} go={go} find={find} />,
+    counts: () => <Counts />,
+    booklets: () => <Booklets />,
+    statements: () => <Statements kind={find} go={go} />,
+    semesters: () => (
+      <Semesters go={go} hasPassphrase={start.hasPassphrase} username={start.username} />
+    ),
     backup: () => <Backup hasPassphrase={start.hasPassphrase} />,
     settings: () => <Settings username={start.username} tab={find} />,
-    help: () => <Help version={version} page={find} />,
+    help: () => <Help version={version} page={find} hasPassphrase={start.hasPassphrase} go={go} />,
   };
   return (
     <Frame.Provider value={lock}>
@@ -265,11 +325,36 @@ function Main({ start, version }: { start: Opened; version: string }) {
         />
         {/* A new visit starts at the top of the page, with fresh state. */}
         <main className="main" key={visit}>
-          {pages[page]()}
+          <ClosedBar go={go} />
+          {pages[closed && NOW_ONLY.includes(page) ? "semesters" : page]()}
         </main>
       </div>
       {searching && <Search go={go} onClose={() => setSearching(false)} />}
     </Frame.Provider>
+  );
+}
+
+/** Says that a closed semester is shown, on every page of it. */
+function ClosedBar({ go }: { go: Go }) {
+  const settings = useSettings().data;
+  const { busy, run } = useAction();
+  if (!settings?.closed) return null;
+  return (
+    <div className="closed" role="status">
+      <span>
+        <b>{semesterName(settings)} is closed.</b> It ended on {showDate(settings.semester.endsOn)}.
+        You can read and print it, but not change it.
+      </span>
+      <Button
+        size="compact-sm"
+        loading={busy}
+        onClick={async () => {
+          if (await run(() => api.viewSemester(null))) go("overview");
+        }}
+      >
+        Back to the current semester
+      </Button>
+    </div>
   );
 }
 
@@ -287,6 +372,7 @@ function Side({
   onSearch: () => void;
 }) {
   const settings = useSettings().data;
+  const nav = useNav();
   const day = today();
   const overview = useQuery({ queryKey: ["overview", day], queryFn: () => api.overview(day) }).data;
   const held = (kind: string) =>
@@ -296,7 +382,11 @@ function Side({
   return (
     <aside className="side">
       {settings && (
-        <button type="button" className="org" onClick={() => go("settings")}>
+        <button
+          type="button"
+          className="org"
+          onClick={() => go(settings.closed ? "semesters" : "settings")}
+        >
           <OrgLogo name={settings.organization.name} />
           <span>
             <b>{settings.organization.name}</b>
@@ -308,7 +398,7 @@ function Side({
         Search <kbd>Ctrl+K</kbd>
       </button>
       <nav aria-label="Pages">
-        {NAV.map(({ part, items }) => (
+        {nav.map(({ part, items }) => (
           <Fragment key={part}>
             {part && <h2>{part}</h2>}
             {items.map(([key, label, icon]) => (

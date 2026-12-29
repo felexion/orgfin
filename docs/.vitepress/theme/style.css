@@ -99,3 +99,14 @@
 .VPFeature {
   border-color: var(--vp-c-divider) !important;
 }
+/* The diagram pages use the whole width, and their text stays narrow. */
+@media (min-width: 960px) {
+  .diagrams .VPDoc .container,
+  .diagrams .VPDoc .content,
+  .diagrams .VPDoc .content-container {
+    max-width: 1180px !important;
+  }
+}
+.diagrams .vp-doc :is(p, ul, ol) {
+  max-width: 720px;
+}

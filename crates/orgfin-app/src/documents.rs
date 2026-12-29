@@ -60,6 +60,9 @@ pub fn issue_dv(
         |r| r.get(0),
     )?;
     check_order("The resolution's adoption", &adopted, "The DV date", date)?;
+    if let Some(last) = x.receipts.iter().map(|r| r.date.as_str()).max() {
+        check_order("The last receipt", last, "The DV date", date)?;
+    }
 
     let replaces: Option<i64> = tx
         .query_row(
@@ -94,10 +97,19 @@ fn template(doc_type: &str) -> Res<&'static str> {
         "DV" => Ok("dv"),
         "LR" => Ok("lr"),
         "CRR" => Ok("crr"),
+        "RER" => Ok("rer"),
+        "AR" => Ok("ar"),
+        "PCV" => Ok("pcv"),
         "PN" | "PNF" => Ok("pn"),
         "FC" => Ok("clearance"),
         "SA" => Ok("statement"),
         "SOC" => Ok("soc"),
+        "SCF" => Ok("cashflow"),
+        "FM" => Ok("movement"),
+        "DP" => Ok("plan"),
+        "MR" => Ok("meeting"),
+        "MPN" => Ok("notice"),
+        "TR" => Ok("turnover"),
         other => Err(internal(format!("no template for {other}"))),
     }
 }
@@ -246,6 +258,9 @@ fn dv_data(
     if let Some(r) = &x.resolution {
         reference.push(format!("Resolution No. {r}, s. {ay_label}"));
     }
+    if let Some(dv) = &x.parent_dv {
+        reference.push(format!("Additional to DV No. {dv}"));
+    }
     let lines: Vec<Value> = x
         .lines
         .iter()
@@ -272,6 +287,7 @@ fn dv_data(
     let receipt_days: i64 = conn.query_row("SELECT receipt_due_days FROM org", [], |r| r.get(0))?;
     Ok(json!({
         "draft": false,
+        "kind": x.kind,
         "number": number,
         "date": long_date(date),
         "fundSource": match x.shares.as_slice() {

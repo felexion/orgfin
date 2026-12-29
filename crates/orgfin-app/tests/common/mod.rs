@@ -64,16 +64,19 @@ pub fn setup_input() -> SetupInput {
             contingency_bp: 1000,
             receipt_due_days: 7,
             liquidation_due_days: 15,
+            privacy_contact: None,
+            retention_years: None,
         },
+        courses: vec![],
         academic_year: AcademicYear {
             label: "2026-2027".into(),
             starts_on: "2026-08-01".into(),
-            ends_on: "2027-07-31".into(),
+            ends_on: Some("2027-07-31".into()),
         },
         semester: SemesterInput {
             term: "1".into(),
             starts_on: "2026-08-10".into(),
-            ends_on: "2026-12-18".into(),
+            ends_on: Some("2026-12-18".into()),
             enrollment_ends_on: Some("2026-08-31".into()),
         },
         officers: vec![
@@ -99,11 +102,15 @@ pub fn setup_input() -> SetupInput {
 }
 
 pub fn app() -> App {
+    app_with(&setup_input())
+}
+
+pub fn app_with(input: &SetupInput) -> App {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::new(dir.path());
     let mut conn = store.open().unwrap();
     assert!(!settings::is_configured(&conn).unwrap());
-    settings::setup(&mut conn, &setup_input()).unwrap();
+    settings::setup(&mut conn, input).unwrap();
     let s = settings::settings(&conn).unwrap();
     App {
         _dir: dir,

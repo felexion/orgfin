@@ -8,9 +8,14 @@
 //! transaction.
 
 pub mod backup;
+pub mod booklets;
+pub mod budgets;
+pub mod calendar;
 pub mod cash;
+pub mod checks;
 pub mod clearance;
 pub mod common;
+pub mod courses;
 pub mod documents;
 pub mod enrollment;
 pub mod expenses;
@@ -19,16 +24,25 @@ pub mod fines;
 pub mod fines_import;
 pub mod liquidation;
 pub mod lock;
+pub mod meeting;
 pub mod membership;
 pub mod notes;
 pub mod notes_import;
 pub mod overview;
+pub mod packet;
+pub mod papers;
+pub mod petty;
+pub mod plan;
+pub mod privacy;
 pub mod render;
 pub mod resolutions;
+pub mod semesters;
 pub mod settings;
 pub mod soc;
+pub mod statements;
 pub mod store;
 pub mod text;
+pub mod turnover;
 mod workbook;
 
 pub use common::{AppError, Res};

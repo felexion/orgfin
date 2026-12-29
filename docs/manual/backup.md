@@ -14,7 +14,7 @@ The books are only on your computer. If it breaks or is lost, a backup is the on
 5. Delete the PDF.
 
 ::: danger
-Nobody can open a backup without its passphrase, including the people who make OrgFin.
+A backup opens only with its passphrase. If you lose both the passphrase and the Windows account where you set it, nobody can open the backups, including the people who make OrgFin.
 :::
 
 ## Save a backup
@@ -25,7 +25,7 @@ Save one every week, and after any day with many entries. Keep it on a USB drive
 
 ## Automatic backups
 
-OrgFin makes a backup when an enrollment session ends, before every restore, and before a new version changes the books. It keeps the last 10. Click **Open the folder** to see them.
+OrgFin makes a backup when an enrollment session ends, before a [semester closes](/manual/semesters), before every restore, before an update is installed, and before a new version changes the books. It keeps the last 10, and every one made before a semester closed. Click **Open the folder** to see them.
 
 They are on the same computer, so they do not replace the ones you save elsewhere.
 
@@ -45,10 +45,18 @@ Click **Change the passphrase**, then give the Adviser a new recovery sheet. Bac
 
 ## Hand over to the next Treasurer
 
-1. Save a backup.
-2. Give the file to the next Treasurer in person.
-3. They install OrgFin, create their own sign-in and restore the backup.
-4. Give them the passphrase separately from the file.
-5. They set a new passphrase and update the officers in [Settings](/manual/settings#officers).
+When the school year ends, use [Turn over to new officers](/manual/semesters#turn-over-to-new-officers). It moves the money, prints the report and leads you through the passphrase, the sign-in and the backup.
 
-This version cannot start a new school year in the same books yet.
+If the Treasurer changes in the middle of a school year, change the name in [Settings](/manual/settings#officers). The new Treasurer then changes the passphrase and the sign-in, and saves a backup.
+
+## Move the books to another computer
+
+1. Save a backup, and give the file and its passphrase to the new Treasurer. Give them separately.
+2. The new Treasurer installs OrgFin on the other computer, creates a sign-in and restores the backup.
+3. Compare the balances on both computers.
+4. The new Treasurer sets the backup passphrase on that computer.
+5. Delete the books, the backups and the saved passphrase from the old computer. The [privacy notice](/legal/privacy#removing-what-is-stored) says where they are.
+
+::: warning
+From then on, record only on the new computer. Books on two computers can't be joined again.
+:::

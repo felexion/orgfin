@@ -25,22 +25,41 @@ import {
   type ReceiptRow,
 } from "../api";
 import { php, sum } from "../money";
-import { Chip, Empty, Loaded, Money, PageTitle, Panel, Stats, showDate } from "../ui";
-import { cell, matching, windowOf } from "./attendance";
-import { YEARS } from "./Enrollment";
+import {
+  Chip,
+  CourseFilter,
+  Empty,
+  Loaded,
+  Money,
+  PageTitle,
+  Panel,
+  Stats,
+  showDate,
+  showRow,
+  useClosed,
+  useSorted,
+} from "../ui";
+import { cell, MEMBER_ORDER, matching, windowOf } from "./attendance";
 import { Attendance } from "./FinesAttendance";
 import { EventModal, MemberFinesModal, UndoPaymentModal } from "./FinesForms";
 import { FinesImport } from "./FinesImport";
-import { WriteModal } from "./NotesForms";
+import { WriteModal, yearOf } from "./NotesForms";
 
 export const useFines = () => useQuery({ queryKey: ["fines"], queryFn: api.fines });
 
 /** Rows drawn before someone asks for the rest. */
 export const FIRST_ROWS = 100;
 
-export function Fines() {
+/** `open` is an event to show, and `receipt` a number to point out. */
+export function Fines({
+  open: first,
+  receipt,
+}: {
+  open: number | undefined;
+  receipt: string | undefined;
+}) {
   const query = useFines();
-  const [event, setEvent] = useState<number | null>(null);
+  const [event, setEvent] = useState<number | null>(first ?? null);
   const [file, setFile] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const recording = query.data?.events.find((e) => e.id === event);
@@ -71,7 +90,9 @@ export function Fines() {
         </Button>
         <Button onClick={() => setAdding(true)}>Add an event</Button>
       </PageTitle>
-      <Loaded query={query}>{(sheet) => <Home sheet={sheet} onEvent={setEvent} />}</Loaded>
+      <Loaded query={query}>
+        {(sheet) => <Home sheet={sheet} find={receipt} onEvent={setEvent} />}
+      </Loaded>
       {adding && (
         <EventModal edit={null} onClose={() => setAdding(false)} onSaved={(id) => setEvent(id)} />
       )}
@@ -79,13 +100,23 @@ export function Fines() {
   );
 }
 
-function Home({ sheet, onEvent }: { sheet: FinesSheet; onEvent: (id: number) => void }) {
+function Home({
+  sheet,
+  find,
+  onEvent,
+}: {
+  sheet: FinesSheet;
+  find: string | undefined;
+  onEvent: (id: number) => void;
+}) {
   const [member, setMember] = useState<number | null>(null);
+  const [debtor, setDebtor] = useState<number | null>(null);
   const [undoing, setUndoing] = useState<number | null>(null);
   const [promise, setPromise] = useState<{ member: number; fines: number[] } | null>(null);
   const charged = sum(sheet.rows.map((r) => r.charged));
   const paid = sum(sheet.rows.map((r) => r.paid));
   const row = sheet.rows.find((r) => r.memberId === member);
+  const old = sheet.earlier.rows.find((r) => r.memberId === debtor);
   const receipt = sheet.receipts.find((r) => r.entryId === undoing);
   return (
     <Stack gap="md">
@@ -97,9 +128,12 @@ function Home({ sheet, onEvent }: { sheet: FinesSheet; onEvent: (id: number) => 
           ["Students who owe", sheet.rows.filter((r) => r.charged > r.paid).length],
         ]}
       />
-      <Tabs defaultValue="sheet" keepMounted={false}>
+      <Tabs defaultValue={find ? "receipts" : "sheet"} keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="sheet">Sheet</Tabs.Tab>
+          {sheet.earlier.rows.length > 0 && (
+            <Tabs.Tab value="earlier">Earlier semesters ({sheet.earlier.rows.length})</Tabs.Tab>
+          )}
           <Tabs.Tab value="receipts">Receipts</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="sheet">
@@ -114,11 +148,15 @@ function Home({ sheet, onEvent }: { sheet: FinesSheet; onEvent: (id: number) => 
             <Sheet sheet={sheet} onEvent={onEvent} onMember={setMember} />
           )}
         </Tabs.Panel>
+        <Tabs.Panel value="earlier">
+          <Earlier sheet={sheet} onMember={setDebtor} />
+        </Tabs.Panel>
         <Tabs.Panel value="receipts">
           <FinesReceipts
             title="Receipts for fines"
             empty="No fine has been paid yet."
             rows={sheet.receipts}
+            find={find}
             onUndo={setUndoing}
           />
         </Tabs.Panel>
@@ -135,6 +173,18 @@ function Home({ sheet, onEvent }: { sheet: FinesSheet; onEvent: (id: number) => 
           onClose={() => setMember(null)}
         />
       )}
+      {old && (
+        <MemberFinesModal
+          row={old}
+          events={sheet.earlier.events}
+          nextReceiptNo={sheet.nextReceiptNo}
+          onNote={(fines) => {
+            setPromise({ member: old.memberId, fines });
+            setDebtor(null);
+          }}
+          onClose={() => setDebtor(null)}
+        />
+      )}
       {promise && <WriteModal {...promise} onClose={() => setPromise(null)} />}
       {receipt && (
         <UndoPaymentModal
@@ -148,6 +198,61 @@ function Home({ sheet, onEvent }: { sheet: FinesSheet; onEvent: (id: number) => 
   );
 }
 
+/** Fines that closed semesters left unpaid. What is collected goes to this semester's Fines Fund. */
+function Earlier({ sheet, onMember }: { sheet: FinesSheet; onMember: (id: number) => void }) {
+  const { events, rows } = sheet.earlier;
+  return (
+    <Panel
+      title="Still owed from earlier semesters"
+      note={php(sum(rows.map((r) => r.charged - r.paid)))}
+    >
+      <Table>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Student</Table.Th>
+            <Table.Th>Events</Table.Th>
+            <Table.Th ta="right">Still owed</Table.Th>
+            <Table.Th />
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {rows.length === 0 && <Empty columns={4}>Nothing is left from earlier semesters.</Empty>}
+          {rows.map((r) => (
+            <Table.Tr key={r.memberId}>
+              <Table.Td>
+                {r.name}
+                <Text size="xs" c="dimmed">
+                  {yearOf(r)}
+                </Text>
+              </Table.Td>
+              <Table.Td>
+                {r.marks.map((m) => (
+                  <Text size="sm" key={m.fineId}>
+                    {events.find((e) => e.id === m.eventId)?.name}
+                  </Text>
+                ))}
+              </Table.Td>
+              <Table.Td ta="right">
+                <Money value={r.charged - r.paid} fw={600} />
+              </Table.Td>
+              <Table.Td ta="right">
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  aria-label={`Earlier fines of ${r.name}`}
+                  onClick={() => onMember(r.memberId)}
+                >
+                  Collect
+                </Button>
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Panel>
+  );
+}
+
 function Sheet({
   sheet,
   onEvent,
@@ -157,6 +262,7 @@ function Sheet({
   onEvent: (id: number) => void;
   onMember: (id: number) => void;
 }) {
+  const closed = useClosed();
   const { width } = useViewportSize();
   const [typed, setTyped] = useState("");
   const [who, setWho] = useState("all");
@@ -167,18 +273,29 @@ function Sheet({
   const fit = width > 0 && width < 1180 ? 2 : 4;
   const { from, to } = windowOf(sheet.events.length, fit, back);
   const events = sheet.events.slice(from, to);
-  const rows = matching(sheet.rows, filter).filter((r) => who === "all" || r.charged > r.paid);
+  const [course, setCourse] = useState("");
+  const order = useSorted("fines", {
+    ...MEMBER_ORDER,
+    total: (r: FinesRow) => r.charged,
+    owed: (r: FinesRow) => r.charged - r.paid,
+  });
+  const rows = order.rows(
+    matching(sheet.rows, filter).filter(
+      (r) => (who === "all" || r.charged > r.paid) && (!course || r.course === course),
+    ),
+  );
   const listed = all ? rows : rows.slice(0, FIRST_ROWS);
   return (
     <Stack gap="sm">
       <Group wrap="nowrap">
         <TextInput
           style={{ flex: 1 }}
-          placeholder="Find by name, student ID or year"
+          placeholder="Find by name, student ID, course or year"
           aria-label="Find students"
           value={typed}
           onChange={(e) => setTyped(e.currentTarget.value)}
         />
+        <CourseFilter value={course} onChange={setCourse} />
         <SegmentedControl
           aria-label="Which students"
           data={[
@@ -214,6 +331,8 @@ function Sheet({
                 Later events
               </Button>
             </Group>
+          ) : closed ? (
+            "choose an event to see attendance"
           ) : (
             "choose an event to record attendance"
           )
@@ -234,7 +353,10 @@ function Sheet({
           </colgroup>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th rowSpan={2}>Student</Table.Th>
+              {order.head(
+                { name: "Student", id: "ID", course: "Course", year: "Year" },
+                { rowSpan: 2 },
+              )}
               {events.map((e) => (
                 <Table.Th key={e.id} colSpan={2} className="event">
                   <button type="button" className="link" onClick={() => onEvent(e.id)}>
@@ -243,12 +365,8 @@ function Sheet({
                   <small>{showDate(e.date)}</small>
                 </Table.Th>
               ))}
-              <Table.Th rowSpan={2} ta="right">
-                Total
-              </Table.Th>
-              <Table.Th rowSpan={2} ta="right">
-                Still owed
-              </Table.Th>
+              {order.head({ total: "Total" }, { rowSpan: 2, ta: "right" })}
+              {order.head({ owed: "Still owed" }, { rowSpan: 2, ta: "right" })}
               <Table.Th rowSpan={2} />
             </Table.Tr>
             <Table.Tr>
@@ -275,7 +393,7 @@ function Sheet({
                 <Table.Td>
                   {r.name}
                   <Text size="xs" c="dimmed">
-                    {[r.studentId, YEARS[r.yearLevel ?? ""]].filter(Boolean).join(", ")}
+                    {yearOf(r)}
                   </Text>
                 </Table.Td>
                 {events.flatMap((e) => cells(e, r))}
@@ -293,7 +411,7 @@ function Sheet({
                       aria-label={`Fines of ${r.name}`}
                       onClick={() => onMember(r.memberId)}
                     >
-                      {collectable(r) ? "Collect" : "See"}
+                      {collectable(r) && !closed ? "Collect" : "See"}
                     </Button>
                   )}
                 </Table.Td>
@@ -370,13 +488,17 @@ export function FinesReceipts({
   title,
   empty,
   rows,
+  find,
   onUndo,
 }: {
   title: string;
   empty: string;
   rows: ReceiptRow[];
+  /** A receipt number to point out. */
+  find: string | undefined;
   onUndo: (entry: number) => void;
 }) {
+  const closed = useClosed();
   return (
     <Panel title={title} note="newest first">
       <Table>
@@ -392,7 +514,11 @@ export function FinesReceipts({
         <Table.Tbody>
           {rows.length === 0 && <Empty columns={5}>{empty}</Empty>}
           {rows.map((r) => (
-            <Table.Tr key={r.entryId}>
+            <Table.Tr
+              key={r.entryId}
+              data-found={r.receiptNo === find}
+              ref={r.receiptNo === find ? showRow : undefined}
+            >
               <Table.Td className="num">{r.receiptNo}</Table.Td>
               <Table.Td style={{ whiteSpace: "nowrap" }}>{showDate(r.date)}</Table.Td>
               <Table.Td>
@@ -406,7 +532,7 @@ export function FinesReceipts({
                 <Money value={r.amount} />
               </Table.Td>
               <Table.Td ta="right">
-                {r.status !== "reversed" && (
+                {r.status !== "reversed" && !closed && (
                   <Button
                     size="compact-xs"
                     variant="subtle"

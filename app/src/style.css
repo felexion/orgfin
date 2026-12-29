@@ -291,6 +291,31 @@ kbd {
 .main > *:not(.top) {
   max-width: 1160px;
 }
+.closed {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 16px 0 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--warn);
+  font-size: 14px;
+}
+.checks > div {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.checks > div:last-child {
+  border-bottom: 0;
+}
+.checks .chip {
+  min-width: 82px;
+  text-align: center;
+}
 .top {
   position: sticky;
   top: 0;
@@ -555,6 +580,9 @@ kbd {
   margin: 0 0 6px;
   font-size: 15px;
 }
+.manual nav button + h2 {
+  margin-top: 18px;
+}
 .manual nav button {
   padding: 6px 10px;
   border: 0;
@@ -711,4 +739,98 @@ kbd {
 .mark:disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+/* A heading that sorts its list */
+.sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.sort:hover {
+  text-decoration: underline;
+}
+th .or {
+  font-weight: 400;
+}
+
+/* The row the search led to */
+tr[data-found="true"] {
+  background: var(--panel2);
+}
+
+/* A license, as its file has it */
+pre.license {
+  margin: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+/* The calendar by month */
+.month {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  background: var(--panel);
+}
+.month th {
+  padding: 6px 8px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.month td {
+  height: 92px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  vertical-align: top;
+}
+.month .day {
+  display: inline-block;
+  min-width: 24px;
+  padding: 1px 4px;
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: center;
+}
+.month .other .day {
+  color: var(--muted);
+}
+.month [aria-current="date"] .day {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.month .due {
+  display: block;
+  width: 100%;
+  margin-top: 3px;
+  padding: 2px 5px;
+  overflow: hidden;
+  border: 0;
+  border-left: 3px solid var(--accent);
+  background: var(--panel2);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.month .due:hover {
+  text-decoration: underline;
+}
+.month .due.late {
+  border-left-color: var(--bad);
 }

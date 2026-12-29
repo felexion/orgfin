@@ -32,6 +32,9 @@ const DATABASE: &str = "database.sqlite";
 const MANIFEST: &str = "manifest.json";
 /// Automatic backups kept in the data folder.
 const KEEP: usize = 10;
+/// Made before a semester closes. Only this one can bring it back, so it is
+/// never removed.
+pub const BEFORE_CLOSING: &str = "before-closing";
 /// scrypt cost, 2^18: about a second on an ordinary laptop. Fixed instead of
 /// measured, so a backup made on a fast machine opens on a slow one.
 const WORK_FACTOR: u8 = 18;
@@ -46,7 +49,8 @@ pub struct Manifest {
     pub app_version: String,
     pub schema_version: usize,
     pub organization: String,
-    /// `manual`, `session-end`, `before-restore` or `before-migration`.
+    /// `manual`, `session-end`, `before-closing`, `before-restore` or
+    /// `before-migration`.
     pub kind: String,
     pub created_at: String,
     /// Path inside the backup to SHA-256.
@@ -173,7 +177,8 @@ pub fn create(
     })
 }
 
-/// A backup into the data folder's own `backups`, keeping the newest ones.
+/// A backup into the data folder's own `backups`, keeping the newest ones and
+/// those made before a semester closed.
 pub fn create_automatic(
     conn: &Connection,
     store: &Store,
@@ -190,7 +195,10 @@ pub fn create_automatic(
     )?;
     let mut old: Vec<(std::time::SystemTime, PathBuf)> = fs::read_dir(store.backups())?
         .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "orgfin"))
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.ends_with(".orgfin") && !name.contains(BEFORE_CLOSING)
+        })
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
         .collect();
     old.sort();
@@ -493,12 +501,14 @@ fn swap(store: &Store, staging: &Store) -> Res<Connection> {
 
 /// Opens the store, first backing up a database that an older version wrote
 /// and this one is about to migrate. Without a saved passphrase the copy is a
-/// plain database in the same private folder.
+/// plain database in the same private folder. If the update of the books fails
+/// partway, they are put back as they were.
 pub fn open_with_migration_backup(store: &Store, passphrase: Option<&str>) -> Res<Connection> {
     if let Some(v) = store.schema_on_disk()? {
         if v > 0 && v < orgfin_db::SCHEMA_VERSION {
             fs::create_dir_all(store.backups())?;
             let old = Connection::open(store.database())?;
+            let before = snapshot(&old, store)?;
             match passphrase {
                 Some(p) => {
                     create_automatic(&old, store, p, "before-migration")?;
@@ -507,9 +517,21 @@ pub fn open_with_migration_backup(store: &Store, passphrase: Option<&str>) -> Re
                     let to = store
                         .backups()
                         .join(format!("before-migration-v{v}.sqlite"));
-                    write_new(&to, &snapshot(&old, store)?)?;
+                    // A copy from an earlier try is the same books.
+                    if !to.exists() {
+                        write_new(&to, &before)?;
+                    }
                 }
             }
+            drop(old);
+            return store.open().or_else(|e| {
+                remove_database(&store.database())?;
+                write_new(&store.database(), &before)?;
+                Err(rule(format!(
+                    "This version could not update the books, so they were put back as they were. Nothing is lost. Install the version you had before, and report this: {}",
+                    e.message
+                )))
+            });
         }
     }
     store.open()

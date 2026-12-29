@@ -5,13 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vitepress dev",
-    "build": "vitepress build",
-    "preview": "vitepress preview"
+    "build": "node scripts/entities.mjs --check && vitepress build",
+    "preview": "vitepress preview",
+    "entities": "node scripts/entities.mjs"
   },
   "devDependencies": {
     "@fontsource/geist": "^5.3.1",
     "@fontsource/geist-mono": "^5.3.1",
     "@fontsource/geist-serif": "^5.2.2",
+    "mermaid": "^13.0.0",
     "vitepress": "^1.6.4",
     "vue": "^3.5.48"
   }

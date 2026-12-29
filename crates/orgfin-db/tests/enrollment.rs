@@ -38,7 +38,6 @@ fn enroll(
         optional,
         session,
         Some("2"),
-        Some("Networks"),
         "2026-08-12",
     )
     .unwrap()

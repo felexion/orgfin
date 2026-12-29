@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::common::{
-    audit, check_order, clean, now, open_semester, parse_date, required, rule, Res,
+    audit, check_order, clean, internal, now, open_semester, parse_date, required, rule, Res,
 };
+use crate::courses::{self, Course, CourseInput};
 use crate::store::{read_image, Store};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,6 +24,10 @@ pub struct Organization {
     pub contingency_bp: i64,
     pub receipt_due_days: i64,
     pub liquidation_due_days: i64,
+    /// Who members ask about their data, as the privacy notice prints it.
+    pub privacy_contact: Option<String>,
+    /// How long a member's details are kept after their last record.
+    pub retention_years: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -31,7 +36,8 @@ pub struct AcademicYear {
     /// `2026-2027`; the code `2627` is taken from it.
     pub label: String,
     pub starts_on: String,
-    pub ends_on: String,
+    /// Planned, if it is known.
+    pub ends_on: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,7 +45,8 @@ pub struct AcademicYear {
 pub struct SemesterInput {
     pub term: String,
     pub starts_on: String,
-    pub ends_on: String,
+    /// Planned, if it is known. Of a closed semester, the day it closed.
+    pub ends_on: Option<String>,
     pub enrollment_ends_on: Option<String>,
 }
 
@@ -84,6 +91,7 @@ pub struct PageSetup {
 #[serde(rename_all = "camelCase")]
 pub struct SetupInput {
     pub organization: Organization,
+    pub courses: Vec<CourseInput>,
     pub academic_year: AcademicYear,
     pub semester: SemesterInput,
     pub officers: Vec<Officer>,
@@ -165,6 +173,9 @@ fn check_organization(o: &Organization) -> Res<()> {
     if o.receipt_due_days < 0 || o.liquidation_due_days < 0 {
         return Err(rule("Deadlines can't be negative."));
     }
+    if o.retention_years.is_some_and(|y| !(0..=50).contains(&y)) {
+        return Err(rule("Keep members' details for 0 to 50 years."));
+    }
     Ok(())
 }
 
@@ -208,6 +219,43 @@ fn year_code(label: &str) -> Res<String> {
     Ok(format!("{}{}", &a[2..], &b[2..]))
 }
 
+/// Checks when a year or semester starts and, if it is known, ends. Returns the end.
+fn check_days(what: &str, starts_on: &str, ends_on: &Option<String>) -> Res<Option<String>> {
+    let start = format!("{what}'s start");
+    parse_date(&start, starts_on)?;
+    let end = clean(ends_on);
+    if let Some(end) = &end {
+        check_order(&start, starts_on, &format!("{what}'s end"), end)?;
+        if end == starts_on {
+            return Err(rule(
+                "A year or semester can't start and end on the same day.",
+            ));
+        }
+    }
+    Ok(end)
+}
+
+/// Checks an academic year and returns its code and its planned end.
+pub(crate) fn check_year(y: &AcademicYear) -> Res<(String, Option<String>)> {
+    let code = year_code(y.label.trim())?;
+    let end = check_days("The academic year", &y.starts_on, &y.ends_on)?;
+    Ok((code, end))
+}
+
+/// Checks a semester's term and dates. Returns its planned end and when
+/// enrollment ends.
+pub(crate) fn check_semester(s: &SemesterInput) -> Res<(Option<String>, Option<String>)> {
+    if !["1", "2", "summer"].contains(&s.term.as_str()) {
+        return Err(rule("Choose the 1st semester, 2nd semester or summer."));
+    }
+    let end = check_days("The semester", &s.starts_on, &s.ends_on)?;
+    let enrollment_ends = clean(&s.enrollment_ends_on);
+    if let Some(d) = &enrollment_ends {
+        parse_date("The end of enrollment", d)?;
+    }
+    Ok((end, enrollment_ends))
+}
+
 /// Sets up the whole organization in one transaction: profile, academic year,
 /// an open semester, officers, funds, locations, income categories, paper.
 pub fn setup(conn: &mut Connection, input: &SetupInput) -> Res<()> {
@@ -219,32 +267,9 @@ pub fn setup(conn: &mut Connection, input: &SetupInput) -> Res<()> {
     check_organization(o)?;
     let y = &input.academic_year;
     let label = y.label.trim();
-    let code = year_code(label)?;
+    let (code, year_end) = check_year(y)?;
     let s = &input.semester;
-    check_order(
-        "The academic year's start",
-        &y.starts_on,
-        "The academic year's end",
-        &y.ends_on,
-    )?;
-    check_order(
-        "The semester's start",
-        &s.starts_on,
-        "The semester's end",
-        &s.ends_on,
-    )?;
-    if y.starts_on == y.ends_on || s.starts_on == s.ends_on {
-        return Err(rule(
-            "A year or semester can't start and end on the same day.",
-        ));
-    }
-    let enrollment_ends = clean(&s.enrollment_ends_on);
-    if let Some(d) = &enrollment_ends {
-        parse_date("The end of enrollment", d)?;
-    }
-    if !["1", "2", "summer"].contains(&s.term.as_str()) {
-        return Err(rule("Choose the 1st semester, 2nd semester or summer."));
-    }
+    let (end, enrollment_ends) = check_semester(s)?;
     for role in ["treasurer", "president", "adviser"] {
         if !input
             .officers
@@ -282,15 +307,21 @@ pub fn setup(conn: &mut Connection, input: &SetupInput) -> Res<()> {
     )?;
     tx.execute(
         "INSERT INTO academic_year (code, label, starts_on, ends_on) VALUES (?1, ?2, ?3, ?4)",
-        params![code, label, y.starts_on, y.ends_on],
+        params![code, label, y.starts_on, year_end],
     )?;
     let ay = tx.last_insert_rowid();
     tx.execute(
         "INSERT INTO semester (academic_year_id, term, starts_on, ends_on, enrollment_ends_on, status)
          VALUES (?1, ?2, ?3, ?4, ?5, 'open')",
-        params![ay, s.term, s.starts_on, s.ends_on, enrollment_ends],
+        params![ay, s.term, s.starts_on, end, enrollment_ends],
     )?;
     let sem = tx.last_insert_rowid();
+    if o.retention_years.is_some() || clean(&o.privacy_contact).is_some() {
+        write_privacy(&tx, o)?;
+    }
+    if !input.courses.is_empty() {
+        courses::write(&tx, &input.courses)?;
+    }
     write_officers(&tx, ay, &input.officers)?;
     for (i, f) in input.funds.iter().enumerate() {
         insert_fund(&tx, sem, f, i as i64)?;
@@ -311,7 +342,15 @@ pub fn setup(conn: &mut Connection, input: &SetupInput) -> Res<()> {
     Ok(())
 }
 
-fn write_officers(conn: &Connection, ay: i64, officers: &[Officer]) -> Res<()> {
+fn write_privacy(conn: &Connection, o: &Organization) -> Res<()> {
+    conn.execute(
+        "UPDATE org SET privacy_contact = ?1, retention_years = ?2",
+        params![clean(&o.privacy_contact), o.retention_years],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn write_officers(conn: &Connection, ay: i64, officers: &[Officer]) -> Res<()> {
     for f in officers {
         let known: bool = conn.query_row(
             "SELECT EXISTS (SELECT 1 FROM officer_role WHERE key = ?1)",
@@ -371,6 +410,33 @@ fn insert_fund(conn: &Connection, sem: i64, f: &FundInput, order: i64) -> Res<i6
         params![sem, template, code, name, f.role, f.restricted, order],
     )?;
     Ok(conn.last_insert_rowid())
+}
+
+/// Leftovers go into the fund with this role, so a semester that follows
+/// another needs it even when setup left it out.
+pub(crate) fn ensure_fund(conn: &Connection, sem: i64, role: &str) -> Res<()> {
+    let there: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM fund WHERE semester_id = ?1 AND role = ?2)",
+        params![sem, role],
+        |r| r.get(0),
+    )?;
+    if there {
+        return Ok(());
+    }
+    let mut fund = default_funds()
+        .into_iter()
+        .find(|f| f.role.as_deref() == Some(role))
+        .ok_or_else(|| internal("no default fund for leftovers"))?;
+    let taken: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM fund_template WHERE code = ?1)",
+        [&fund.code],
+        |r| r.get(0),
+    )?;
+    if taken {
+        fund.code.push_str("_LEFT");
+    }
+    insert_fund(conn, sem, &fund, 0)?;
+    Ok(())
 }
 
 fn insert_location(conn: &Connection, l: &LocationInput, order: i64) -> Res<i64> {
@@ -472,8 +538,11 @@ pub struct Images {
 pub struct Settings {
     pub appearance: Appearance,
     pub organization: Organization,
+    pub courses: Vec<Course>,
     pub academic_year: AcademicYear,
     pub semester: SemesterInput,
+    /// A closed semester is shown, so nothing can change.
+    pub closed: bool,
     pub officers: Vec<OfficerRow>,
     pub funds: Vec<Fund>,
     pub locations: Vec<Location>,
@@ -488,7 +557,7 @@ pub fn settings(conn: &Connection) -> Res<Settings> {
     let sem = open_semester(conn)?;
     let organization = conn.query_row(
         "SELECT name, short_code, parent_unit, institution, contact, contingency_bp, receipt_due_days,
-                liquidation_due_days FROM org",
+                liquidation_due_days, privacy_contact, retention_years FROM org",
         [],
         |r| {
             Ok(Organization {
@@ -500,12 +569,16 @@ pub fn settings(conn: &Connection) -> Res<Settings> {
                 contingency_bp: r.get(5)?,
                 receipt_due_days: r.get(6)?,
                 liquidation_due_days: r.get(7)?,
+                privacy_contact: r.get(8)?,
+                retention_years: r.get(9)?,
             })
         },
     )?;
     let (academic_year, semester) = conn.query_row(
-        "SELECT y.label, y.starts_on, y.ends_on, s.term, s.starts_on, s.ends_on, s.enrollment_ends_on
-           FROM semester s JOIN academic_year y ON y.id = s.academic_year_id WHERE s.id = ?1",
+        "SELECT y.label, y.starts_on, y.ends_on, s.term, s.starts_on, COALESCE(c.closed_on, s.ends_on),
+                s.enrollment_ends_on
+           FROM semester s JOIN academic_year y ON y.id = s.academic_year_id
+           LEFT JOIN semester_closing c ON c.semester_id = s.id WHERE s.id = ?1",
         [sem.id],
         |r| {
             Ok((
@@ -602,8 +675,10 @@ pub fn settings(conn: &Connection) -> Res<Settings> {
     Ok(Settings {
         appearance: appearance(conn)?,
         organization,
+        courses: courses::list(conn)?,
         academic_year,
         semester,
+        closed: crate::semesters::viewed(conn)?.is_some(),
         officers,
         funds,
         locations,
@@ -673,6 +748,7 @@ pub fn save_settings(conn: &mut Connection, input: &SettingsInput) -> Res<()> {
             o.liquidation_due_days
         ],
     )?;
+    write_privacy(&tx, o)?;
     write_officers(&tx, sem.ay_id, &input.officers)?;
     write_page(&tx, &input.page)?;
 

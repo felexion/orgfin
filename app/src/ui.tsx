@@ -11,15 +11,25 @@ import {
   Select,
   Stack,
   Table,
+  type TableThProps,
   Text,
   TextInput,
   type TextInputProps,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  Fragment,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { api, type Fund, type Settings, type Share } from "./api";
 import { parsePesos, php, plain, sum } from "./money";
+import { click, type Order, remember, remembered, sorted, type Value } from "./sort";
 
 /** The local date, not UTC's. */
 export function today(): string {
@@ -28,8 +38,17 @@ export function today(): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
+/** Under a date that is planned and not needed. */
+export const IF_KNOWN = "Only if you know it";
+
 /** The later of two dates. */
 export const later = (a: string, b: string): string => (a > b ? a : b);
+
+/** The day after a date. */
+export function dayAfter(iso: string): string {
+  const [y = 0, m = 1, d = 1] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+}
 
 export function showDate(iso: string | null): string {
   if (!iso) return "";
@@ -98,6 +117,9 @@ export function Loaded<T>({
 }
 
 export const useSettings = () => useQuery({ queryKey: ["settings"], queryFn: api.settings });
+/** A closed semester is shown. Also asked before anyone signs in, so it never loads anything. */
+export const useClosed = () =>
+  useQuery({ queryKey: ["settings"], queryFn: api.settings, enabled: false }).data?.closed ?? false;
 export const useLogo = () => useQuery({ queryKey: ["logo"], queryFn: api.logo });
 
 /** The organization's logo, or its initials on the accent color. */
@@ -133,8 +155,19 @@ export function semesterName(s: Settings): string {
 /** Closes the books. The top bar of every page has the button for it. */
 export const Frame = createContext<() => void>(() => undefined);
 
-/** The top bar: where you are, the page's own actions, and Lock. */
-export function PageTitle({ title, children }: { title: string; children?: ReactNode }) {
+/**
+ * The top bar: where you are, the page's own actions, and Lock. A closed
+ * semester keeps only the actions that print.
+ */
+export function PageTitle({
+  title,
+  prints,
+  children,
+}: {
+  title: string;
+  prints?: ReactNode;
+  children?: ReactNode;
+}) {
   const lock = useContext(Frame);
   const settings = useSettings();
   return (
@@ -146,7 +179,8 @@ export function PageTitle({ title, children }: { title: string; children?: React
         <Button variant="default" onClick={lock}>
           Lock
         </Button>
-        {children}
+        {prints}
+        {!settings.data?.closed && children}
       </Group>
     </header>
   );
@@ -196,7 +230,8 @@ export function Chip({ tone, children }: { tone?: Tone | undefined; children: Re
 
 /**
  * A form in a dialog. It closes only when the action succeeds, and can't be
- * dismissed while the action runs.
+ * dismissed while the action runs. In a closed semester there is only
+ * something to see, unless the form `prints`.
  */
 export function FormModal({
   title,
@@ -207,6 +242,7 @@ export function FormModal({
   disabled,
   size,
   extra,
+  prints,
   children,
 }: {
   title: string;
@@ -219,9 +255,11 @@ export function FormModal({
   disabled?: boolean;
   size?: string;
   extra?: ReactNode;
+  prints?: boolean;
   children: ReactNode;
 }) {
   const { busy, error, run } = useAction();
+  const locked = useClosed() && !prints;
   return (
     <Modal
       opened
@@ -233,7 +271,7 @@ export function FormModal({
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          if (busy) return;
+          if (busy || locked) return;
           let stay = false;
           const ok = await run(async () => {
             stay = (await onSubmit()) === false;
@@ -244,12 +282,17 @@ export function FormModal({
         <Stack gap="sm">
           {children}
           <Problem text={error} />
+          {submit && locked && (
+            <Text size="sm" c="dimmed">
+              This semester is closed, so nothing here can change.
+            </Text>
+          )}
           <Group justify="flex-end" gap="xs">
-            {extra}
+            {!locked && extra}
             <Button variant="default" onClick={onClose} disabled={busy}>
               Close
             </Button>
-            {submit && (
+            {submit && !locked && (
               <Button
                 type="submit"
                 loading={busy}
@@ -454,6 +497,73 @@ export function ShareEditor({
         </Text>
       </Group>
     </Stack>
+  );
+}
+
+/**
+ * The order of a list, kept for the next visit. `head` draws a heading that
+ * sorts; one column can sort by several things, each with its own label.
+ */
+export function useSorted<T, K extends string>(list: string, columns: Record<K, (r: T) => Value>) {
+  const [order, setOrder] = useState<Order<K> | null>(() => {
+    const saved = remembered(list);
+    return saved && saved.by in columns ? (saved as Order<K>) : null;
+  });
+  const by = (key: K) => {
+    const next = click(order, key);
+    remember(list, next);
+    setOrder(next);
+  };
+  const head = (labels: Partial<Record<K, string>>, props: TableThProps = {}) => {
+    const keys = Object.keys(labels) as K[];
+    const own = order && keys.includes(order.by) ? order : null;
+    return (
+      <Table.Th {...props} aria-sort={own ? (own.down ? "descending" : "ascending") : undefined}>
+        {keys.map((key, i) => (
+          <Fragment key={key}>
+            {i > 0 && <span className="or">, </span>}
+            <button
+              type="button"
+              className="sort"
+              title={`Sort by ${labels[key]?.toLowerCase()}`}
+              onClick={() => by(key)}
+            >
+              {labels[key]}
+              {own?.by === key && <span aria-hidden>{own.down ? " ▼" : " ▲"}</span>}
+            </button>
+          </Fragment>
+        ))}
+      </Table.Th>
+    );
+  };
+  return { rows: (all: T[]) => sorted(all, columns, order), head };
+}
+
+/** Scrolls to the row that the search led to. */
+export const showRow = (row: HTMLElement | null) => row?.scrollIntoView({ block: "center" });
+
+/** Shows one course of several. Nothing is drawn when there is only one. */
+export function CourseFilter({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (course: string) => void;
+}) {
+  const courses = useSettings().data?.courses ?? [];
+  if (courses.length < 2) return null;
+  return (
+    <Select
+      w={170}
+      aria-label="Course"
+      allowDeselect={false}
+      data={[
+        { value: "", label: "Every course" },
+        ...courses.map((c) => ({ value: c.name, label: c.name })),
+      ]}
+      value={value}
+      onChange={(v) => onChange(v ?? "")}
+    />
   );
 }
 

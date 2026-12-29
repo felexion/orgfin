@@ -114,11 +114,89 @@ export function StartModal({
   );
 }
 
-export function EndModal({ session: s, onClose }: { session: SessionDetail; onClose: () => void }) {
+export interface CashCounted {
+  /** Null when nothing is counted yet. */
+  cash: number | null;
+  /** By bill and coin. Empty when only the total was typed. */
+  pieces: [denomination: number, pieces: number][];
+}
+export const NOTHING: CashCounted = { cash: null, pieces: [] };
+
+/** Counts cash by bill and coin, or takes the total. */
+export function CashCount({ onChange }: { onChange: (count: CashCounted) => void }) {
   const [way, setWay] = useState("pieces");
   const [pieces, setPieces] = useState<Record<number, string>>({});
   const [typed, setTyped] = useState<number | null>(null);
-  const cash = way === "pieces" ? counted(pieces) : typed;
+  const tell = (by: string, bills: Record<number, string>, total: number | null) =>
+    onChange(
+      by === "pieces"
+        ? {
+            cash: counted(bills),
+            pieces: CASH.map((c): [number, number] => [c, Number(bills[c] ?? 0)]).filter(
+              ([, n]) => n > 0,
+            ),
+          }
+        : { cash: total, pieces: [] },
+    );
+  return (
+    <>
+      <SegmentedControl
+        aria-label="How to enter the cash"
+        data={[
+          { value: "pieces", label: "By bill and coin" },
+          { value: "total", label: "Total only" },
+        ]}
+        value={way}
+        onChange={(v) => {
+          setWay(v);
+          tell(v, pieces, typed);
+        }}
+      />
+      {way === "pieces" ? (
+        <div className="count">
+          {CASH.map((c, i) => (
+            <div key={c}>
+              <span className="num">
+                {c < 100 ? "25¢" : `₱${(c / 100).toLocaleString("en-PH")}`}
+              </span>
+              <TextInput
+                aria-label={`Pieces of ${c < 100 ? "25 centavos" : `${c / 100} pesos`}`}
+                data-autofocus={i === 0 || undefined}
+                inputMode="numeric"
+                placeholder="0"
+                w={80}
+                styles={{ input: { textAlign: "right", fontFamily: "var(--mono)" } }}
+                value={pieces[c] ?? ""}
+                onChange={(e) => {
+                  const text = e.currentTarget.value.replace(/\D/g, "").slice(0, 6);
+                  const next = { ...pieces, [c]: text };
+                  setPieces(next);
+                  tell(way, next, typed);
+                }}
+              />
+              <Text span size="sm" c="dimmed" ta="right" style={{ flex: 1 }}>
+                <Money value={c * Number(pieces[c] ?? 0)} />
+              </Text>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <MoneyField
+          label="Cash counted"
+          required
+          value={typed}
+          onChange={(v) => {
+            setTyped(v);
+            tell(way, pieces, v);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+export function EndModal({ session: s, onClose }: { session: SessionDetail; onClose: () => void }) {
+  const [{ cash, pieces }, setCount] = useState<CashCounted>(NOTHING);
   const difference = cash === null ? 0 : cash - s.expectedCash;
   const twice = usedTwice(s);
   return (
@@ -129,15 +207,7 @@ export function EndModal({ session: s, onClose }: { session: SessionDetail; onCl
       onClose={onClose}
       onSubmit={async () => {
         if (cash === null) throw new Error("Count the cash and enter it.");
-        const { backupProblem } = await api.endSession(
-          s.id,
-          cash,
-          way === "pieces"
-            ? CASH.map((c): [number, number] => [c, Number(pieces[c] ?? 0)]).filter(
-                ([, n]) => n > 0,
-              )
-            : [],
-        );
+        const { backupProblem } = await api.endSession(s.id, cash, pieces);
         done("Session ended. Its Summary of Collection can be printed now.");
         if (backupProblem)
           notifications.show({
@@ -158,44 +228,7 @@ export function EndModal({ session: s, onClose }: { session: SessionDetail; onCl
           {twice.join(", ")}. Correct the one that was typed wrong.
         </Alert>
       )}
-      <SegmentedControl
-        aria-label="How to enter the cash"
-        data={[
-          { value: "pieces", label: "By bill and coin" },
-          { value: "total", label: "Total only" },
-        ]}
-        value={way}
-        onChange={setWay}
-      />
-      {way === "pieces" ? (
-        <div className="count">
-          {CASH.map((c, i) => (
-            <div key={c}>
-              <span className="num">
-                {c < 100 ? "25¢" : `₱${(c / 100).toLocaleString("en-PH")}`}
-              </span>
-              <TextInput
-                aria-label={`Pieces of ${c < 100 ? "25 centavos" : `${c / 100} pesos`}`}
-                data-autofocus={i === 0 || undefined}
-                inputMode="numeric"
-                placeholder="0"
-                w={80}
-                styles={{ input: { textAlign: "right", fontFamily: "var(--mono)" } }}
-                value={pieces[c] ?? ""}
-                onChange={(e) => {
-                  const text = e.currentTarget.value.replace(/\D/g, "").slice(0, 6);
-                  setPieces((o) => ({ ...o, [c]: text }));
-                }}
-              />
-              <Text span size="sm" c="dimmed" ta="right" style={{ flex: 1 }}>
-                <Money value={c * Number(pieces[c] ?? 0)} />
-              </Text>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <MoneyField label="Cash counted" required value={typed} onChange={setTyped} />
-      )}
+      <CashCount onChange={setCount} />
       <div className="bill">
         <div className="row">
           <span>Starting cash</span>
@@ -280,7 +313,9 @@ export const blankMember = (yearLevel: string): MemberInput => ({
   middleName: "",
   suffix: "",
   yearLevel,
-  track: "",
+  courseId: null,
+  trackId: null,
+  oldTrack: null,
 });
 
 export function MemberFields({
@@ -291,6 +326,14 @@ export function MemberFields({
   onChange: (v: MemberInput) => void;
 }) {
   const set = (part: Partial<MemberInput>) => onChange({ ...v, ...part });
+  const courses = useSettings().data?.courses ?? [];
+  const active = courses.filter((c) => !c.retired);
+  // Filled in when there is only one.
+  const course = courses.find(
+    (c) => c.id === (v.courseId ?? (active.length === 1 && active[0]?.id)),
+  );
+  const tracks = course?.tracks.filter((t) => !t.retired || t.id === v.trackId) ?? [];
+  const option = (x: { id: number; name: string }) => ({ value: String(x.id), label: x.name });
   return (
     <>
       <Group grow align="flex-start">
@@ -336,8 +379,37 @@ export function MemberFields({
           value={v.suffix ?? ""}
           onChange={(suffix) => set({ suffix })}
         />
-        <TextField label="Track" value={v.track ?? ""} onChange={(track) => set({ track })} />
       </Group>
+      {courses.length > 0 && (
+        <Group grow align="flex-start">
+          <Select
+            label="Course"
+            required
+            placeholder="Choose the course"
+            allowDeselect={false}
+            data={courses.filter((c) => !c.retired || c.id === v.courseId).map(option)}
+            value={course ? String(course.id) : null}
+            onChange={(id) => id && set({ courseId: Number(id), trackId: null })}
+          />
+          {tracks.length > 0 && (
+            <Select
+              label="Track"
+              placeholder="None"
+              clearable
+              data={tracks.map(option)}
+              value={v.trackId === null ? null : String(v.trackId)}
+              onChange={(id) =>
+                set({ courseId: course?.id ?? null, trackId: id === null ? null : Number(id) })
+              }
+            />
+          )}
+        </Group>
+      )}
+      {v.oldTrack && v.trackId === null && (
+        <Text size="xs" c="dimmed">
+          Typed as the track before there was a list: {v.oldTrack}.
+        </Text>
+      )}
       <Text size="xs" c="dimmed">
         Tell the student: the organization keeps these details only to record membership and
         payments, on this computer and its backups, and shares the member list with the Secretary
@@ -366,7 +438,9 @@ export function MemberModal({
     middleName: edit?.middleName ?? "",
     suffix: edit?.suffix ?? "",
     yearLevel: edit?.yearLevel ?? year,
-    track: edit?.track ?? "",
+    courseId: edit?.courseId ?? null,
+    trackId: edit?.trackId ?? null,
+    oldTrack: edit?.oldTrack ?? null,
   });
   return (
     <FormModal
@@ -470,6 +544,7 @@ export function ExportModal({
   const chosen = sessions.find((s) => String(s.id) === scope);
   return (
     <FormModal
+      prints
       title="Export the member list"
       submit="Choose where to save"
       onClose={onClose}
@@ -490,9 +565,9 @@ export function ExportModal({
       }}
     >
       <Text size="sm">
-        For the Secretary General to confirm who is a member: student ID, name, year level, track,
-        date enrolled, receipt numbers, and whether they paid in full or in part. Everyone listed is
-        a confirmed member. No peso amounts.
+        For the Secretary General to confirm who is a member: student ID, name, course, year level,
+        track, date enrolled, receipt numbers, and whether they paid in full or in part. Everyone
+        listed is a confirmed member. No peso amounts.
       </Text>
       <Select
         label="Members of"

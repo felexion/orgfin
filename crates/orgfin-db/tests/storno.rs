@@ -16,8 +16,7 @@ use rusqlite::{Connection, Transaction};
 fn enroll(tx: &Transaction, o: &Org, s: &Schedule, student: &str, shirt: bool) -> (i64, i64) {
     let m = member(tx, student, "Sample", student);
     let optional: &[i64] = if shirt { &[s.shirt] } else { &[] };
-    let en =
-        postings::enroll_member(tx, o.sem, m, optional, None, None, None, "2026-08-12").unwrap();
+    let en = postings::enroll_member(tx, o.sem, m, optional, None, None, "2026-08-12").unwrap();
     (m, en)
 }
 

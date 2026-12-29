@@ -39,7 +39,7 @@ If you already keep a fines sheet in Excel, you don't have to type it again. The
 
 1. [Add the members](/manual/enrollment) first. OrgFin does not create members from the file.
 2. Click **Import from Excel** and choose the file.
-3. Check the tab and the columns that hold the student ID and the name.
+3. Check the tab and the columns that hold the student ID and the name. If the sheet has a course column, members without a course get theirs from it.
 4. Enter the date of each new event. Untick an event to leave it out.
 5. Look at the rows under **To check**. OrgFin matches students by ID, then by name. For a row it could not match, choose the member or leave it out.
 6. Click **Import**.
@@ -64,6 +64,8 @@ Imported fines are all owed. If some were paid before you started using OrgFin, 
 The money goes to Cash on Hand and the Fines Fund. If an enrollment session is running, choose whether the cash goes in its box.
 
 A student who can't pay yet can sign a note instead. Click **Write a promissory note** in the same window.
+
+Fines left from a [closed semester](/manual/semesters) are on the **Earlier semesters** tab.
 
 ## Waive a fine
 

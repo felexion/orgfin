@@ -33,7 +33,9 @@ fn member(a: &mut App, id: &str, last: &str, first: &str) -> i64 {
             middle_name: None,
             suffix: None,
             year_level: "1".into(),
-            track: Some("Sample Track".into()),
+            course_id: None,
+            track_id: None,
+            old_track: Some("Sample Track".into()),
         },
     )
     .unwrap()
@@ -621,7 +623,7 @@ fn old_notes_come_in_from_excel() {
     let people = enrollment::list_members(a.db()).unwrap();
     let carla = people.iter().find(|m| m.last_name == "Lim").unwrap();
     assert_eq!(
-        (carla.year_level.as_deref(), carla.track.as_deref()),
+        (carla.year_level.as_deref(), carla.old_track.as_deref()),
         (Some("4"), Some("BSIT"))
     );
 

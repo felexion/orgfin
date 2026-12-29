@@ -40,8 +40,11 @@ import {
   today,
   useAction,
   useSettings,
+  useSorted,
 } from "../ui";
+import { ReceiptNo } from "./Acknowledgement";
 import { DocumentButtons } from "./Documents";
+import { AdditionalForm } from "./ExpenseForm";
 import { useSigners } from "./ExpenseSteps";
 import { Files } from "./Files";
 import { treasurer } from "./Journal";
@@ -66,15 +69,39 @@ function State({ row: l }: { row: Liquidation }) {
 
 const isOpen = (l: Liquidation) => l.stage !== "closed";
 
+const PLACE: Liquidation["stage"][] = ["released", "receipts_in", "liquidated", "closed"];
+
+/** The date shown under "Next". */
+const nextDate = (l: Liquidation) =>
+  l.stage === "released"
+    ? l.receiptsDue
+    : l.stage === "receipts_in"
+      ? l.reportDue
+      : l.stage === "closed"
+        ? l.closedOn
+        : l.lrIssuedOn;
+
 export function Liquidations({ go }: { go: Go }) {
   const list = useLiquidations();
   const [show, setShow] = useState("open");
+  const order = useSorted("liquidation", {
+    project: (l: Liquidation) => l.project,
+    payee: (l) => l.payee,
+    number: (l) => l.dvNumber,
+    date: (l) => l.releasedOn,
+    released: (l) => l.released,
+    spent: (l) => l.spent,
+    status: (l) => PLACE.indexOf(l.stage),
+    due: nextDate,
+  });
   return (
     <>
       <PageTitle title="Liquidation Reports" />
       <Loaded query={list}>
         {(all) => {
-          const rows = all.filter((l) => show === "all" || isOpen(l) === (show === "open"));
+          const rows = order.rows(
+            all.filter((l) => show === "all" || isOpen(l) === (show === "open")),
+          );
           return (
             <Stack gap="sm" align="stretch">
               <SegmentedControl
@@ -88,15 +115,15 @@ export function Liquidations({ go }: { go: Go }) {
                 value={show}
                 onChange={setShow}
               />
-              <Panel title="Released expenses" note="overdue first">
+              <Panel title="Released expenses">
                 <Table verticalSpacing="sm" highlightOnHover>
                   <Table.Thead>
                     <Table.Tr>
-                      <Table.Th>Project</Table.Th>
-                      <Table.Th>DV and report</Table.Th>
-                      <Table.Th ta="right">Released</Table.Th>
-                      <Table.Th ta="right">Receipts</Table.Th>
-                      <Table.Th>Next</Table.Th>
+                      {order.head({ project: "Project", payee: "Payee" })}
+                      {order.head({ number: "DV and report" })}
+                      {order.head({ released: "Released", date: "Date" }, { ta: "right" })}
+                      {order.head({ spent: "Receipts" }, { ta: "right" })}
+                      {order.head({ status: "Status", due: "Due date" })}
                     </Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
@@ -132,6 +159,9 @@ export function Liquidations({ go }: { go: Go }) {
                         </Table.Td>
                         <Table.Td ta="right">
                           <Money value={l.released} />
+                          <Text size="xs" c="dimmed">
+                            {showDate(l.releasedOn)}
+                          </Text>
                         </Table.Td>
                         <Table.Td ta="right">
                           <Money value={l.spent} />
@@ -139,13 +169,8 @@ export function Liquidations({ go }: { go: Go }) {
                         <Table.Td>
                           <State row={l} />
                           <Text size="xs" c="dimmed">
-                            {l.stage === "released"
-                              ? showDate(l.receiptsDue)
-                              : l.stage === "receipts_in"
-                                ? showDate(l.reportDue)
-                                : l.stage === "closed"
-                                  ? showDate(l.closedOn)
-                                  : `Issued ${showDate(l.lrIssuedOn)}`}
+                            {l.stage === "liquidated" && "Issued "}
+                            {showDate(nextDate(l))}
                           </Text>
                         </Table.Td>
                       </Table.Tr>
@@ -183,13 +208,20 @@ export function LiquidationPage({ id, go }: { id: number; go: Go }) {
 
 const STEPS: Liquidation["stage"][] = ["released", "receipts_in", "liquidated", "closed"];
 
-type Dialog = "finish" | "report" | "adopt" | "reopen" | null;
+type Dialog = "more" | "finish" | "report" | "adopt" | "reopen" | null;
 
 function Detail({ row: l, settings, go }: { row: LiquidationDetail; settings: Settings; go: Go }) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const close = () => setDialog(null);
   const left = l.released - l.spent;
+  const reimbursed = l.kind === "reimbursement";
+  const waiting = l.additional.find((a) => !a.releasedOn);
   const flagged = l.receipts.filter((r) => r.flags.length).length;
+  const short = left > 0 && l.additional.some((a) => a.releasedOn);
+  const difference: [string, string] =
+    left < 0
+      ? ["Over the release", php(-left)]
+      : [l.stage === "released" ? "Should come back" : "Came back", php(left)];
   return (
     <Stack gap="lg" mt="xs">
       <div>
@@ -205,7 +237,10 @@ function Detail({ row: l, settings, go }: { row: LiquidationDetail; settings: Se
         </Group>
       </div>
       <Stepper active={STEPS.indexOf(l.stage) + 1} size="xs">
-        <Stepper.Step label="Cash released" description={showDate(l.releasedOn)} />
+        <Stepper.Step
+          label={reimbursed ? "Paid back" : "Cash released"}
+          description={showDate(l.releasedOn)}
+        />
         <Stepper.Step
           label="Receipts complete"
           description={
@@ -220,11 +255,9 @@ function Detail({ row: l, settings, go }: { row: LiquidationDetail; settings: Se
       </Stepper>
       <Stats
         items={[
-          ["Released", php(l.released)],
+          [reimbursed ? "Paid back" : "Released", php(l.released)],
           ["Spent, by the receipts", php(l.spent)],
-          left < 0
-            ? ["Over the release", php(-left)]
-            : [l.stage === "released" ? "Should come back" : "Came back", php(left)],
+          ...(reimbursed ? [] : [difference]),
         ]}
       />
       <Card withBorder>
@@ -236,10 +269,36 @@ function Detail({ row: l, settings, go }: { row: LiquidationDetail; settings: Se
                 goes back to Cash on Hand and to its funds.
               </Text>
               {left < 0 && (
+                <Alert color="yellow" w="100%">
+                  <Stack gap="xs" align="flex-start">
+                    <Text size="sm">
+                      The receipts are {php(-left)} more than what was released.{" "}
+                      {waiting
+                        ? `An additional payment of ${php(waiting.amount)} is being prepared. Release it before you mark the receipts complete.`
+                        : `To pay ${l.payee} for it, the excess needs a new resolution and its own DV. If the organization won't pay it, leave it out of the receipts.`}
+                    </Text>
+                    {waiting ? (
+                      <Button size="xs" onClick={() => go("expenses", waiting.expenseId)}>
+                        Open the additional payment
+                      </Button>
+                    ) : (
+                      <Button size="xs" onClick={() => setDialog("more")}>
+                        Prepare the additional payment
+                      </Button>
+                    )}
+                  </Stack>
+                </Alert>
+              )}
+              {short && (
                 <Alert color="red" w="100%">
-                  The receipts are {php(-left)} more than what was released. OrgFin can't record
-                  spending above the release yet, so leave out what the organization did not pay
-                  for.
+                  An additional payment was made, but the receipts are now {php(left)} less than
+                  what was paid. Correct them, or cancel the additional payment.
+                </Alert>
+              )}
+              {left >= 0 && waiting && (
+                <Alert color="red" w="100%">
+                  An additional payment is being prepared, but the receipts are not above the
+                  release any more. Cancel it on its own page.
                 </Alert>
               )}
               {flagged > 0 && (
@@ -249,7 +308,7 @@ function Detail({ row: l, settings, go }: { row: LiquidationDetail; settings: Se
                 </Alert>
               )}
               <Button
-                disabled={l.receipts.length === 0 || left < 0}
+                disabled={l.receipts.length === 0 || left < 0 || short || waiting !== undefined}
                 onClick={() => setDialog("finish")}
               >
                 The receipts are complete
@@ -284,6 +343,14 @@ function Detail({ row: l, settings, go }: { row: LiquidationDetail; settings: Se
               <DocumentButtons id={l.lrDocumentId} number={l.lrNumber} what="report" />
             </div>
           )}
+          {l.rerDocumentId && l.rerNumber && (
+            <div>
+              <Text size="xs" c="dimmed" mb={4}>
+                Reimbursement Expense Receipt {l.rerNumber}
+              </Text>
+              <DocumentButtons id={l.rerDocumentId} number={l.rerNumber} what="RER" />
+            </div>
+          )}
           {l.crrDocumentId && l.crrNumber && (
             <div>
               <Text size="xs" c="dimmed" mb={4}>
@@ -292,14 +359,15 @@ function Detail({ row: l, settings, go }: { row: LiquidationDetail; settings: Se
               <DocumentButtons id={l.crrDocumentId} number={l.crrNumber} what="cash receipt" />
             </div>
           )}
-          {(l.stage === "receipts_in" || l.stage === "liquidated") && (
+          {(l.stage === "liquidated" || (l.stage === "receipts_in" && !reimbursed)) && (
             <Button variant="subtle" color="red" onClick={() => setDialog("reopen")}>
-              Open the receipts again
+              {reimbursed ? "Take the report back" : "Open the receipts again"}
             </Button>
           )}
         </Stack>
       </Card>
       <Receipts row={l} />
+      {l.additional.length > 0 && <Additional row={l} go={go} />}
       <div className="grid2">
         <Panel title="Funds">
           <Table>
@@ -331,11 +399,54 @@ function Detail({ row: l, settings, go }: { row: LiquidationDetail; settings: Se
           <Files target={{ expense: l.expenseId }} />
         </Panel>
       </div>
+      {dialog === "more" && (
+        <AdditionalForm
+          parentId={l.expenseId}
+          edit={null}
+          onClose={close}
+          onSaved={(id) => go("expenses", id)}
+        />
+      )}
       {dialog === "finish" && <FinishModal row={l} settings={settings} onClose={close} />}
       {dialog === "report" && <ReportModal row={l} settings={settings} onClose={close} />}
       {dialog === "adopt" && <AdoptModal row={l} onClose={close} />}
       {dialog === "reopen" && <ReopenModal row={l} settings={settings} onClose={close} />}
     </Stack>
+  );
+}
+
+/** The payments for what was spent above the release. */
+function Additional({ row: l, go }: { row: LiquidationDetail; go: Go }) {
+  return (
+    <Panel title="Additional payments" note="for spending above the release">
+      <Table>
+        <Table.Tbody>
+          {l.additional.map((a) => (
+            <Table.Tr key={a.expenseId}>
+              <Table.Td>
+                <Anchor component="button" size="sm" onClick={() => go("expenses", a.expenseId)}>
+                  {a.dvNumber ?? "Not issued yet"}
+                </Anchor>
+                <Text size="xs" c="dimmed">
+                  {a.releasedOn ? `Paid ${showDate(a.releasedOn)}` : "Being prepared"}
+                </Text>
+              </Table.Td>
+              <Table.Td>
+                {a.rerDocumentId && a.rerNumber && (
+                  <Group gap="xs">
+                    {a.rerNumber}
+                    <DocumentButtons small id={a.rerDocumentId} number={a.rerNumber} what="RER" />
+                  </Group>
+                )}
+              </Table.Td>
+              <Table.Td ta="right">
+                <Money value={a.amount} />
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Panel>
   );
 }
 
@@ -370,7 +481,13 @@ function Receipts({ row: l }: { row: LiquidationDetail }) {
           {l.receipts.map((r) => (
             <Table.Tr key={r.id}>
               <Table.Td style={{ whiteSpace: "nowrap" }}>{showDate(r.date)}</Table.Td>
-              <Table.Td>{r.reference}</Table.Td>
+              <Table.Td>
+                <ReceiptNo
+                  line={r}
+                  date={r.date}
+                  fixed={l.stage === "liquidated" || l.stage === "closed"}
+                />
+              </Table.Td>
               <Table.Td>
                 {r.particulars}
                 {r.quantityMilli !== null && r.unitCost !== null && (
@@ -388,7 +505,8 @@ function Receipts({ row: l }: { row: LiquidationDetail }) {
               <Table.Td ta="right">
                 <Money value={r.amount} />
               </Table.Td>
-              {open && (
+              {open && r.arNumber && <Table.Td />}
+              {open && !r.arNumber && (
                 <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
                   <Button
                     size="compact-xs"
@@ -635,16 +753,17 @@ function ReopenModal({ row: l, settings, onClose }: StepProps & { settings: Sett
   const [date, setDate] = useState(today());
   const [reason, setReason] = useState("");
   const [by, setBy] = useState(treasurer(settings));
+  const reimbursed = l.kind === "reimbursement";
   const papers = [l.lrNumber, l.crrNumber].filter(Boolean).join(" and ");
   return (
     <FormModal
-      title="Open the receipts again"
-      submit="Open them again"
+      title={reimbursed ? "Take the report back" : "Open the receipts again"}
+      submit={reimbursed ? "Take it back" : "Open them again"}
       danger
       onClose={onClose}
       onSubmit={async () => {
         await api.reopenReceipts(l.expenseId, date, reason, by);
-        done("The receipts can be changed again.");
+        done(reimbursed ? "The report was taken back." : "The receipts can be changed again.");
       }}
     >
       <Text size="sm">

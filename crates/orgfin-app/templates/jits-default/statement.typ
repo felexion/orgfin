@@ -20,7 +20,7 @@
   columns: (32mm, 1fr),
   [*Name:*], [#upper(d.name)],
   [*Student ID:*], [#d.studentId],
-  [*Year and track:*], [#(d.year, d.track).filter(x => x != none).join(", ")],
+  [*Year and course:*], [#(d.year, d.at("course", default: none), d.track).filter(x => x != none).join(", ")],
 )
 #v(6pt)
 #table(

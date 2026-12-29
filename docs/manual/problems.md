@@ -25,9 +25,21 @@ If the passphrase is lost and you can no longer open the books, the backups cann
 | An enrollment payment | [Correct or undo it](/manual/enrollment#fix-a-payment) |
 | Attendance or a fine | [Fix it on Events and fines](/manual/fines#fix-a-mistake) |
 | A budget | [Undo it](/manual/budgets#fix-a-budget) |
+| An adopted development plan | [Reopen it](/manual/projects#change-an-adopted-plan) |
 | A DV that was issued | [Cancel it](/manual/expenses#cancel-an-expense) and make a corrected copy |
 | Receipts or a liquidation report | [Open the receipts again](/manual/liquidation#fix-a-mistake) |
+| Bank interest, tax or a charge | [Undo it](/manual/income#undo-an-entry) and record it again |
+| A cash count or passbook check | [Remove it](/manual/counts#fix-a-mistake) and check again |
+| A petty cash voucher | [Void it](/manual/petty#attach-the-receipts) and issue a correct one |
 | Opening balances | [Undo them](/manual/setup#enter-the-opening-balances) before recording anything else |
+
+## Everything is locked and the buttons are gone
+
+You are looking at a closed semester. Click **Back to the current semester** at the top of the page. See [closed semesters](/manual/semesters#look-at-a-closed-semester).
+
+## The cash or the passbook does not match the books
+
+Look for a receipt, deposit, withdrawal or release that is not recorded, and for interest, tax or a charge that only the passbook shows. See [Cash and passbook](/manual/counts).
 
 ## I can't issue a DV
 
@@ -40,6 +52,14 @@ OrgFin shows a page where you can restore a backup, and tells you the folder it 
 ## Checking for updates does not work
 
 The computer may be offline, or GitHub may be blocked on that network. Nothing else in OrgFin needs the internet, so you can keep working and try again later.
+
+## The update was not installed
+
+Your books and the version you have are not changed. The message says why:
+
+- **An enrollment session has not ended.** End it, then try again.
+- **The update was not signed by OrgFin's makers.** Don't install that file by hand either. Report it.
+- **It could not be downloaded.** Try again on another network, or [install it by hand](/installation/update#install-it-by-hand).
 
 ## Report a problem
 

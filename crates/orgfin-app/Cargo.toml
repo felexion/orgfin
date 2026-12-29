@@ -15,6 +15,7 @@ argon2 = "0.6"
 calamine = { version = "0.40.0", features = ["chrono"] }
 chrono = "0.4"
 getrandom = "0.3"
+hayro-syntax = "0.7"
 hex = "0.4"
 imagesize = "0.14"
 orgfin-db = { path = "../orgfin-db" }

@@ -3,9 +3,9 @@
 </h1>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.0--alpha.1-b3541e" alt="Version 0.2.0-alpha.1"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.0--alpha.7-b3541e" alt="Version 0.3.0-alpha.7"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-1f8a5b" alt="License: GPL-3.0-or-later"></a>
-  <img src="https://img.shields.io/badge/platform-Windows-1d6fa5" alt="Platform: Windows">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-1d6fa5" alt="Platforms: Windows, macOS and Linux">
   <br>
   <img src="https://img.shields.io/badge/Tauri-2-24C8D8?logo=tauri&amp;logoColor=white" alt="Tauri 2">
   <img src="https://img.shields.io/badge/React-19-087EA4?logo=react&amp;logoColor=white" alt="React 19">
@@ -18,29 +18,45 @@ OrgFin is a free, open-source, offline desktop app for a student organization's 
 
 OrgFin was created by Philip Bentoso, who designs and maintains it.
 
-> **Early test version.** `v0.2.0-alpha.1` is for treasurers who want to try OrgFin on Windows. It holds one semester, and reimbursements and financial statements are not in it yet, so keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
+> **Early test version.** `v0.3.0-alpha.7` is for treasurers who want to try OrgFin on Windows. The macOS and Linux builds are best effort and hardly tried. Keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
 
 ## What it does
 
 - **Expenses:** takes one expense from resolution to released cash, with a printed Disbursement Voucher.
+- **Development plan:** the semester's projects by committee, printed to sign, with each budget compared with what was spent.
 - **Liquidation:** records the receipts, takes back unspent cash, and prints the liquidation report.
+- **Reimbursements:** pays back someone who paid first or spent above the release, with a numbered receipt to sign.
+- **Petty cash:** set up by resolution, then spent with numbered vouchers that never go over the budget.
+- **Cash and passbook:** compares the books with a cash count or the passbook on any day, and records bank interest and charges.
+- **Statements:** prints the Statement of Cash Flows and the movement of each fund for any dates, with notes made from the records.
+- **Meeting report:** a Treasurer's Report that is already filled in, from the last meeting to today.
+- **Audit packets:** one PDF for each resolution, with its DV, receipts and liquidation report in order.
+- **Receipt booklets:** offers the next number, lists skipped ones, and says when the booklets are nearly used up.
 - **Strict funds:** computes every split and fund routing, and checks each entry again before it is saved.
 - **Enrollment days:** runs collection sessions, with expected against counted cash at the end of each.
 - **Events and fines:** records who missed a sign-in or sign-out, collects or waives the fines, and imports an Excel fines sheet.
 - **Promissory notes and clearance:** tracks who still owes, takes on-time and late payments, and prints the Financial Clearance.
 - **Member list:** exports who enrolled for the Secretary General, as Excel or PDF, without amounts.
-- **Attached files:** keeps scans with resolutions and expenses.
+- **Courses:** any number of them, each with its own tracks, on every list and printed form.
+- **Members' data:** prints a privacy notice, gives a member a copy of their data, and removes old details when they are no longer needed.
+- **Ending a semester or school year:** checks what is unfinished, moves the leftovers to the next semester, and keeps the old one to read and print.
+- **Turnover:** hands the money and the books to new officers, with a printed report to sign.
+- **Deadlines:** a calendar made from the records, reminders on the first page, and a file for a phone calendar.
+- **Attached files:** keeps scans with resolutions, expenses and petty cash vouchers.
 - **Help:** has the user manual inside the app, without the internet.
+- **Updates:** installs a newer version when you agree, after a backup, and only if the project signed it.
 - **Encrypted backups:** saves the books to one file that only the backup passphrase opens.
 - **Your organization's look:** its own logo and accent color, on light or dark.
 
 The installation guide, the documentation and the user manual are at <https://felexion.github.io/orgfin/>.
 
-Reimbursements and financial statements come in later releases. [`docs/v1-cut-line.md`](docs/v1-cut-line.md) lists what ships when.
+[`docs/v1-cut-line.md`](docs/v1-cut-line.md) lists what ships when.
 
 ## Installing the alpha
 
-The installer is not signed, so Windows SmartScreen warns about an unknown publisher. Choose **More info**, then **Run anyway**, only if you got the file from this repository's releases page. It installs for the current user and needs no administrator password. It downloads Microsoft's WebView2 runtime if the computer doesn't have it; OrgFin itself connects to the internet only when you click **Check for updates**, to ask GitHub for the newest version.
+The installer is not signed, so Windows SmartScreen warns about an unknown publisher. Choose **More info**, then **Run anyway**, only if you got the file from this repository's releases page. It installs for the current user and needs no administrator password. It downloads Microsoft's WebView2 runtime if the computer doesn't have it; OrgFin itself connects to the internet only when you click **Check for updates** or install one, and only to GitHub.
+
+The [installation guide](https://felexion.github.io/orgfin/installation/) also covers macOS and Linux.
 
 ## Signing in
 
@@ -52,7 +68,9 @@ The username and an Argon2id hash of the password are in `login.json` in the dat
 
 The books live in `%APPDATA%\io.github.felexion.orgfin` as an ordinary, unencrypted SQLite database, readable by anyone who can use that Windows account. Backups (`.orgfin`) are encrypted with a passphrase in the [age](https://age-encryption.org) format. The passphrase is kept in Windows Credential Manager and printed on a recovery sheet for the Adviser. If both are lost, nobody can open the backups.
 
-Member records are personal information under the Data Privacy Act of 2012 (RA 10173). The exported member list shows who enrolled and whether they paid in full or in part, never the amounts. Exports are ordinary files: give them only to the Secretary General and delete the copies you no longer need.
+Member records are personal information under the Data Privacy Act of 2012 (RA 10173). The exported member list shows who enrolled and whether they paid in full or in part, never the amounts. Exports are ordinary files: give them only to the Secretary General and delete the copies you no longer need. OrgFin can give a member a copy of their data, and remove a former member's details after the years the organization sets.
+
+The [Terms of Use](docs/legal/terms.md), the [Privacy Notice of the app](docs/legal/privacy.md) and a [data privacy checklist for the organization](docs/legal/organization.md) are also under Help in the app.
 
 ## Tech stack
 
@@ -76,7 +94,7 @@ crates/orgfin-db/    SQLite schema (ordered migrations), the money API, the ledg
                      guard and document numbering
 crates/orgfin-app/   Everything the app does, without a window: setup, resolutions,
                      expenses, enrollment, files, templates, sign-in and backups
-docs/                Documentation site (VitePress): installation, documentation, user manual
+docs/                Documentation site (VitePress): installation, documentation, user manual, legal pages
 docs/schema.md       How the data model works and the pressure tests behind it
 docs/v1-cut-line.md  What ships in which release
 assets/              README banner
@@ -84,13 +102,15 @@ assets/              README banner
 
 ## Development
 
+[Build from source](docs/installation/build.md) goes through this step by step on Windows, with the common errors.
+
 The accounting needs only a stable Rust toolchain (1.95 or later):
 
 ```sh
 cargo test
 ```
 
-The desktop app also needs Node.js LTS, pnpm, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for Windows:
+The desktop app also needs Node.js LTS, pnpm, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system:
 
 ```sh
 cd app
@@ -98,7 +118,7 @@ pnpm install
 pnpm check         # formatting, lints and types
 pnpm test
 pnpm tauri dev     # run the app
-pnpm tauri build   # installer in target/release/bundle/nsis
+pnpm tauri build   # installer in target/release/bundle
 ```
 
 The documentation site is separate from the app:
@@ -107,20 +127,21 @@ The documentation site is separate from the app:
 cd docs
 pnpm install
 pnpm dev           # preview with live reload
-pnpm build         # also fails on dead links
+pnpm build         # also fails on dead links and outdated entity diagrams
+pnpm entities      # redraw those diagrams after a new migration
 ```
 
 It is published to GitHub Pages by `.github/workflows/docs.yml` when changes to `docs/` reach `main`.
 
 Set `ORGFIN_DATA_DIR` to an empty folder to try things on practice books. They get their own backup passphrase and never touch the real ones.
 
-To change the app icon, replace `app/icon.png`, run `pnpm tauri icon icon.png -o <empty folder>`, and copy the four files listed under `bundle.icon` in `app/src-tauri/tauri.conf.json` into `app/src-tauri/icons`.
+To change the app icon, replace `app/icon.png`, run `pnpm tauri icon icon.png -o <empty folder>`, and copy the files listed under `bundle.icon` in the `tauri*.conf.json` files of `app/src-tauri` into `app/src-tauri/icons`.
 
 ## Contributing
 
 Pull requests go to the `develop` branch, where `.github/workflows/checks.yml` tests them. `main` holds reviewed releases. Report a vulnerability as [`SECURITY.md`](SECURITY.md) says, not as an issue.
 
-A version tag on `main`, such as `v0.2.0-alpha.1`, builds the installer and its checksum into a draft release, with that version's section of `CHANGELOG.md` as the notes. The maintainer tries it, then publishes it.
+A version tag on `main`, such as `v0.3.0-alpha.7`, builds the installers and their checksums into a draft release, with that version's section of `CHANGELOG.md` as the notes. The maintainer tries it, then publishes it. [The update key](docs/installation/build.md#the-update-key) says how releases are signed so that OrgFin can install them.
 
 ## Use of AI
 

@@ -15,8 +15,10 @@ import {
   Problem,
   showDate,
   useAction,
+  useClosed,
+  useSorted,
 } from "../ui";
-import { cell, matching, next } from "./attendance";
+import { cell, MEMBER_ORDER, matching, next } from "./attendance";
 import { YEARS } from "./Enrollment";
 import { FIRST_ROWS } from "./Fines";
 import { EventModal } from "./FinesForms";
@@ -40,7 +42,8 @@ export function Attendance({
   const [draft, setDraft] = useState<Record<number, MarkInput>>({});
   const { busy, error, run } = useAction();
   const filter = useDeferredValue(typed);
-  const found = matching(rows, filter);
+  const order = useSorted<FinesRow, keyof typeof MEMBER_ORDER>("attendance", MEMBER_ORDER);
+  const found = order.rows(matching(rows, filter));
   const listed = all ? found : found.slice(0, FIRST_ROWS);
 
   const saved = (r: FinesRow): MarkInput => {
@@ -55,6 +58,7 @@ export function Attendance({
     const m = r.marks.find((x) => x.eventId === e.id);
     return m?.paid ? "Paid" : m?.waivedReason ? "Waived" : null;
   };
+  const closed = useClosed();
   const current = (r: FinesRow) => draft[r.memberId] ?? saved(r);
   const put = (changes: [FinesRow, MarkInput][]) =>
     setDraft((old) => {
@@ -79,7 +83,7 @@ export function Attendance({
       <button
         type="button"
         className={`mark ${missed === null ? "" : missed ? "missed" : "present"}`}
-        disabled={busy || settled(r) !== null}
+        disabled={closed || busy || settled(r) !== null}
         aria-label={`${r.name}, sign-${side === "missedIn" ? "in" : "out"}: ${WORDS(missed)}`}
         onClick={() => put([[r, { ...mark, [side]: next(missed) }]])}
       >
@@ -90,14 +94,18 @@ export function Attendance({
 
   return (
     <>
-      <PageTitle title={e.name}>
-        <Button
-          variant="default"
-          disabled={busy}
-          onClick={() => (changes.length ? setDialog("leave") : onClose())}
-        >
-          Back to the sheet
-        </Button>
+      <PageTitle
+        title={e.name}
+        prints={
+          <Button
+            variant="default"
+            disabled={busy}
+            onClick={() => (changes.length ? setDialog("leave") : onClose())}
+          >
+            Back to the sheet
+          </Button>
+        }
+      >
         <Button
           loading={busy}
           disabled={changes.length === 0}
@@ -116,61 +124,67 @@ export function Attendance({
           <Text size="sm" c="dimmed">
             {showDate(e.date)}. {php(e.rate)} for each missed sign-in or sign-out.
           </Text>
-          <Group gap="xs">
-            <Button size="compact-sm" variant="subtle" onClick={() => setDialog("edit")}>
-              Edit the event
-            </Button>
-            <Button
-              size="compact-sm"
-              variant="subtle"
-              color="red"
-              onClick={() => setDialog("delete")}
-            >
-              Delete the event
-            </Button>
-          </Group>
+          {!closed && (
+            <Group gap="xs">
+              <Button size="compact-sm" variant="subtle" onClick={() => setDialog("edit")}>
+                Edit the event
+              </Button>
+              <Button
+                size="compact-sm"
+                variant="subtle"
+                color="red"
+                onClick={() => setDialog("delete")}
+              >
+                Delete the event
+              </Button>
+            </Group>
+          )}
         </Group>
-        <Alert>
-          <Text size="sm">
-            Click a cell to change it: 0 for present, {cell(true, e.rate)} for missed, then blank
-            again. The quickest way is to click the ones who missed, then fill the blanks with 0.
-          </Text>
-        </Alert>
+        {!closed && (
+          <Alert>
+            <Text size="sm">
+              Click a cell to change it: 0 for present, {cell(true, e.rate)} for missed, then blank
+              again. The quickest way is to click the ones who missed, then fill the blanks with 0.
+            </Text>
+          </Alert>
+        )}
         <Problem text={error} />
         <Group wrap="nowrap">
           <TextInput
             style={{ flex: 1 }}
             autoFocus
-            placeholder="Find by name, student ID or year"
+            placeholder="Find by name, student ID, course or year"
             aria-label="Find students"
             value={typed}
             onChange={(x) => setTyped(x.currentTarget.value)}
           />
-          <Button
-            variant="default"
-            disabled={busy || blanks.length === 0}
-            onClick={() =>
-              put(
-                blanks.map((r) => {
-                  const m = current(r);
-                  return [
-                    r,
-                    { ...m, missedIn: m.missedIn ?? false, missedOut: m.missedOut ?? false },
-                  ];
-                }),
-              )
-            }
-          >
-            {`Fill the blanks with 0 (${blanks.length})`}
-          </Button>
+          {!closed && (
+            <Button
+              variant="default"
+              disabled={busy || blanks.length === 0}
+              onClick={() =>
+                put(
+                  blanks.map((r) => {
+                    const m = current(r);
+                    return [
+                      r,
+                      { ...m, missedIn: m.missedIn ?? false, missedOut: m.missedOut ?? false },
+                    ];
+                  }),
+                )
+              }
+            >
+              {`Fill the blanks with 0 (${blanks.length})`}
+            </Button>
+          )}
         </Group>
         <Panel title="Attendance" note={`${found.length} of ${rows.length} students`}>
           <Table verticalSpacing={6}>
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>Student ID</Table.Th>
-                <Table.Th>Name</Table.Th>
-                <Table.Th>Year</Table.Th>
+                {order.head({ id: "Student ID" })}
+                {order.head({ name: "Name" })}
+                {order.head({ course: "Course", year: "Year" })}
                 <Table.Th w={90}>IN</Table.Th>
                 <Table.Th w={90}>OUT</Table.Th>
                 <Table.Th w={110} />
@@ -186,7 +200,9 @@ export function Attendance({
                 <Table.Tr key={r.memberId}>
                   <Table.Td className="num">{r.studentId}</Table.Td>
                   <Table.Td>{r.name}</Table.Td>
-                  <Table.Td>{YEARS[r.yearLevel ?? ""]}</Table.Td>
+                  <Table.Td>
+                    {[r.course, YEARS[r.yearLevel ?? ""]].filter(Boolean).join(", ")}
+                  </Table.Td>
                   <Table.Td>{button(r, "missedIn")}</Table.Td>
                   <Table.Td>{button(r, "missedOut")}</Table.Td>
                   <Table.Td>
