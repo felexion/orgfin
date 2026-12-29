@@ -1,3 +1,7 @@
+---
+title: "Where the data is stored and what is encrypted"
+description: "Where OrgFin keeps the books on your computer, what the password protects, what a backup file holds, and how members' data is handled."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Data, privacy and backups
 
@@ -51,7 +55,7 @@ The `.ics` file from the [Calendar](/manual/calendar#see-the-deadlines-on-your-p
 
 Student IDs, names, courses, year levels and payments are personal information under the Data Privacy Act of 2012 (RA 10173).
 
-- Tell students what is recorded and why. OrgFin [prints a notice](/manual/settings#privacy) for them, and the member form shows a short one you can read out.
+- Tell students what is recorded and why. OrgFin [prints a notice](/manual/settings#print-the-privacy-notice) for them, and the member form shows a short one you can read out.
 - They may ask to see, copy or correct their details. Use **Data** and **Edit** in the member list.
 - The exported member list says whether each person paid in full or in part, never how much.
 - An exported list is an ordinary file with no password. Give it only to the Secretary General and delete copies you no longer need.

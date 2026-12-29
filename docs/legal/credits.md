@@ -1,3 +1,7 @@
+---
+title: "Credits and licenses"
+description: "Who made OrgFin, the use of AI in it, and the licenses of the app, the manual, the fonts and the packages it uses."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Credits and licenses
 

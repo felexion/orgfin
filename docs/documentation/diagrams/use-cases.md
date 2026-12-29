@@ -1,4 +1,6 @@
 ---
+title: "Use case diagrams"
+description: "Use case diagrams of OrgFin: what the treasurer does with the app, and how officers, members and the adviser take part."
 pageClass: diagrams
 aside: false
 ---

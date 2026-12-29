@@ -1,3 +1,7 @@
+---
+title: "How to set up OrgFin for your organization"
+description: "Set up OrgFin for the first time: create a sign-in, enter the organization, courses, officers, funds and bank accounts, then the opening balances."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Set up the books
 
@@ -51,7 +55,7 @@ Places are where the money is kept. There is exactly one Cash on Hand and at mos
 
 ### 7. Paper
 
-Choose the paper size and margins for printed documents. You can add letterhead images now or later in [Settings](/manual/settings#documents).
+Choose the paper size and margins for printed documents. You can add letterhead images now or later in [Settings](/manual/settings#paper-letterhead-and-document-numbers).
 
 Click **Finish setup**.
 

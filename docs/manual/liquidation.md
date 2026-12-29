@@ -1,5 +1,9 @@
+---
+title: "How to make a liquidation report"
+description: "Liquidate an expense in OrgFin: enter the receipts, make an Acknowledgement Receipt, return unspent cash, and print the liquidation report."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Liquidation
+# Make a liquidation report
 
 Liquidation shows how the released cash was spent. The **Liquidation Reports** page lists every released expense that is not closed yet, with the overdue ones first.
 
@@ -21,7 +25,7 @@ OrgFin points out a quantity and cost that do not match the amount, and a date o
 
 You can attach photos or scans of the receipts at the bottom of the page.
 
-## No official receipt
+## If the seller has no official receipt
 
 Some sellers can't issue an official receipt, such as a tricycle driver or a market vendor. Leave the receipt number blank, add the line, then click **None? Make an AR** and type the seller's name.
 
@@ -43,7 +47,7 @@ If the receipts add up to more than what was released, the excess needs a new re
 
 1. Enter all the receipts, then click **Prepare the additional payment**. The amount is what the receipts are above the release.
 2. Choose the new resolution, enter the purpose, and choose the funds that pay for it.
-3. Issue its DV, have it signed and release the cash, with the same checks as any [expense](/manual/expenses#check-it).
+3. Issue its DV, have it signed and release the cash, with the same checks as any [expense](/manual/expenses#why-orgfin-will-not-issue-the-dv).
 4. Print the Reimbursement Expense Receipt (RER) for the payee and the Treasurer to sign.
 5. Go back to the first expense and click **The receipts are complete**.
 
@@ -53,7 +57,7 @@ There is one liquidation report. It shows both payments.
 
 If the organization will not pay for the excess, leave it out of the receipts.
 
-## Issue the report
+## Issue the liquidation report
 
 1. Have the Auditor check the original receipts.
 2. Click **Issue the report** and set the date.
@@ -62,14 +66,14 @@ If the organization will not pay for the excess, leave it out of the receipts.
 
 ![A printed liquidation report with invented details](/screens/print-lr.png)
 
-## Record the adoption
+## Record the adoption of the report
 
 After a meeting adopts the report, click **Record the adoption** and enter the date of the meeting. This closes the expense, and returns what is left of its budget to the fund.
 
-## Fix a mistake
+## Correct a liquidation report
 
 Before the report is adopted, click **Open the receipts again** and enter the reason. The report and the Cash Return Receipt become void, and their numbers are not used again. The returned cash is taken out of Cash on Hand until you record it again.
 
-For a reimbursement, click **Take the report back** instead. The receipts stay as they were paid. To correct those, [cancel the DV](/manual/expenses#cancel-an-expense).
+For a reimbursement, click **Take the report back** instead. The receipts stay as they were paid. To correct those, [cancel the DV](/manual/expenses#cancel-an-expense-or-a-dv).
 
 After the adoption, the expense stays closed.

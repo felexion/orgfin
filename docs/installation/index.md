@@ -1,3 +1,7 @@
+---
+title: "How to install OrgFin on Windows, Mac or Linux"
+description: "Download and install OrgFin on Windows, macOS or Linux, and get past the Windows protected your PC warning from SmartScreen."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Install OrgFin
 
@@ -17,17 +21,17 @@ You don't need an administrator password. OrgFin installs for the current user o
 
 An internet connection is needed only to download the installer, and during installation if the computer is missing Microsoft's WebView2 runtime. Up-to-date Windows computers already have it. After that OrgFin works offline. It connects to the internet only when you click **Check for updates**, or install an update.
 
-For a Mac or Linux, see [macOS](#macos) and [Linux](#linux) below.
+There are also versions for [a Mac](#install-it-on-a-mac) and [Linux](#install-it-on-linux).
 
 ## Install it on Windows
 
 1. Download the installer from the [releases page](https://github.com/felexion/orgfin/releases). Its name ends in `-setup.exe`. Don't use a copy from a chat or another site.
 2. If you like, check the file: run `Get-FileHash` on it in PowerShell and compare the result with `SHA256SUMS.txt` on the releases page.
-3. Open the file. Windows shows a blue **Windows protected your PC** message. See below before you go on.
+3. Open the file. Windows shows a blue **Windows protected your PC** message. See [the SmartScreen warning](#windows-protected-your-pc-the-smartscreen-warning) before you go on.
 4. Read and accept the license, choose the folder, and finish the installer.
 5. Open **OrgFin** from the Start menu.
 
-## The SmartScreen warning
+## Windows protected your PC: the SmartScreen warning
 
 The installer is not signed, because a signing certificate costs money every year. Windows therefore can't say who made it, and SmartScreen reports an **unknown publisher**.
 
@@ -35,7 +39,7 @@ If you downloaded the file from OrgFin's own releases page, choose **More info**
 
 On a computer managed by a school or office, **Run anyway** may be missing. Ask whoever manages it, or use your own laptop.
 
-## macOS
+## Install it on a Mac
 
 ::: warning Best effort
 The macOS and Linux versions are built and started by a machine on GitHub. No treasurer has used them for real work yet. Try yours with [practice books](./build#practice-books) first, and print one voucher.
@@ -50,7 +54,7 @@ It needs macOS 13.3 or later, on an Apple or Intel Mac.
 
 Do this only with a file from OrgFin's own releases page.
 
-## Linux
+## Install it on Linux
 
 It needs a 64-bit Intel or AMD computer, with Ubuntu 22.04, Debian 12 or a newer system. There are two files on the [releases page](https://github.com/felexion/orgfin/releases):
 

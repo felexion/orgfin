@@ -1,9 +1,13 @@
+---
+title: "Privacy Notice"
+description: "What the OrgFin app stores on your computer, when it connects to the internet, and how to remove what it keeps."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Privacy Notice of the app
 
 Version 1, December 27, 2026
 
-This notice is about the OrgFin app and the people who make it. What an organization does with its members' details is in that organization's own notice, which OrgFin can [print](/manual/settings#privacy) from **Settings**, under **Privacy**.
+This notice is about the OrgFin app and the people who make it. What an organization does with its members' details is in that organization's own notice, which OrgFin can [print](/manual/settings#print-the-privacy-notice) from **Settings**, under **Privacy**.
 
 ## In short
 
@@ -45,7 +49,7 @@ On Windows, OrgFin draws its window with WebView2, made by Microsoft. The instal
 
 ## Removing what is stored
 
-You can remove one former member's details in **Settings**, under **Privacy**. The [manual](/manual/settings#privacy) explains how. Removing keeps the amounts, dates and receipt numbers, because the books must still add up.
+You can remove one former member's details in **Settings**, under **Privacy**. The [manual](/manual/settings#print-the-privacy-notice) explains how. Removing keeps the amounts, dates and receipt numbers, because the books must still add up.
 
 Uninstalling OrgFin leaves the books and the saved passphrase on the computer. To delete everything, delete the folder named above and every backup you made. Then open **Credential Manager** in Windows, choose **Windows Credentials**, and remove the entry that ends in **OrgFin backup passphrase**.
 

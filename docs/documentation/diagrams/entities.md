@@ -1,4 +1,6 @@
 ---
+title: "Entity relationship diagrams (ERD)"
+description: "Entity relationship diagrams of the OrgFin database, with every table, its columns and how the records are connected."
 pageClass: diagrams
 aside: false
 ---

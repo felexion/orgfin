@@ -1,5 +1,9 @@
+---
+title: "How to change officers, courses, logo and document numbers"
+description: "Change the organization's name, courses, logo, officers, paper size, letterhead, document numbers and privacy notice in the OrgFin settings."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Settings
+# Change the settings
 
 Changes affect only the documents you issue from then on. A document that was already issued stays as it was.
 
@@ -20,7 +24,7 @@ List the courses of your members. Fees are the same for all of them.
 
 If you typed tracks by hand in an older version, the ones that match the list are matched when you save. The rest are listed under **Tracks typed by hand**. Choose what each one means and click **Match**.
 
-To give a course to many members at once, see [Members](/manual/enrollment#set-the-course-of-many-members).
+To give a course to many members at once, see [Members](/manual/members#set-the-course-of-many-members).
 
 ## Appearance
 
@@ -32,7 +36,7 @@ Add the organization's logo as a PNG, JPEG or WebP of up to 5 MB, choose the acc
 
 Update the names when the officers change. The Treasurer, the President and the Adviser are printed on the DV. The Auditor, the President and the Adviser are printed on the liquidation report.
 
-## Documents
+## Paper, letterhead and document numbers
 
 Choose the paper size: A4, Letter, Long (8.5 x 13 inches) or half page. Set the margins and add letterhead images.
 
@@ -65,7 +69,7 @@ Click **Rename** beside a place to change its name, its bank or the last 4 digit
 Do this when the organization changes banks, even in the middle of a semester. Don't rename the old account into the new one, or the entries of both banks will be mixed.
 
 1. Click **Add a place** and add the new bank account.
-2. On the **Cash and passbook** page, [record the last interest, tax and charges](/manual/counts#record-interest-tax-and-charges) of the old account, then [check its passbook](/manual/counts#check-the-passbook).
+2. On the **Cash and passbook** page, [record the last interest, tax and charges](/manual/counts#record-bank-interest-tax-and-charges) of the old account, then [check its passbook](/manual/counts#check-the-passbook).
 3. On the **Income and deposits** page, click **Deposit or withdraw**. Move the whole balance from the old account to the new one, with the date and the slip number.
 4. Back here, click **Close account** beside the old account.
 
@@ -75,7 +79,7 @@ An account can be closed only when the books show nothing left in it. A closed a
 
 To undo an old entry of a closed account, or to use it again, click **Reopen** first.
 
-## Privacy
+## Print the privacy notice
 
 ![The Privacy tab](/screens/settings-privacy.png)
 
@@ -98,6 +102,6 @@ The name, the student ID and the explanations on notes are taken out, with the s
 Backups made before the removal still have the details, and restoring one brings them back. Delete the old backups you no longer need.
 :::
 
-## Sign-in
+## Change the username or password
 
 Change your username or password.

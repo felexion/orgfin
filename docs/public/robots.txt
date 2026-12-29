@@ -1,0 +1,6 @@
+# Crawlers read robots.txt only at the top of a domain, so this copy matters
+# only if the site moves to its own domain. Nothing here is blocked either way.
+User-agent: *
+Allow: /
+
+Sitemap: https://felexion.github.io/orgfin/sitemap.xml

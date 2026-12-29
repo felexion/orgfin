@@ -1,5 +1,9 @@
+---
+title: "How to record event attendance and collect fines"
+description: "Add an event in OrgFin, record who missed the sign-in or sign-out, import a fines sheet from Excel, and collect, waive or correct a fine."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Events and fines
+# Record attendance and collect fines
 
 The **Events and fines** page works like a fines sheet: IN and OUT under each event, one student per row, and a total. A student who missed the sign-in or the sign-out owes the event's fine for each.
 
@@ -21,7 +25,7 @@ A green fine is paid. A crossed out fine is waived. An orange one is on a [promi
 
 The fine can't change once attendance is recorded for the event.
 
-## Record attendance
+## Record attendance at an event
 
 Click the event's name on the sheet to open its attendance.
 
@@ -33,7 +37,7 @@ Click the event's name on the sheet to open its attendance.
 
 Leave a cell blank for a student who did not have to attend.
 
-## Import from Excel
+## Import a fines sheet from Excel
 
 If you already keep a fines sheet in Excel, you don't have to type it again. The sheet needs a row with IN and OUT, and each event's name above them.
 
@@ -52,7 +56,7 @@ Nothing is recorded before the last step. You can import the same sheet again af
 Imported fines are all owed. If some were paid before you started using OrgFin, and that money is part of your opening balances, waive them with the old receipt number as the reason. Collecting them would count the money twice.
 :::
 
-## Collect fines
+## Collect a fine
 
 1. Click **Collect** beside the student.
 2. Untick the fines they are not paying now. Each fine is paid in full.
@@ -71,7 +75,7 @@ Fines left from a [closed semester](/manual/semesters) are on the **Earlier seme
 
 Click **Collect** beside the student, choose **Waive**, and enter the reason. The student no longer owes the chosen fines. **Take back the waiver** makes them owed again.
 
-## Fix a mistake
+## Correct a wrong fine or attendance
 
 - **Wrong attendance:** open the event and change the cell.
 - **Wrong receipt:** open the **Receipts** tab, click **Undo**, and collect again. Both entries stay in the books.

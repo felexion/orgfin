@@ -1,3 +1,7 @@
+---
+title: "Features, limits and what is not built yet"
+description: "What OrgFin can do today, what is not built yet, and the limits to know before a student organization relies on it."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # What is built, what is next
 

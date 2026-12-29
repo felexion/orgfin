@@ -1,3 +1,7 @@
+---
+title: "Release plan up to version 1.0"
+description: "Which screens and documents ship in each OrgFin release up to version 1.0, and the reasons for the order."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # OrgFin v1 cut line
 

@@ -1,3 +1,7 @@
+---
+title: "Terms of Use"
+description: "The terms for using OrgFin: what the app is for, what it does not replace, and what the organization stays responsible for."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Terms of Use
 

@@ -1,4 +1,6 @@
 ---
+title: "State and sequence diagrams"
+description: "State and sequence diagrams of OrgFin: the stages of an expense and other records, and what happens inside the app at each step."
 pageClass: diagrams
 aside: false
 ---
