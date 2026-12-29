@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::Cursor;
+use std::io::{self, Cursor, Read};
 use std::path::Path;
 
 use calamine::{open_workbook_auto_from_rs, Data, Range, Sheets};
@@ -15,6 +15,9 @@ use crate::common::{rule, AppError, Res};
 use crate::store::sha256;
 
 const MAX_BYTES: u64 = 10 * 1024 * 1024;
+/// Excel and OpenDocument files are zips. A small one can unpack to far more
+/// than the computer has memory for, so what is inside is measured first.
+const MAX_UNPACKED: u64 = 50 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,9 +33,37 @@ pub(crate) fn open(path: &Path) -> Res<(String, Sheets<Cursor<Vec<u8>>>)> {
         return Err(rule("The file is larger than 10 MB."));
     }
     let bytes = fs::read(path)?;
+    if !unpacks_within(&bytes, MAX_UNPACKED) {
+        return Err(rule(
+            "This file holds too much to import. Copy only the list you need into a new workbook, then import that.",
+        ));
+    }
     let hash = sha256(&bytes);
     let book = open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(unreadable)?;
     Ok((hash, book))
+}
+
+/// Whether everything in a zip fits in `limit` bytes. The sizes written in the
+/// file are not trusted: it is unpacked, and nothing is kept. A file that is not
+/// a zip, or a broken one, is left for the reader to refuse.
+fn unpacks_within(bytes: &[u8], limit: u64) -> bool {
+    let Ok(mut zip) = zip::ZipArchive::new(Cursor::new(bytes)) else {
+        return true;
+    };
+    let mut left = limit;
+    for i in 0..zip.len() {
+        let Ok(entry) = zip.by_index(i) else {
+            continue;
+        };
+        // What was unpacked before an error is not counted, and the reader
+        // stops at the same place.
+        let size = io::copy(&mut entry.take(left + 1), &mut io::sink()).unwrap_or(0);
+        match left.checked_sub(size) {
+            Some(rest) => left = rest,
+            None => return false,
+        }
+    }
+    true
 }
 
 pub(crate) fn unreadable(e: calamine::Error) -> AppError {
@@ -199,6 +230,23 @@ mod tests {
         assert_eq!(letters(26), "AA");
         assert_eq!(letters(701), "ZZ");
         assert_eq!(letters(702), "AAA");
+    }
+
+    #[test]
+    fn a_small_file_that_unpacks_to_a_lot_is_refused() {
+        use std::io::Write;
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for name in ["a.xml", "b.xml"] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(&[b' '; 60_000]).unwrap();
+        }
+        let bytes = zip.finish().unwrap().into_inner();
+        assert!(bytes.len() < 2_000);
+        // Neither part is over the limit alone.
+        assert!(!unpacks_within(&bytes, 100_000));
+        assert!(unpacks_within(&bytes, 120_000));
+        assert!(unpacks_within(b"an old .xls is not a zip", 1));
     }
 
     #[test]

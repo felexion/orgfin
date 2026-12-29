@@ -571,6 +571,76 @@ fn backup_and_restore_round_trip() {
     assert!(settings::is_configured(conn.as_ref().unwrap()).unwrap());
 }
 
+/// The computer stopped after a restore set the books aside and before it put
+/// the others in their place.
+#[test]
+fn an_interrupted_restore_gives_the_books_back() {
+    let mut a = app();
+    open_books(&mut a);
+    let store = a.store.clone();
+    drop(a.conn.take());
+    let aside = store.dir.join("orgfin.previous.sqlite");
+    fs::rename(store.database(), &aside).unwrap();
+    a.conn = Some(backup::open_with_migration_backup(&store, Some(PASS)).unwrap());
+    assert_eq!(a.cash_in("bank"), 213_400_00);
+    assert!(!aside.exists());
+
+    // Books that are in place are never replaced by older ones left aside.
+    drop(a.conn.take());
+    fs::write(&aside, b"older").unwrap();
+    a.conn = Some(backup::open_with_migration_backup(&store, Some(PASS)).unwrap());
+    assert!(settings::is_configured(a.db()).unwrap());
+}
+
+#[test]
+fn the_overview_asks_for_backups() {
+    let mut a = app();
+    let store = a.store.clone();
+    let asks = |a: &mut App, days: i64| -> Vec<String> {
+        let day = (chrono::Local::now() + chrono::Duration::days(days)).format("%Y-%m-%d");
+        overview::overview(a.db(), &day.to_string())
+            .unwrap()
+            .reminders
+            .into_iter()
+            .filter(|r| r.page == "backup")
+            .map(|r| r.text)
+            .collect()
+    };
+    assert!(asks(&mut a, 13).is_empty());
+    assert!(asks(&mut a, 14)[0].contains("not saved a backup yet"));
+
+    // An automatic backup stays on this computer, so it doesn't count.
+    backup::create_automatic(a.db(), &store, PASS, "session-end").unwrap();
+    assert_eq!(asks(&mut a, 14).len(), 1);
+    let out = tempfile::tempdir().unwrap();
+    let file = out.path().join("copy.orgfin");
+    backup::create(a.db(), &store, PASS, "manual", &file).unwrap();
+    assert!(asks(&mut a, 60).is_empty(), "nothing new to back up");
+    open_books(&mut a);
+    assert!(asks(&mut a, 13).is_empty());
+    assert!(asks(&mut a, 14)[0].contains("The last backup you saved was on"));
+
+    // Files near the limit bring a warning, and over it no backup is made that
+    // could not be restored.
+    let grow = |a: &mut App, name: &str, bytes: i64| {
+        a.db()
+            .execute(
+                "INSERT INTO attachment (sha256, file_name, mime, size_bytes, rel_path, created_at)
+                 VALUES (?1, 'scan.pdf', 'application/pdf', ?2, ?1, '2026-10-01T00:00:00Z')",
+                rusqlite::params![name.repeat(64), bytes],
+            )
+            .unwrap();
+    };
+    grow(&mut a, "a", 1_200_000_000);
+    assert!(asks(&mut a, 0)[0].contains("1.1 GB"));
+    grow(&mut a, "b", 1_200_000_000);
+    refused(
+        backup::create(a.db(), &store, PASS, "manual", &out.path().join("big")),
+        "more than a backup can hold",
+    );
+    assert!(!out.path().join("big").exists());
+}
+
 #[test]
 fn documents_render_on_every_paper() {
     let mut a = app();

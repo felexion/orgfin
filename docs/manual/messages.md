@@ -131,6 +131,10 @@ Type the passphrase as it is on the recovery sheet. Capital letters, digits and 
 
 The file was not copied completely, or was changed. Copy it again from the USB drive or the folder it came from, or use another backup.
 
+### The books and attached files are over 2 GB
+
+A backup can hold no more than that, so none was made. [Report it](/manual/problems#report-a-problem). Don't delete files from OrgFin's folder yourself.
+
 ### This backup was made by a newer OrgFin
 
 [Update OrgFin](/installation/update) on this computer, then restore.
