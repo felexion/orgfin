@@ -7,7 +7,7 @@ description: "Build OrgFin from its source code on Windows step by step, run it 
 
 This page turns the source code into an installer on your own Windows computer. It is for people who write software, or who want to try OrgFin before a version is released. If you only want to use OrgFin, [download the installer](/installation/) instead.
 
-The commands are for PowerShell. They are the same on a Mac or Linux unless the page says otherwise.
+The commands are for PowerShell. They are the same on a Mac unless the page says otherwise.
 
 ::: danger Your build opens your real books
 A copy that you build yourself uses the same books folder as the installed OrgFin. If your build is newer, it updates those books, and the older version can't open them afterwards. Set up [practice books](#practice-books) before you start it.
@@ -19,7 +19,7 @@ Install these in order. You need about 25 GB of free disk space, because the com
 
 1. **[Git](https://git-scm.com/downloads)**, to download the code.
 2. **[Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)**. In its installer, tick **Desktop development with C++**. Rust needs the linker and the Windows SDK that come with it.
-3. **[Rust](https://rustup.rs)** 1.95 or later. Run `rustup-init.exe` and accept the default choice, which must end in `windows-msvc`.
+3. **[Rust](https://rustup.rs)**. Run `rustup-init.exe` and accept the default choice, which must end in `windows-msvc`. The first `cargo` command in the repository downloads the exact version that `rust-toolchain.toml` names.
 4. **[Node.js](https://nodejs.org)**, an LTS version.
 5. **pnpm**, which downloads the packages for the screens. This installs the version that OrgFin's own checks use:
 
@@ -27,7 +27,7 @@ Install these in order. You need about 25 GB of free disk space, because the com
    npm install -g pnpm@12.30.1
    ```
 
-The app draws its window with Microsoft's WebView2, which up-to-date Windows computers already have. On a Mac or Linux, install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system in place of step 2.
+The app draws its window with Microsoft's WebView2, which up-to-date Windows computers already have. On a Mac, install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system in place of step 2.
 
 Close PowerShell, open it again, and check that each tool answers with a version:
 
@@ -95,7 +95,7 @@ To open the folder from `app`:
 explorer ..\target\release\bundle\nsis
 ```
 
-On a Mac the installer is in `target/release/bundle/dmg`, and on Linux in `appimage` and `deb` beside it.
+On a Mac the installer is in `target/release/bundle/dmg`.
 
 Your installer replaces an installed OrgFin, because Windows sees both as the same app. To try the build without installing it, run `..\target\release\OrgFin.exe` from the window where you set the practice books. A copy that you build yourself doesn't install updates.
 
@@ -132,7 +132,7 @@ Read the first error, not the last one. The lines after it are often caused by i
 | `pnpm.ps1 cannot be loaded because running scripts is disabled on this system` | Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or type `pnpm.cmd` in place of `pnpm`. |
 | `pnpm`, `cargo` or `rustc` `is not recognized` | Close PowerShell and open it again. If it stays, that tool is not installed. |
 | ``linker `link.exe` not found`` | The C++ Build Tools are missing. Install them with **Desktop development with C++** ticked, then open a new PowerShell. |
-| `rustc … is not supported by the following package` | Rust is too old. Run `rustup update stable`. |
+| `rustc … is not supported by the following package` | Rust was not installed with `rustup`, so it ignores `rust-toolchain.toml`. Install it from [rustup.rs](https://rustup.rs). |
 | ``The `frontendDist` configuration is set to … but this path doesn't exist`` | The screens are not built. Run `pnpm build` in the `app` folder, then try again. |
 | `Found another Vite dev process for this project` or `Port 1420 is already in use` | Another `pnpm tauri dev`, or another program, is using the address the screens need. Stop it with `Ctrl+C` in its window. |
 | `failed to remove file …OrgFin.exe` and `Access is denied` | The app you built is still open. Close it and build again. |

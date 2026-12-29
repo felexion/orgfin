@@ -26,7 +26,7 @@ function signer() {
   };
 }
 
-const V = "0.3.0-alpha.8";
+const V = "0.3.0-beta.1";
 const SETUP = `OrgFin_${V}_x64-setup.exe`;
 let folder = "";
 const key = signer();
@@ -43,13 +43,11 @@ afterEach(() => rmSync(folder, { recursive: true }));
 test("each computer gets its own file", () => {
   put(SETUP);
   put(`OrgFin_${V}_universal.app.tar.gz`);
-  put(`OrgFin_${V}_amd64.AppImage`);
-  writeFileSync(join(folder, `OrgFin_${V}_amd64.deb`), "by hand");
+  writeFileSync(join(folder, `OrgFin_${V}_universal.dmg`), "by hand");
   const { platforms } = make();
   expect(Object.keys(platforms).sort()).toEqual([
     "darwin-aarch64",
     "darwin-x86_64",
-    "linux-x86_64-appimage",
     "windows-x86_64",
   ]);
   expect(platforms["windows-x86_64"].url).toBe(
@@ -68,6 +66,6 @@ test("a bad signature stops the release", () => {
 });
 
 test("the Windows installer is never left out", () => {
-  put(`OrgFin_${V}_amd64.AppImage`);
+  put(`OrgFin_${V}_universal.app.tar.gz`);
   expect(make).toThrow("no Windows installer");
 });

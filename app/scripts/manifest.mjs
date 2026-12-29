@@ -11,11 +11,10 @@ import { fileURLToPath } from "node:url";
 
 const DOWNLOADS = "https://github.com/felexion/orgfin/releases/download";
 
-/** Which computers take which file. A .deb and a .dmg are installed by hand. */
+/** Which computers take which file. A .dmg is installed by hand. */
 const PLATFORMS = [
   [/-setup\.exe$/, ["windows-x86_64"]],
   [/\.app\.tar\.gz$/, ["darwin-aarch64", "darwin-x86_64"]],
-  [/\.AppImage$/, ["linux-x86_64-appimage"]],
 ];
 
 const text = (base64) => Buffer.from(base64.trim(), "base64").toString("utf8").split(/\r?\n/);
