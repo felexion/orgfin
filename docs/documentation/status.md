@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # What is built, what is next
 
-OrgFin is at `v0.3.0-alpha.7`, an early test version. Keep your paper records beside it.
+OrgFin is at `v0.3.0-alpha.8`, an early test version. Keep your paper records beside it.
 
 ## Working now
 
 - Setup of one organization, its officers, funds, places and paper
 - Opening balances, income, deposits and withdrawals
+- Moving to another bank in the middle of a semester: places can be renamed, and an empty bank account closed
 - The development plan, by committee, with its printed form
 - Resolutions, projects and budgets, and budget against actual for each project
 - An audit packet for each resolution: one PDF with all its papers in order

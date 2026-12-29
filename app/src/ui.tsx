@@ -27,7 +27,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { api, type Fund, type Settings, type Share } from "./api";
+import { api, type Fund, type Location, type Settings, type Share } from "./api";
 import { parsePesos, php, plain, sum } from "./money";
 import { click, type Order, remember, remembered, sorted, type Value } from "./sort";
 
@@ -89,6 +89,17 @@ export function useAction() {
     }
   }
   return { busy, error, run };
+}
+
+/** The place to offer first: not a bank account that was emptied, when another has the money. */
+export function usualPlace(places: Location[]): string | null {
+  const first = places[0];
+  const full =
+    first?.kind === "bank" && first.balance === 0
+      ? places.find((p) => p.kind === "bank" && p.balance > 0)
+      : undefined;
+  const place = full ?? first;
+  return place ? String(place.id) : null;
 }
 
 export function Problem({ text }: { text: string | null }) {

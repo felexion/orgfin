@@ -58,7 +58,7 @@ Needed before the next enrollment opens. This is the busiest day of the treasure
 
 ## v0.3.0: everything a full school year needs
 
-Planned on December 24, 2026. It ships in seven parts, each as its own test version, with `v0.3.0` when all are done.
+Planned on December 24, 2026. It ships in eight parts, each as its own test version, with `v0.3.0` when all are done.
 
 1. **Small fixes, lists and legal** (`v0.3.0-alpha.1`, built): the leftover budget returns when an expense closes; any number of courses with their own tracks; lists that sort by any column; search for receipts, notes and events; terms, privacy notices, a checklist and licenses inside the app; a copy of one member's data and removal of a former member's details.
 2. **Closing a semester** (`v0.3.0-alpha.2`, built): a checklist, leftover balances to Funds from the Previous Semester, and the next semester's setup. Old semesters stay readable. Unpaid notes and fines stay with the member.
@@ -67,6 +67,7 @@ Planned on December 24, 2026. It ships in seven parts, each as its own test vers
 5. **Reports** (`v0.3.0-alpha.5`, built): the development plan with its printed form, budget against actual for each project, an audit packet for each resolution, and a filled-in report for meetings.
 6. **Turnover and deadlines** (`v0.3.0-alpha.6`, built): turning over to the next officers with a printed report, a calendar of deadlines with `.ics` export, and reminders that open their record.
 7. **App** (`v0.3.0-alpha.7`, built): updates that install themselves when you allow it, and macOS and Linux builds, best effort.
+8. **Changing banks** (`v0.3.0-alpha.8`, built, added on December 29, 2026): places can be renamed, an empty bank account can be closed and reopened, and the manual says how to move to another bank.
 
 Closing a semester, turnover, the calendar, the privacy tools, the updater, and the macOS and Linux builds were planned for v1.0 before.
 

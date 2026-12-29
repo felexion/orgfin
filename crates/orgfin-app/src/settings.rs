@@ -12,6 +12,7 @@ use crate::common::{
 };
 use crate::courses::{self, Course, CourseInput};
 use crate::store::{read_image, Store};
+use crate::text::php;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -439,7 +440,8 @@ pub(crate) fn ensure_fund(conn: &Connection, sem: i64, role: &str) -> Res<()> {
     Ok(())
 }
 
-fn insert_location(conn: &Connection, l: &LocationInput, order: i64) -> Res<i64> {
+/// Checks a place as typed, and tidies it. `id` is the place being changed.
+fn check_location(conn: &Connection, l: &LocationInput, id: Option<i64>) -> Res<LocationInput> {
     let name = required("The location name", &l.name)?;
     if !["bank", "cash_on_hand", "petty_cash"].contains(&l.kind.as_str()) {
         return Err(rule(
@@ -447,8 +449,9 @@ fn insert_location(conn: &Connection, l: &LocationInput, order: i64) -> Res<i64>
         ));
     }
     let taken: bool = conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM location WHERE name = ?1 OR (kind = ?2 AND kind <> 'bank'))",
-        params![name, l.kind],
+        "SELECT EXISTS (SELECT 1 FROM location
+                         WHERE (name = ?1 OR (kind = ?2 AND kind <> 'bank')) AND id IS NOT ?3)",
+        params![name, l.kind, id],
         |r| r.get(0),
     )?;
     if taken {
@@ -459,9 +462,19 @@ fn insert_location(conn: &Connection, l: &LocationInput, order: i64) -> Res<i64>
     if account.as_deref().is_some_and(|a| a.chars().count() > 4) {
         return Err(rule("Enter only the last 4 digits of the account number."));
     }
+    Ok(LocationInput {
+        kind: l.kind.clone(),
+        name,
+        bank_name: clean(&l.bank_name).filter(|_| bank),
+        account_ref: account,
+    })
+}
+
+fn insert_location(conn: &Connection, l: &LocationInput, order: i64) -> Res<i64> {
+    let l = check_location(conn, l, None)?;
     conn.execute(
         "INSERT INTO location (kind, name, bank_name, account_ref, sort_order) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![l.kind, name, clean(&l.bank_name).filter(|_| bank), account, order],
+        params![l.kind, l.name, l.bank_name, l.account_ref, order],
     )?;
     Ok(conn.last_insert_rowid())
 }
@@ -505,6 +518,7 @@ pub struct Location {
     pub name: String,
     pub bank_name: Option<String>,
     pub account_ref: Option<String>,
+    pub balance: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -545,7 +559,9 @@ pub struct Settings {
     pub closed: bool,
     pub officers: Vec<OfficerRow>,
     pub funds: Vec<Fund>,
+    /// Where money can go. The closed bank accounts are apart.
     pub locations: Vec<Location>,
+    pub closed_accounts: Vec<Location>,
     pub categories: Vec<Category>,
     pub page: PageSetup,
     pub images: Images,
@@ -624,20 +640,25 @@ pub fn settings(conn: &Connection) -> Res<Settings> {
             })
         })?
         .collect::<Result<_, _>>()?;
-    let locations = conn
-        .prepare(
-            "SELECT id, kind, name, bank_name, account_ref FROM location WHERE active = 1 ORDER BY sort_order, id",
-        )?
-        .query_map([], |r| {
-            Ok(Location {
-                id: r.get(0)?,
-                kind: r.get(1)?,
-                name: r.get(2)?,
-                bank_name: r.get(3)?,
-                account_ref: r.get(4)?,
-            })
-        })?
-        .collect::<Result<_, _>>()?;
+    let places = |active: bool| -> Res<Vec<Location>> {
+        Ok(conn
+            .prepare(
+                "SELECT l.id, l.kind, l.name, l.bank_name, l.account_ref, b.balance
+                   FROM location l JOIN location_balance b ON b.location_id = l.id
+                  WHERE l.active = ?1 ORDER BY l.sort_order, l.id",
+            )?
+            .query_map([active], |r| {
+                Ok(Location {
+                    id: r.get(0)?,
+                    kind: r.get(1)?,
+                    name: r.get(2)?,
+                    bank_name: r.get(3)?,
+                    account_ref: r.get(4)?,
+                    balance: r.get(5)?,
+                })
+            })?
+            .collect::<Result<_, _>>()?)
+    };
     let categories = conn
         .prepare(
             "SELECT id, name FROM income_category WHERE kind = 'manual' AND active = 1 ORDER BY sort_order, id",
@@ -681,7 +702,8 @@ pub fn settings(conn: &Connection) -> Res<Settings> {
         closed: crate::semesters::viewed(conn)?.is_some(),
         officers,
         funds,
-        locations,
+        locations: places(true)?,
+        closed_accounts: places(false)?,
         categories,
         page,
         images,
@@ -794,6 +816,84 @@ pub fn add_location(conn: &mut Connection, l: &LocationInput) -> Res<i64> {
     audit(&tx, "add_location", "location", Some(id), None, Some(after))?;
     tx.commit()?;
     Ok(id)
+}
+
+/// Renames a place, or corrects its bank and the last digits of its number.
+/// What kind of place it is never changes.
+pub fn edit_location(conn: &mut Connection, id: i64, l: &LocationInput) -> Res<()> {
+    let tx = conn.transaction()?;
+    let before = tx
+        .query_row(
+            "SELECT kind, name, bank_name, account_ref FROM location WHERE id = ?1",
+            [id],
+            |r| {
+                Ok(LocationInput {
+                    kind: r.get(0)?,
+                    name: r.get(1)?,
+                    bank_name: r.get(2)?,
+                    account_ref: r.get(3)?,
+                })
+            },
+        )
+        .optional()?
+        .ok_or_else(|| rule("That place does not exist."))?;
+    let l = LocationInput {
+        kind: before.kind.clone(),
+        ..l.clone()
+    };
+    let l = check_location(&tx, &l, Some(id))?;
+    tx.execute(
+        "UPDATE location SET name = ?1, bank_name = ?2, account_ref = ?3 WHERE id = ?4",
+        params![l.name, l.bank_name, l.account_ref, id],
+    )?;
+    let (before, after) = (serde_json::to_value(before)?, serde_json::to_value(l)?);
+    audit(
+        &tx,
+        "edit_location",
+        "location",
+        Some(id),
+        Some(before),
+        Some(after),
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Closes a bank account, or opens it again. A closed one holds nothing and
+/// takes no entries, and its old entries stay.
+pub fn close_account(conn: &mut Connection, id: i64, closed: bool) -> Res<()> {
+    let tx = conn.transaction()?;
+    let (kind, name, balance): (String, String, i64) = tx
+        .query_row(
+            "SELECT kind, name, balance FROM location_balance WHERE location_id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?
+        .ok_or_else(|| rule("That place does not exist."))?;
+    if kind != "bank" {
+        return Err(rule("Only a bank account can be closed."));
+    }
+    if closed && balance != 0 {
+        return Err(rule(format!(
+            "{name} still holds {}. Move it to another place first.",
+            php(balance)
+        )));
+    }
+    let n = tx.execute(
+        "UPDATE location SET active = ?1 WHERE id = ?2 AND active <> ?1",
+        params![!closed, id],
+    )?;
+    if n == 1 {
+        let action = if closed {
+            "close_account"
+        } else {
+            "reopen_account"
+        };
+        audit(&tx, action, "location", Some(id), None, None)?;
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 /// Adds an ordinary fund to the open semester. Funds with a role come from

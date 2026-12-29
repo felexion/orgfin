@@ -17,7 +17,7 @@ use orgfin_app::liquidation::{self, ReceiptInput};
 use orgfin_app::petty::{self, FundingInput, VoucherInput, VoucherLine};
 use orgfin_app::resolutions::{self, ProjectInput, ResolutionInput};
 use orgfin_app::semesters::{self, CloseInput, Count, NextSemester};
-use orgfin_app::settings::{AcademicYear, SemesterInput};
+use orgfin_app::settings::{self, AcademicYear, LocationInput, SemesterInput};
 use orgfin_app::statements::{self, Statement};
 use orgfin_app::{fines, overview};
 
@@ -654,4 +654,126 @@ fn a_closed_semester_keeps_its_statement() {
     .unwrap();
     show(&mut a, "scf-closed.pdf", doc.document_id);
     assert!(checks::save(a.db(), &c).is_err());
+}
+
+#[test]
+fn the_organization_moves_to_another_bank() {
+    let mut a = books();
+    let old = a.place("bank");
+    let named = |name: &str, bank: &str, digits: &str| LocationInput {
+        kind: "bank".into(),
+        name: name.into(),
+        bank_name: Some(bank.into()),
+        account_ref: Some(digits.into()),
+    };
+    let new =
+        settings::add_location(a.db(), &named("New Bank savings", "New Bank", "5678")).unwrap();
+
+    // The old account gets its own name. Names stay unique, and a place never
+    // changes its kind.
+    refused(
+        settings::edit_location(a.db(), old, &named("New Bank savings", "", "")),
+        "already exists",
+    );
+    refused(
+        settings::edit_location(a.db(), old, &named("Old", "Old Bank", "12345")),
+        "last 4 digits",
+    );
+    let mut renamed = named(" Old Bank savings ", "Old Bank", "1234");
+    renamed.kind = "cash_on_hand".into();
+    settings::edit_location(a.db(), old, &renamed).unwrap();
+    // Saving it with its own name is no clash.
+    settings::edit_location(a.db(), old, &renamed).unwrap();
+    let cash = a.place("cash_on_hand");
+    let vault = LocationInput {
+        kind: "cash_on_hand".into(),
+        name: "Cash box".into(),
+        bank_name: Some("no bank".into()),
+        account_ref: None,
+    };
+    settings::edit_location(a.db(), cash, &vault).unwrap();
+    refused(
+        settings::edit_location(a.db(), 999, &vault),
+        "does not exist",
+    );
+    let s = settings::settings(a.db()).unwrap();
+    let place = |id| s.locations.iter().find(|l| l.id == id).unwrap();
+    assert_eq!(
+        (place(old).kind.as_str(), place(old).name.as_str()),
+        ("bank", "Old Bank savings")
+    );
+    assert_eq!(
+        (place(cash).name.as_str(), place(cash).bank_name.clone()),
+        ("Cash box", None)
+    );
+
+    // Closing waits for the last centavo.
+    refused(
+        settings::close_account(a.db(), old, true),
+        "still holds PHP 5,000.00",
+    );
+    refused(
+        settings::close_account(a.db(), cash, true),
+        "Only a bank account",
+    );
+    let funds = (a.balance("MF"), a.balance("SA"));
+    let mut switch = TransferInput {
+        from_location: old,
+        to_location: new,
+        amount: 5_000_00,
+        date: "2026-10-05".into(),
+        reference: Some("Slip 1".into()),
+    };
+    let moved = cash::transfer(a.db(), &switch).unwrap();
+    settings::close_account(a.db(), old, true).unwrap();
+    assert_eq!((a.balance("MF"), a.balance("SA")), funds);
+
+    // It is no longer offered, and takes nothing, not even an undo.
+    let s = settings::settings(a.db()).unwrap();
+    assert!(s.locations.iter().all(|l| l.id != old));
+    assert_eq!(s.closed_accounts.len(), 1);
+    assert!(checks::checks(a.db())
+        .unwrap()
+        .places
+        .iter()
+        .all(|p| p.location_id != old));
+    let mut into_old = switch.clone();
+    (
+        into_old.from_location,
+        into_old.to_location,
+        into_old.amount,
+    ) = (cash, old, 1_00);
+    refused(
+        cash::transfer(a.db(), &into_old),
+        "Old Bank savings is closed. Reopen it",
+    );
+    refused(
+        cash::reverse(a.db(), moved, "2026-10-06", "typo", BY),
+        "is closed",
+    );
+    let mut interest = bank(&a, "interest", "INCOME", 1_00, "2026-10-06");
+    interest.location_id = old;
+    refused(checks::record_bank(a.db(), &interest), "is closed");
+
+    // The report for the month still shows it, and still agrees.
+    let f = statements::statement(a.db(), "2026-10-01", "2026-10-31")
+        .unwrap()
+        .cash;
+    let row = |name: &str| {
+        let p = f.places.iter().find(|p| p.name == name).unwrap();
+        (p.beginning, p.ending)
+    };
+    assert_eq!(row("Old Bank savings"), (5_000_00, 0));
+    assert_eq!(row("New Bank savings"), (0, 5_000_00));
+    assert_eq!(
+        (f.beginning, f.received, f.paid, f.ending),
+        (7_000_00, 0, 0, 7_000_00)
+    );
+
+    // Reopened, it works as before.
+    settings::close_account(a.db(), old, false).unwrap();
+    cash::transfer(a.db(), &into_old).unwrap();
+    switch.amount = 1_00;
+    cash::transfer(a.db(), &switch).unwrap();
+    settings::close_account(a.db(), old, true).unwrap();
 }

@@ -6,7 +6,16 @@ import { useState } from "react";
 import type { Go } from "../App";
 import { api, type Expense, type InCharge, type Settings } from "../api";
 import { php } from "../money";
-import { DateField, done, FormModal, Problem, TextField, today, useAction } from "../ui";
+import {
+  DateField,
+  done,
+  FormModal,
+  Problem,
+  TextField,
+  today,
+  useAction,
+  usualPlace,
+} from "../ui";
 import { treasurer } from "./Journal";
 
 interface Props {
@@ -121,7 +130,7 @@ export function SignModal({ expense: x, onClose }: Props) {
 
 export function WithdrawModal({ expense: x, settings, onClose }: Props & { settings: Settings }) {
   const banks = settings.locations.filter((l) => l.kind === "bank");
-  const [bank, setBank] = useState<string | null>(banks[0] ? String(banks[0].id) : null);
+  const [bank, setBank] = useState(usualPlace(banks));
   const [date, setDate] = useState(today());
   const [slip, setSlip] = useState("");
   return (

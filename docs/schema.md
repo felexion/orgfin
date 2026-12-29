@@ -100,6 +100,7 @@ A fee part whose semester has closed is paid into the current semester's fund ma
 - the entry balances, and each payment equals the sum of its lines;
 - the semester is open and every fund belongs to it (close and turnover may also reach the next semester's funds);
 - money leaving a restricted fund needs a resolution listed in `resolution_authorized_fund` for that fund;
+- no touched location is closed (`location.active = 0`), not even by a reversal; the app closes only a bank account that holds nothing;
 - after the write, no touched fund and no touched location is below zero (the strict cash check, which runs at release even if the UI skipped `check_dv_cash`); after a close, every fund of the semester is zero.
 
 A refused entry is rolled back to a savepoint inside `post_entry`, so nothing of it stays in the caller's transaction.

@@ -291,6 +291,16 @@ fn add_location(s: S, input: LocationInput) -> Res<i64> {
 }
 
 #[tauri::command(async)]
+fn edit_location(s: S, id: i64, input: LocationInput) -> Res<()> {
+    with(&s, |c| settings::edit_location(c, id, &input))
+}
+
+#[tauri::command(async)]
+fn close_account(s: S, id: i64, closed: bool) -> Res<()> {
+    with(&s, |c| settings::close_account(c, id, closed))
+}
+
+#[tauri::command(async)]
 fn add_fund(s: S, input: FundInput) -> Res<i64> {
     with(&s, |c| settings::add_fund(c, &input))
 }
@@ -1290,6 +1300,8 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         get_settings,
         save_settings,
         add_location,
+        edit_location,
+        close_account,
         add_fund,
         add_category,
         set_image,
