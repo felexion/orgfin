@@ -1,9 +1,13 @@
+---
+title: "How to record membership fee payments at enrollment"
+description: "Set the membership fees in OrgFin, start an enrollment session, record each student's payment, count the cash, and print the Summary of Collection."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Enrollment
+# Record enrollment payments
 
-Use the **Enrollment** page to take membership payments, and the **Members** page to see everyone on record and to print the member list.
+Use the **Enrollment** page to take membership payments. Afterwards, [print the member list](/manual/members) from the **Members** page.
 
-## Set the fees first
+## Set the membership fees
 
 Before the first session, the Enrollment page lists what is still missing, such as the fees or an officer's name. Each line has a button that takes you there.
 
@@ -15,7 +19,7 @@ Open the **Fees** tab. Enter the mandatory fee, then add optional items such as 
 The fees are fixed once a member pays. Check the amounts with the other officers first.
 :::
 
-## Start a session
+## Start an enrollment session
 
 A session is one day or one shift at the enrollment table.
 
@@ -29,7 +33,7 @@ Only one session can be open at a time.
 
 ![A running enrollment session](/screens/session.png)
 
-## Record a payment
+## Record a membership payment
 
 The payment form stays on the page of the running session, and gets ready for the next student after each payment.
 
@@ -52,11 +56,11 @@ The line at the bottom says who receives the money and the date. Click **Change*
 - A student with a promissory note pays the rest through the note. The form has a button for it.
 - If a student comes on another year's day, OrgFin mentions it but still accepts the payment.
 
-## Receipts
+## Skipped, repeated and spoiled receipts
 
 OrgFin points out receipt numbers that were skipped or repeated. If you spoiled a receipt, click **Record a spoiled receipt** while the session is running, so the number is accounted for.
 
-## Fix a payment
+## Correct or undo a payment
 
 - **Correct** changes a wrong amount or receipt number.
 - **Undo** removes a payment that was recorded for the wrong student.
@@ -65,7 +69,7 @@ Both need a reason, and both also work after the session ends. The original stay
 
 Receipts for fines and promissory notes are fixed on their own pages.
 
-## Pause or end the session
+## Pause or end the enrollment session
 
 The top of the page counts who paid in full and in part, what was collected, and the cash that should be in the box.
 
@@ -77,23 +81,7 @@ At the end of the day, click **End session**. Skipped and repeated receipt numbe
 
 If the amounts differ, OrgFin records the difference but does not change the balances. Look for the cause first: a wrong amount, a missing payment or a skipped receipt. An ended session cannot be opened again.
 
-If the backup passphrase is set, OrgFin also makes an automatic backup. Afterwards, [deposit the cash](/manual/income#deposit-or-withdraw).
-
-## Set the course of many members
-
-If your members were added before you [listed the courses](/manual/settings#courses), set them together.
-
-1. On the **Members** page, click **Set the course of many**.
-2. Find and tick the members. The box at the top ticks everyone listed.
-3. Choose the course and click the button beside it.
-
-An enrollment that was already recorded this semester follows the new course.
-
-## Give a member their data
-
-A member may ask for a copy of what is recorded about them. Click **Data** beside their name, choose PDF or Excel, and choose where to save it. The file has their details, enrollments, payments, fines, notes and clearances. Check that it is really them who asks.
-
-The same window says when their details can be [removed](/manual/settings#remove-old-details).
+If the backup passphrase is set, OrgFin also makes an automatic backup. Afterwards, [deposit the cash](/manual/income#record-a-bank-deposit-or-withdrawal).
 
 ## Print the Summary of Collection
 
@@ -102,21 +90,3 @@ Open the ended session and click **Summary of Collection**. The PDF shows what w
 ![The window for the Summary of Collection](/screens/summary.png)
 
 If you correct a receipt later, make a new summary. It takes the next number, and the old one is marked void.
-
-## Print the member list
-
-![The Members page](/screens/members.png)
-
-Open the **Members** page and click **Export members**. Choose an Excel file or a **PDF to sign**, and choose one session or all of them.
-
-![The window for exporting members](/screens/export.png)
-
-Each list you save gets its own number, such as `ORGFIN-SCS-ML-AY2627-001`.
-
-The list shows each member's course, year and track, and counts the members of each course. It never shows peso amounts. A student who has paid only part of the fee is included as a confirmed member.
-
-![A printed member list with invented names](/screens/print-members.png)
-
-::: warning Student data
-The list has names and student IDs. Share it only with people who need it.
-:::

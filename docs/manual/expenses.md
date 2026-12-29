@@ -1,7 +1,11 @@
+---
+title: "How to make a Disbursement Voucher (DV)"
+description: "Make a Disbursement Voucher in OrgFin: prepare the expense, issue and print the DV, record the signatures and the withdrawal, and release the cash."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Expenses and the DV
+# Make a Disbursement Voucher (DV)
 
-An expense goes through steps, from a draft to the release of the cash. The page of each expense shows the step it is on and what to do next.
+A Disbursement Voucher (DV) is the numbered paper that is signed before money is released. OrgFin makes it from an expense, which goes through steps from a draft to the release of the cash. The page of each expense shows the step it is on and what to do next.
 
 ![The list of expenses](/screens/expenses.png)
 
@@ -9,7 +13,7 @@ An expense goes through steps, from a draft to the release of the cash. The page
 
 You need a [project](/manual/projects) first.
 
-1. Click **New expense** and keep **Release cash to be spent**. If someone already paid, see [pay someone back](/manual/expenses#pay-someone-back).
+1. Click **New expense** and keep **Release cash to be spent**. If someone already paid, see [reimburse someone who already paid](/manual/reimburse).
 2. Choose the project and the resolution, and enter the payee and the purpose.
 3. Add the budget lines. Tick the contingency box to add your usual percentage.
 4. Divide the total among the funds.
@@ -17,7 +21,7 @@ You need a [project](/manual/projects) first.
 
 ![The form for a new expense](/screens/expense-form.png)
 
-## Check it
+## Why OrgFin will not issue the DV
 
 ![An expense that is ready for its DV](/screens/expense-ready.png)
 
@@ -32,7 +36,7 @@ OrgFin will not issue the DV while any of these is true:
 
 It also warns you, without stopping you, when the project has other DVs, when the expense is over the project's budget, or when a quantity times its cost does not match the line's amount.
 
-## Issue the DV
+## Issue the Disbursement Voucher
 
 1. Click **Issue the DV**.
 2. Set the DV date. It cannot be earlier than the resolution.
@@ -44,7 +48,7 @@ It also warns you, without stopping you, when the project has other DVs, when th
 
 The DV gets the next number and its amount is locked. After this, a mistake is fixed by cancelling the DV and issuing a new one.
 
-## Print and sign
+## Print and sign the DV
 
 Click **Open the DV to print**, or **Save the DV as a file**. Print it and have it signed by hand. When everyone has signed, click **Record the signatures**.
 
@@ -60,33 +64,13 @@ Give the cash to the payee, then click **Record the release**.
 
 The expense then appears on the [Liquidation Reports](/manual/liquidation) page, with the date its receipts are due.
 
-## Pay someone back
-
-Sometimes a proponent buys something with their own money before the resolution is adopted. This is a reimbursement. It still needs a resolution and a DV, for the exact amount of the receipts.
-
-1. Click **New expense**, then choose **Pay back someone who already paid**.
-2. Choose the project and the resolution, and enter the person to pay back and the purpose.
-3. Add each receipt with its date, number and amount.
-4. Divide the total among the funds and save.
-5. Issue the DV, have it signed and release the cash, as with any expense.
-
-![The form for paying someone back](/screens/reimbursement.png)
-
-When you record the release, OrgFin makes a numbered Reimbursement Expense Receipt (RER). Print it for the person paid back and the Treasurer to sign.
-
-![A printed Reimbursement Expense Receipt with invented details](/screens/print-rer.png)
-
-The receipts are already complete, so the next step is the [liquidation report](/manual/liquidation#issue-the-report). To correct a receipt after the DV is issued, cancel the DV and correct the copy.
-
-If the payee spent more than an expense released, don't use this. See [spending above the release](/manual/liquidation#pay-for-spending-above-the-release).
-
-## Cancel an expense
+## Cancel an expense or a DV
 
 Click **Cancel this expense**, or **Cancel this DV** once a DV is issued, and enter the reason, the date and who recorded it. If a DV was issued, its number stays in the records as void and is never used again. **Make a copy I can correct** starts a new draft with the same details.
 
-- If the cash was already withdrawn, it stays in Cash on Hand. [Deposit it](/manual/income#deposit-or-withdraw) if you will not use it.
+- If the cash was already withdrawn, it stays in Cash on Hand. [Deposit it](/manual/income#record-a-bank-deposit-or-withdrawal) if you will not use it.
 - If the cash was already released, cancel only when all of it has been given back.
-- Once the receipts are marked complete, [open the receipts again](/manual/liquidation#fix-a-mistake) first. A reimbursement can be cancelled until its report is issued.
+- Once the receipts are marked complete, [open the receipts again](/manual/liquidation#correct-a-liquidation-report) first. A reimbursement can be cancelled until its report is issued.
 - If a Reimbursement Expense Receipt was made, it becomes void too.
 
 ## Find a DV

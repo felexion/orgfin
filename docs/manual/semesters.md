@@ -1,3 +1,7 @@
+---
+title: "How to close a semester or school year"
+description: "Close a semester in OrgFin: finish the checklist, count the cash, move the leftover money and members to the next semester, and open old records."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # End a semester or school year
 
@@ -10,21 +14,21 @@ Either one closes the semester and opens the next. The closed semester stays in 
 
 ![The Semesters page with a closed and a current semester](/screens/semesters.png)
 
-## Before you start
+## Before you end the semester
 
 - Finish every expense: release it and [liquidate it](/manual/liquidation), or cancel it.
 - [Deposit](/manual/income) the cash that is still in Cash on Hand.
-- [Give back](/manual/petty#give-cash-back) the petty cash that was not spent.
+- [Give back](/manual/petty#return-unspent-petty-cash) the petty cash that was not spent.
 - [Check the passbook](/manual/counts#check-the-passbook), and record its interest and charges.
 - Set the [backup passphrase](/manual/backup). OrgFin makes a backup before it closes, and will not close without one.
 
-## End it
+## Close the semester
 
 Click **End the semester** or **End the school year**. Nothing is saved until the last step, so you can look around and click **Not now**.
 
 1. **Checklist.** Items marked **To do** have to be finished first: open expenses, releases that are not liquidated, and an enrollment session that has not ended. Items marked **Look** don't stop you, such as cash that is not deposited or a passbook that is not checked.
 2. **Cash count.** Count Cash on Hand and Petty Cash one last time. If the count differs from the books, say why. The difference is kept with the count, and the books keep their own amount.
-3. **Next semester.** When you end the school year, first choose if the same officers stay or [new officers take over](/manual/semesters#turn-over-to-new-officers). Enter the day it starts, or leave the one that is filled in. Fill in when it ends only if you know. For a new school year, check that too. The members you expect start at the number who enrolled this semester.
+3. **Next semester.** When you end the school year, first choose if the same officers stay or [new officers take over](/manual/turnover). Enter the day it starts, or leave the one that is filled in. Fill in when it ends only if you know. For a new school year, check that too. The members you expect start at the number who enrolled this semester.
 4. **Fees.** This semester's fees are filled in. Change what is different.
 5. **Close.** Check what moves on, the day the semester ended and your name, then click the button at the bottom. The day can't be before the last entry.
 
@@ -34,7 +38,7 @@ Click **End the semester** or **End the school year**. Nothing is saved until th
 A closed semester can't be opened again to change it. The only way back is to [restore the backup](/manual/backup) made just before, and that also removes everything recorded since.
 :::
 
-## What moves on
+## What moves to the next semester
 
 | | In the next semester |
 | --- | --- |
@@ -44,43 +48,9 @@ A closed semester can't be opened again to change it. The only way back is to [r
 | Fees | The ones you entered in step 4 |
 | Members | The same members, not enrolled yet |
 | Officers | The same names. Change them in [Settings](/manual/settings) |
-| Unpaid notes, fines and fees | They stay with the member and still block a [clearance](/manual/notes#clear-a-member) |
+| Unpaid notes, fines and fees | They stay with the member and still block a [clearance](/manual/clearance) |
 
-When [new officers take over](/manual/semesters#turn-over-to-new-officers), two rows differ. The leftover money goes to Funds from the Previous Administration, and the officers are the new ones.
-
-## Turn over to new officers
-
-Do this once, when the school year ends and other officers take over. Sit together with the new Treasurer.
-
-1. Click **End the school year** and go through the checklist and the cash count. The new Treasurer can count with you.
-2. In the next step, choose **New officers take over** and enter their names. The Adviser stays filled in. Change the name if there is a new one.
-3. In the last step, click **See a draft of the report** and read it together. It has no number yet.
-4. Click **Turn over the books**.
-
-![Entering the names of the new officers](/screens/turnover-officers.png)
-
-All the leftover money goes to **Funds from the Previous Administration**, a restricted fund. The new officers can spend it only by a [resolution](/manual/budgets) that authorizes that fund.
-
-### The Turnover Report
-
-It lists the officers, the cash in each place with the last count, the balance of each fund, expenses that are not finished, what members still owe, and the receipt booklets. It gives totals only, and names no member who owes.
-
-![A printed Turnover Report](/screens/print-tr.png)
-
-Both Treasurers, the Auditor and the Adviser sign it. Tick what was received with it, such as the passbook and the unused booklets. You can print it again from the **Semesters** page.
-
-### Hand the books over
-
-The **Semesters** page then lists what is left to do. OrgFin marks each one when it is done.
-
-![The steps for handing the books over](/screens/turnover.png)
-
-1. **Print the Turnover Report** and sign it.
-2. **Change the passphrase.** The new Treasurer sets it and gives the new recovery sheet to the Adviser. Keep the old sheet, because older backups still need the old passphrase.
-3. **Change the sign-in.** The new Treasurer chooses a username and password. The old ones stop working.
-4. **Save the backup** on the new Treasurer's USB drive.
-
-Click **The turnover is finished** when all is done. If the new Treasurer uses another computer, see [Move the books to another computer](/manual/backup#move-the-books-to-another-computer).
+When [new officers take over](/manual/turnover), two rows differ. The leftover money goes to Funds from the Previous Administration, and the officers are the new ones.
 
 ## Collect what is left from an earlier semester
 

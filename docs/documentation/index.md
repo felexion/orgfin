@@ -1,3 +1,7 @@
+---
+title: "How fund accounting works"
+description: "The ideas behind OrgFin: funds and places, budgets, how membership fees are split among funds, and why a mistake stays in the records."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # How OrgFin keeps the books
 
@@ -93,7 +97,7 @@ Nothing in the journal is edited or deleted. Undoing an entry adds a second one 
 
 ## Document numbers
 
-DVs are numbered automatically, for example `ORGFIN-SCS-DV-AY2627-001`. The parts are the organization's short code, the academic year and a number that restarts every academic year. [Settings](/manual/settings#documents) can change the pattern. A number is never used twice.
+DVs are numbered automatically, for example `ORGFIN-SCS-DV-AY2627-001`. The parts are the organization's short code, the academic year and a number that restarts every academic year. [Settings](/manual/settings#paper-letterhead-and-document-numbers) can change the pattern. A number is never used twice.
 
 ## Going deeper
 

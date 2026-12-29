@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The User Manual, and whether a newer OrgFin is out.
 
-import { Button, Group, Modal, Progress, Stack, Text } from "@mantine/core";
+import { Anchor, Button, Group, Modal, Progress, Stack, Text } from "@mantine/core";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { Go } from "../App";
 import { api, type Update, type UpdateProgress } from "../api";
@@ -10,6 +10,7 @@ import { Licenses } from "./Legal";
 import { Blocks, LEGAL, MANUAL, target } from "./manual";
 
 const DOWNLOADS = "https://github.com/felexion/orgfin/releases";
+const SITE = "https://felexion.github.io/orgfin/manual/";
 
 export function Help({
   version,
@@ -44,6 +45,13 @@ export function Help({
       <Stack gap="md">
         <Updates version={version} hasPassphrase={hasPassphrase} go={go} />
         <Problem text={error} />
+        <Text size="sm" c="dimmed">
+          This manual is also on the web, at{" "}
+          <Anchor component="button" type="button" size="sm" onClick={() => follow(SITE)}>
+            felexion.github.io/orgfin
+          </Anchor>
+          .
+        </Text>
         <div className="manual">
           <nav aria-label="Pages of Help">
             {(

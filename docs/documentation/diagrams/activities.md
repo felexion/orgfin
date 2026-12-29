@@ -1,4 +1,6 @@
 ---
+title: "Activity diagrams"
+description: "Activity diagrams of OrgFin: a semester from start to end, an expense, an enrollment day, fines, petty cash and closing."
 pageClass: diagrams
 aside: false
 ---

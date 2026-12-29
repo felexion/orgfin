@@ -1,5 +1,9 @@
+---
+title: "How to count the cash and check the passbook against the books"
+description: "Compare the cash on hand and the bank passbook with the books in OrgFin, and record bank interest, withholding tax and bank charges."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Cash and passbook
+# Count the cash and check the passbook
 
 The books say how much money there should be. On the **Cash and passbook** page you compare that with the cash in the box and the balance in the passbook, on any day.
 
@@ -19,7 +23,7 @@ A count or a check never changes the books. It keeps what you found, what the bo
 
 ![Counting the cash by bill and coin](/screens/count.png)
 
-## Record interest, tax and charges
+## Record bank interest, tax and charges
 
 Only the passbook shows what the bank added or took by itself. Record it, or the books will never match.
 
@@ -45,7 +49,7 @@ Have the passbook updated at the bank, and record its interest, tax and charges 
 
 What you ticked stays ticked in the next check until the passbook shows it.
 
-## Fix a mistake
+## Redo a count or a check
 
 - **A count or a check:** open it and click **Remove this check**, then do it again.
 - **Interest, tax or a charge:** [undo it](/manual/income#undo-an-entry) on the Income and deposits page.

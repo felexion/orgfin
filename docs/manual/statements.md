@@ -1,11 +1,15 @@
+---
+title: "How to make a Statement of Cash Flows"
+description: "Make and print a Statement of Cash Flows or a Fund Movement Report for a semester, a quarter or any dates from the records in OrgFin."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Statements
+# Make a Statement of Cash Flows
 
 The **Statements** page makes three reports for any days you choose:
 
 - the **Statement of Cash Flows**, for meetings, the general assembly and the end of the semester
 - the **Fund Movement Report**, with what came into and went out of each fund
-- the **Treasurer's Report**, a short report for a meeting
+- the [Treasurer's Report](/manual/meeting), a short report for a meeting
 
 All are added up from what you recorded, so they always agree with the books.
 
@@ -30,7 +34,7 @@ Deposits and withdrawals are not in the statement, because the money only change
 [Count the cash and check the passbook](/manual/counts) after the last entry of the period. If a place was not checked, the statement says so and does not show cash over or short.
 :::
 
-## Print it
+## Print the Statement of Cash Flows
 
 1. Click **Make the statement**, or **Make the report** under **Each fund**.
 2. Enter the date and check who signs: the Treasurer, the Auditor, the President and the Adviser.
@@ -42,7 +46,7 @@ It gets the next number and keeps the figures as they were that day. To print it
 
 If you change something for the same days afterwards, make it again. The new one takes a new number and marks the old one as replaced.
 
-## What each fund did
+## Make a Fund Movement Report
 
 Choose **Each fund**. For every fund it shows the beginning balance, what was received, what was spent after returned cash, transfers, and the ending balance. The **Funds** page has a button that leads here.
 
@@ -50,28 +54,6 @@ Choose **Each fund**. For every fund it shows the beginning balance, what was re
 
 Every semester has its own funds. What an earlier semester left is in the beginning balance.
 
-## Report at a meeting
-
-Choose **For a meeting**. The report is already filled in, from the day after your last one up to today. Change the days if you need to.
-
-![The report for a meeting on the screen](/screens/meeting.png)
-
-It has seven parts:
-
-1. the cash in each place
-2. collections and other income
-3. spending
-4. each fund
-5. budget against actual for every project
-6. expenses that are not finished, and what each one waits for
-7. unpaid promissory notes, as totals only
-
-Click **Make the report**, choose **Regular meeting** or **General Assembly** or type another name, and check who signs. No member who owes is named, so you can hand it out or show it.
-
-The last two parts show how things stand on the day you make it.
-
-![The first page of a printed Treasurer's Report](/screens/print-mr.png)
-
-## For a closed semester
+## Make a statement for a closed semester
 
 [Open the closed semester](/manual/semesters#look-at-a-closed-semester), then make its statements as usual. The cash count from its closing is used.
