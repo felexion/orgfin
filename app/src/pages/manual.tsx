@@ -21,22 +21,31 @@ const ORDER = [
   "index",
   "setup",
   "enrollment",
+  "members",
   "fines",
   "notes",
+  "clearance",
   "income",
   "projects",
   "budgets",
+  "audit",
   "expenses",
+  "reimburse",
   "liquidation",
   "petty",
   "counts",
   "booklets",
   "statements",
+  "meeting",
   "calendar",
   "semesters",
+  "turnover",
   "backup",
+  "move",
   "settings",
   "problems",
+  "messages",
+  "assistant",
 ];
 
 export type Block =
@@ -64,7 +73,11 @@ const cells = (line: string) =>
     .map((c) => c.trim());
 
 export function parse(markdown: string): Block[] {
-  const lines = markdown.replaceAll("\r\n", "\n").split("\n");
+  // The lines between --- at the top are for the website: its titles and descriptions.
+  const lines = markdown
+    .replaceAll("\r\n", "\n")
+    .replace(/^---\n.*?\n---\n/s, "")
+    .split("\n");
   const out: Block[] = [];
   let i = 0;
   const take = (test: (line: string) => boolean) => {

@@ -1,5 +1,9 @@
+---
+title: "How to record income, bank deposits and withdrawals"
+description: "Record other income of a student organization in OrgFin, divide it among funds, record a bank deposit or withdrawal, and undo a wrong entry."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Income and deposits
+# Record income and bank deposits
 
 Use the **Income and deposits** page for money that does not come from enrollment, such as shirt collections and income-generating projects. Enrollment payments belong on the [Enrollment](/manual/enrollment) page, and fines on the [Events and fines](/manual/fines) page.
 
@@ -19,20 +23,20 @@ Use the **Income and deposits** page for money that does not come from enrollmen
 
 Record one receipt at a time, so that its number counts in its [booklet](/manual/booklets).
 
-Bank interest is not recorded here. See [interest, tax and charges](/manual/counts#record-interest-tax-and-charges).
+Bank interest is not recorded here. See [interest, tax and charges](/manual/counts#record-bank-interest-tax-and-charges).
 
 ::: info Fines
 Collect fines on the [Events and fines](/manual/fines) page, so OrgFin knows who paid. Use the category **Fines Collection** here only for a fine that is not on that sheet.
 :::
 
-## Deposit or withdraw
+## Record a bank deposit or withdrawal
 
 1. Click **Deposit or withdraw**.
 2. Choose where the money comes from and where it goes.
 3. Enter the amount, the date and the bank slip number.
 4. Save.
 
-This moves money between places. It does not change how much each fund has in total.
+This moves money between places. It does not change how much each fund has in total. When the organization changes banks, follow [Move to another bank](/manual/settings#move-to-another-bank).
 
 Cash goes into Petty Cash only with a resolution, on the [Petty Cash](/manual/petty) page.
 

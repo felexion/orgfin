@@ -37,6 +37,7 @@ import {
   useClosed,
   useSettings,
   useSorted,
+  usualPlace,
 } from "../ui";
 import { ReceiptNo } from "./Acknowledgement";
 import { DocumentButtons } from "./Documents";
@@ -467,7 +468,7 @@ function FundModal({ box, settings, onClose }: Props) {
 function GiveBackModal({ box, settings, onClose }: Props) {
   const places = settings.locations.filter((l) => l.kind !== "petty_cash");
   const [date, setDate] = useState(today());
-  const [to, setTo] = useState<string | null>(places[0] ? String(places[0].id) : null);
+  const [to, setTo] = useState(usualPlace(places));
   const [reference, setReference] = useState("");
   const left = box.funds.filter((f) => f.remaining > 0);
   const [amounts, setAmounts] = useState<Record<number, number | null>>(() =>

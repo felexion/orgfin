@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Opening balances, income, moving cash, and the journal.
 
+use std::collections::BTreeSet;
+
 use orgfin_db::postings::{self, Opening};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -11,6 +13,7 @@ use crate::common::{
 };
 use crate::notes::check_no_note_after;
 use crate::petty;
+use crate::resolutions::{authorizes, check_fund};
 use crate::text::php;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -191,9 +194,124 @@ pub fn transfer(conn: &mut Connection, input: &TransferInput) -> Res<i64> {
     Ok(id)
 }
 
-/// Undoes an opening balance, an income entry, a cash transfer, or bank
-/// interest and charges. An
-/// expense's entries are undone by cancelling the expense, which also voids
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FundTransferInput {
+    pub resolution_id: i64,
+    pub date: String,
+    /// What each fund gives and what each fund gets, as the resolution states
+    /// it. All amounts are positive, and both add up to the same.
+    pub from: Vec<Share>,
+    pub to: Vec<Share>,
+}
+
+/// Moves money from some funds to others by resolution. The cash stays where it
+/// is. Returns warnings: funds left with less than their budgets. The body
+/// adopted it, so that only warns, as with a budget. With `commit` false every
+/// check runs and nothing is saved.
+pub fn transfer_funds(
+    conn: &mut Connection,
+    input: &FundTransferInput,
+    commit: bool,
+) -> Res<Vec<String>> {
+    parse_date("The date", &input.date)?;
+    if input.from.is_empty() || input.to.is_empty() {
+        return Err(rule(
+            "Choose at least one fund to take from and one to give to.",
+        ));
+    }
+    let mut seen = BTreeSet::new();
+    for s in input.from.iter().chain(&input.to) {
+        if s.amount <= 0 {
+            return Err(rule("Every amount must be more than zero."));
+        }
+        if !seen.insert(s.fund_id) {
+            return Err(rule("Each fund can be chosen only once."));
+        }
+    }
+    let given = total(input.from.iter().map(|s| s.amount))?;
+    let got = total(input.to.iter().map(|s| s.amount))?;
+    if given != got {
+        return Err(rule(format!(
+            "The funds give {} but get {}. Both must be the same.",
+            php(given),
+            php(got)
+        )));
+    }
+    let tx = conn.transaction()?;
+    let sem = open_semester(&tx)?;
+    let adopted: String = tx
+        .query_row(
+            "SELECT adopted_on FROM resolution WHERE id = ?1 AND academic_year_id = ?2",
+            [input.resolution_id, sem.ay_id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| rule("Choose the resolution."))?;
+    check_order(
+        "The resolution's adoption",
+        &adopted,
+        "The date",
+        &input.date,
+    )?;
+    for s in &input.to {
+        check_fund(&tx, sem.id, s.fund_id)?;
+    }
+    for s in &input.from {
+        let (fund, restricted) = check_fund(&tx, sem.id, s.fund_id)?;
+        if restricted && !authorizes(&tx, input.resolution_id, s.fund_id)? {
+            return Err(rule(format!(
+                "{fund} is restricted, and this resolution is not marked as authorizing its use."
+            )));
+        }
+    }
+    let moves: Vec<(i64, i64)> = input
+        .from
+        .iter()
+        .map(|s| (s.fund_id, -s.amount))
+        .chain(input.to.iter().map(|s| (s.fund_id, s.amount)))
+        .collect();
+    let id = postings::fund_transfer(
+        &tx,
+        sem.id,
+        input.resolution_id,
+        &input.date,
+        &moves,
+        &now(),
+    )?;
+    let mut warnings = Vec::new();
+    for s in &input.from {
+        let (name, cash, unallocated): (String, i64, i64) = tx.query_row(
+            "SELECT name, cash, unallocated FROM fund_allocation WHERE fund_id = ?1",
+            [s.fund_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        if unallocated < 0 {
+            warnings.push(format!(
+                "{name} would hold {} but has {} budgeted for projects, {} more than its cash.",
+                php(cash),
+                php(cash - unallocated),
+                php(-unallocated)
+            ));
+        }
+    }
+    if commit {
+        let after = serde_json::to_value(input)?;
+        audit(
+            &tx,
+            "transfer_funds",
+            "journal_entry",
+            Some(id),
+            None,
+            Some(after),
+        )?;
+        tx.commit()?;
+    }
+    Ok(warnings)
+}
+
+/// Undoes an opening balance, an income entry, a cash transfer, a transfer
+/// between funds, or bank interest and charges. An expense's entries are undone by cancelling the expense, which also voids
 /// its DV.
 pub fn reverse(
     conn: &mut Connection,
@@ -222,6 +340,7 @@ pub fn reverse(
         "opening_balance",
         "income",
         "location_transfer",
+        "fund_transfer",
         "bank_adjustment",
     ]
     .contains(&kind.as_str())
@@ -276,6 +395,8 @@ pub struct JournalEntry {
     pub pcv_number: Option<String>,
     /// `interest`, `tax` or `charge`.
     pub bank_type: Option<String>,
+    /// The number of the resolution behind a transfer between funds.
+    pub resolution: Option<String>,
     pub reason: Option<String>,
     pub recorded_by: Option<String>,
     pub reverses: Option<i64>,
@@ -292,10 +413,10 @@ pub fn journal(conn: &Connection) -> Res<Vec<JournalEntry>> {
         .prepare(
             "SELECT e.id, e.kind, e.entry_date, e.reference, c.name, e.expense_id, p.name, d.number,
                     a.reason, a.recorded_by, a.reverses_entry_id, a.reversed_by_entry_id,
-                    e.kind IN ('opening_balance', 'income', 'location_transfer', 'bank_adjustment')
+                    e.kind IN ('opening_balance', 'income', 'location_transfer', 'fund_transfer', 'bank_adjustment')
                         AND e.expense_id IS NULL AND a.reversed_by_entry_id IS NULL
                         AND NOT EXISTS (SELECT 1 FROM petty_cash_funding f WHERE f.journal_entry_id = e.id),
-                    v.number, b.type
+                    v.number, b.type, t.number
                FROM journal_entry e
                LEFT JOIN bank_adjustment b ON b.entry_id = e.id
                JOIN journal_entry_audit a ON a.entry_id = e.id
@@ -304,6 +425,8 @@ pub fn journal(conn: &Connection) -> Res<Vec<JournalEntry>> {
                LEFT JOIN project p ON p.id = x.project_id
                LEFT JOIN document d ON d.id = x.dv_document_id
                LEFT JOIN document v ON v.id = e.document_id AND v.doc_type = 'PCV'
+               LEFT JOIN journal_entry ft ON ft.id = COALESCE(e.reverses_entry_id, e.id) AND ft.kind = 'fund_transfer'
+               LEFT JOIN resolution t ON t.id = ft.resolution_id
               WHERE e.semester_id = ?1 ORDER BY e.entry_date DESC, e.id DESC",
         )?
         .query_map([sem.id], |r| {
@@ -323,6 +446,7 @@ pub fn journal(conn: &Connection) -> Res<Vec<JournalEntry>> {
                 reversible: r.get(12)?,
                 pcv_number: r.get(13)?,
                 bank_type: r.get(14)?,
+                resolution: r.get(15)?,
                 lines: Vec::new(),
             })
         })?

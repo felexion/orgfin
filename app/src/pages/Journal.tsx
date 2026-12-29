@@ -27,6 +27,7 @@ import {
   useClosed,
   useSettings,
   useSorted,
+  usualPlace,
 } from "../ui";
 import { useBooklets } from "./Booklets";
 
@@ -34,6 +35,7 @@ export const KINDS: Record<string, string> = {
   opening_balance: "Opening balance",
   income: "Income",
   location_transfer: "Deposit or withdrawal",
+  fund_transfer: "Moved between funds",
   disbursement: "Cash released",
   cash_return: "Cash returned",
   petty_cash_spend: "Petty cash spent",
@@ -81,6 +83,7 @@ export function Journal({ go, find }: { go: Go; find: string | undefined }) {
       e.project,
       e.dvNumber,
       e.pcvNumber,
+      e.resolution && `Resolution No. ${e.resolution}`,
       e.reason,
       ...e.lines.flatMap((l) => [l.fund, l.location, php(Math.abs(l.amount))]),
     ]
@@ -172,6 +175,7 @@ function Entry({ entry: e, go, onUndo }: { entry: JournalEntry; go: Go; onUndo: 
           </Text>
         )}
         {e.pcvNumber && <Text size="sm">{e.pcvNumber}</Text>}
+        {e.resolution && <Text size="sm">Resolution No. {e.resolution}</Text>}
         {e.reference && (
           <Text size="sm" c="dimmed">
             Ref. {e.reference}
@@ -361,10 +365,7 @@ function IncomeModal({ settings, onClose }: { settings: Settings; onClose: () =>
 }
 
 function TransferModal({ settings, onClose }: { settings: Settings; onClose: () => void }) {
-  const first = (kind: string) => {
-    const l = settings.locations.find((x) => x.kind === kind);
-    return l ? String(l.id) : null;
-  };
+  const first = (kind: string) => usualPlace(settings.locations.filter((l) => l.kind === kind));
   const [from, setFrom] = useState(first("cash_on_hand"));
   const [to, setTo] = useState(first("bank"));
   const [amount, setAmount] = useState<number | null>(null);

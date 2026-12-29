@@ -1,3 +1,7 @@
+---
+title: "Where the data is stored and what is encrypted"
+description: "Where OrgFin keeps the books on your computer, what the password protects, what a backup file holds, and how members' data is handled."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Data, privacy and backups
 
@@ -17,11 +21,11 @@ Everything is on your computer, in this folder:
 | `login.json` | the username and a hash of the password |
 | `viewed` | copies opened for viewing, emptied when OrgFin locks or starts |
 
-That is the folder on Windows. On a Mac it is `~/Library/Application Support/io.github.felexion.orgfin`, and on Linux `~/.local/share/io.github.felexion.orgfin`.
+That is the folder on Windows. On a Mac it is `~/Library/Application Support/io.github.felexion.orgfin`.
 
 Don't edit these files or keep the folder in a synced drive. Use a backup to move the books.
 
-OrgFin connects to the internet only when you click **Check for updates** on the Help page, or install an update there. It then asks GitHub for the newest version or downloads it, and sends nothing about you or the organization. There is no account, no cloud copy and no usage reporting.
+OrgFin connects only to GitHub. It asks for the newest version after you sign in, and when you click **Check for updates** on the Help page. It downloads an update only when you choose to install it. It sends nothing about you or the organization. You can turn off the check after signing in on the **Help** page. There is no account, no cloud copy and no usage reporting.
 
 ## What the password protects
 
@@ -39,9 +43,11 @@ A backup is one `.orgfin` file with the books, the issued DVs, the attached file
 
 It is encrypted with the backup passphrase in the open [age](https://age-encryption.org) format. OrgFin checks the books before making a backup and reads the file back after writing it.
 
-The passphrase is kept in the credential store of your computer (Windows Credential Manager, the Mac's Keychain or the Linux keyring) and printed on the recovery sheet. **If both are lost, nobody can open the backups**, including the makers of OrgFin.
+The passphrase is kept in the credential store of your computer (Windows Credential Manager or the Mac's Keychain) and printed on the recovery sheet. **If both are lost, nobody can open the backups**, including the makers of OrgFin.
 
-Automatic backups are made when an enrollment session ends, before a semester closes, before a restore, before an update is installed, and before a new version changes the books. The newest 10, and every one made before a semester closed, are kept on the same computer, so they don't help if the laptop is lost. Before a passphrase is set, no encrypted backup can be made.
+A backup holds at most 2 GB of books and files. OrgFin warns you on the Overview when they reach half of that.
+
+Automatic backups are made when an enrollment session ends, before a semester closes, before a restore, before an update is installed, and before a new version changes the books. The newest 10, and every one made before a semester closed, are kept on the same computer, so they don't help if the laptop is lost. The Overview reminds you when there is new work and you have not saved a backup yourself for 14 days. Before a passphrase is set, no encrypted backup can be made.
 
 ## The calendar file
 
@@ -51,7 +57,7 @@ The `.ics` file from the [Calendar](/manual/calendar#see-the-deadlines-on-your-p
 
 Student IDs, names, courses, year levels and payments are personal information under the Data Privacy Act of 2012 (RA 10173).
 
-- Tell students what is recorded and why. OrgFin [prints a notice](/manual/settings#privacy) for them, and the member form shows a short one you can read out.
+- Tell students what is recorded and why. OrgFin [prints a notice](/manual/settings#print-the-privacy-notice) for them, and the member form shows a short one you can read out.
 - They may ask to see, copy or correct their details. Use **Data** and **Edit** in the member list.
 - The exported member list says whether each person paid in full or in part, never how much.
 - An exported list is an ordinary file with no password. Give it only to the Secretary General and delete copies you no longer need.

@@ -536,6 +536,13 @@ kbd {
 .mantine-Table-th:last-child {
   padding-right: 18px;
 }
+/* The cells beside these belong to the first item of the receipt. */
+.same-receipt > .mantine-Table-td:first-child {
+  padding-left: 10px;
+}
+.same-receipt > .mantine-Table-td:last-child {
+  padding-right: 10px;
+}
 .mantine-Alert-root {
   background: var(--panel2);
   border: 1px solid var(--line);
@@ -633,6 +640,15 @@ kbd {
   max-width: 100%;
   margin: 8px 0 20px;
   border: 1px solid var(--line);
+}
+.changes {
+  align-self: stretch;
+  max-height: 45vh;
+  overflow-y: auto;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
 .link {
   padding: 0;

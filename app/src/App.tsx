@@ -39,6 +39,7 @@ import { Semesters } from "./pages/Semesters";
 import { Settings } from "./pages/Settings";
 import { Setup } from "./pages/Setup";
 import { Statements } from "./pages/Statements";
+import { UpdateBar } from "./pages/Updates";
 import { Vouchers } from "./pages/Vouchers";
 import { TitleBar } from "./TitleBar";
 import { shades } from "./theme";
@@ -242,7 +243,7 @@ function FirstRun() {
           The treasurer's books for a student organization: strict funds, budgets by resolution and
           disbursement vouchers. Everything stays on this computer.
         </Text>
-        <Alert color="yellow" title="This is an early test version">
+        <Alert color="yellow" title="This is a beta">
           Keep your paper records beside it.
         </Alert>
         <Group>
@@ -266,6 +267,8 @@ function Main({ start, version }: { start: Opened; version: string }) {
     visit: number;
   }>({ page: "overview", id: undefined, find: undefined, visit: 0 });
   const [searching, setSearching] = useState(false);
+  /** The notice of a new version was put off until the next sign-in. */
+  const [later, setLater] = useState(false);
   const client = useQueryClient();
   const go: Go = (to, record, text) =>
     setPlace((o) => ({ page: to, id: record, find: text, visit: o.visit + 1 }));
@@ -325,6 +328,9 @@ function Main({ start, version }: { start: Opened; version: string }) {
         />
         {/* A new visit starts at the top of the page, with fresh state. */}
         <main className="main" key={visit}>
+          {!later && (
+            <UpdateBar hasPassphrase={start.hasPassphrase} go={go} onLater={() => setLater(true)} />
+          )}
           <ClosedBar go={go} />
           {pages[closed && NOW_ONLY.includes(page) ? "semesters" : page]()}
         </main>

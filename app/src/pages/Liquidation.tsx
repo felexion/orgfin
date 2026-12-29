@@ -7,8 +7,10 @@ import {
   Anchor,
   Button,
   Card,
+  Checkbox,
   Group,
   SegmentedControl,
+  Select,
   Stack,
   Stepper,
   Table,
@@ -18,7 +20,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { Go } from "../App";
 import { api, type Liquidation, type LiquidationDetail, type Receipt, type Settings } from "../api";
-import { lineAmount, parseQuantity, php, quantity } from "../money";
+import { lineAmount, parseQuantity, php, quantity, sum } from "../money";
 import {
   Chip,
   DateField,
@@ -29,6 +31,7 @@ import {
   later,
   Money,
   MoneyField,
+  nextKey,
   PageTitle,
   Panel,
   ParsedField,
@@ -367,6 +370,7 @@ function Detail({ row: l, settings, go }: { row: LiquidationDetail; settings: Se
         </Stack>
       </Card>
       <Receipts row={l} />
+      {!reimbursed && <Budget row={l} />}
       {l.additional.length > 0 && <Additional row={l} go={go} />}
       <div className="grid2">
         <Panel title="Funds">
@@ -450,11 +454,20 @@ function Additional({ row: l, go }: { row: LiquidationDetail; go: Go }) {
   );
 }
 
+/** The items of each receipt together, in the order they came. */
+export function byPaper(items: Receipt[]): Receipt[][] {
+  const papers = new Map<number, Receipt[]>();
+  for (const r of items) papers.set(r.paper, [...(papers.get(r.paper) ?? []), r]);
+  return [...papers.values()];
+}
+
 function Receipts({ row: l }: { row: LiquidationDetail }) {
-  const [editing, setEditing] = useState<Receipt | null>(null);
+  const [editing, setEditing] = useState<Receipt[] | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
   const { busy, error, run } = useAction();
   const open = l.stage === "released";
+  const lines = new Map(l.budget.map((b) => [b.lineId, b.particulars]));
+  const budgeted = l.kind !== "reimbursement";
   return (
     <Panel
       title="Receipts"
@@ -470,75 +483,110 @@ function Receipts({ row: l }: { row: LiquidationDetail }) {
             <Table.Th>Date</Table.Th>
             <Table.Th>Receipt no.</Table.Th>
             <Table.Th>What was bought</Table.Th>
+            {budgeted && <Table.Th>Budget line</Table.Th>}
             <Table.Th ta="right">Amount</Table.Th>
             {open && <Table.Th />}
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
           {l.receipts.length === 0 && (
-            <Empty columns={open ? 5 : 4}>No receipt is entered yet.</Empty>
+            <Empty columns={4 + Number(budgeted) + Number(open)}>No receipt is entered yet.</Empty>
           )}
-          {l.receipts.map((r) => (
-            <Table.Tr key={r.id}>
-              <Table.Td style={{ whiteSpace: "nowrap" }}>{showDate(r.date)}</Table.Td>
-              <Table.Td>
-                <ReceiptNo
-                  line={r}
-                  date={r.date}
-                  fixed={l.stage === "liquidated" || l.stage === "closed"}
-                />
-              </Table.Td>
-              <Table.Td>
-                {r.particulars}
-                {r.quantityMilli !== null && r.unitCost !== null && (
-                  <Text span size="sm" c="dimmed">
-                    {" "}
-                    ({quantity(r.quantityMilli)} at {php(r.unitCost)})
-                  </Text>
+          {byPaper(l.receipts).map((paper) =>
+            paper.map((r, i) => (
+              <Table.Tr key={r.id} className={i ? "same-receipt" : undefined}>
+                {i === 0 && (
+                  <>
+                    <Table.Td rowSpan={paper.length} style={{ whiteSpace: "nowrap" }}>
+                      {showDate(r.date)}
+                    </Table.Td>
+                    <Table.Td rowSpan={paper.length}>
+                      <ReceiptNo
+                        line={{
+                          ...r,
+                          particulars: paper.map((p) => p.particulars).join("; "),
+                          amount: sum(paper.map((p) => p.amount)),
+                        }}
+                        date={r.date}
+                        fixed={l.stage === "liquidated" || l.stage === "closed"}
+                      />
+                      {paper.length > 1 && (
+                        <Text size="xs" c="dimmed">
+                          Total {php(sum(paper.map((p) => p.amount)))}
+                        </Text>
+                      )}
+                      {r.ownMoney && (
+                        <Text size="xs" c="dimmed">
+                          Paid with own money
+                        </Text>
+                      )}
+                    </Table.Td>
+                  </>
                 )}
-                {r.flags.map((f) => (
-                  <Text size="xs" c="var(--warn)" key={f}>
-                    {f}
-                  </Text>
-                ))}
-              </Table.Td>
-              <Table.Td ta="right">
-                <Money value={r.amount} />
-              </Table.Td>
-              {open && r.arNumber && <Table.Td />}
-              {open && !r.arNumber && (
-                <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                  <Button
-                    size="compact-xs"
-                    variant="subtle"
-                    disabled={busy}
-                    aria-label={`Edit ${r.particulars}`}
-                    onClick={() => setEditing(r)}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    size="compact-xs"
-                    variant="subtle"
-                    color={removing === r.id ? "red" : "gray"}
-                    disabled={busy}
-                    aria-label={`Remove ${r.particulars}`}
-                    onClick={() => {
-                      if (removing !== r.id) return setRemoving(r.id);
-                      if (editing?.id === r.id) setEditing(null);
-                      run(() => api.deleteReceipt(l.expenseId, r.id)).then(() => setRemoving(null));
-                    }}
-                  >
-                    {removing === r.id ? "Remove it?" : "Remove"}
-                  </Button>
+                <Table.Td>
+                  {r.particulars}
+                  {r.quantityMilli !== null && r.unitCost !== null && (
+                    <Text span size="sm" c="dimmed">
+                      {" "}
+                      ({quantity(r.quantityMilli)} at {php(r.unitCost)})
+                    </Text>
+                  )}
+                  {r.flags.map((f) => (
+                    <Text size="xs" c="var(--warn)" key={f}>
+                      {f}
+                    </Text>
+                  ))}
                 </Table.Td>
-              )}
-            </Table.Tr>
-          ))}
+                {budgeted && (
+                  <Table.Td>
+                    {(r.lineId !== null && lines.get(r.lineId)) || (
+                      <Text size="sm" c="dimmed">
+                        Not in the budget
+                      </Text>
+                    )}
+                  </Table.Td>
+                )}
+                <Table.Td ta="right">
+                  <Money value={r.amount} />
+                </Table.Td>
+                {open && i === 0 && (
+                  <Table.Td rowSpan={paper.length} ta="right" style={{ whiteSpace: "nowrap" }}>
+                    <Button
+                      size="compact-xs"
+                      variant="subtle"
+                      disabled={busy}
+                      aria-label={`Edit the receipt for ${r.particulars}`}
+                      onClick={() => setEditing(paper)}
+                    >
+                      Edit
+                    </Button>
+                    {!r.arNumber && (
+                      <Button
+                        size="compact-xs"
+                        variant="subtle"
+                        color={removing === r.id ? "red" : "gray"}
+                        disabled={busy}
+                        aria-label={`Remove the receipt for ${r.particulars}`}
+                        onClick={() => {
+                          if (removing !== r.id) return setRemoving(r.id);
+                          if (editing?.[0]?.paper === r.paper) setEditing(null);
+                          run(() => api.deleteReceipt(l.expenseId, r.id)).then(() =>
+                            setRemoving(null),
+                          );
+                        }}
+                      >
+                        {removing === r.id ? "Remove it?" : "Remove"}
+                      </Button>
+                    )}
+                  </Table.Td>
+                )}
+              </Table.Tr>
+            )),
+          )}
         </Table.Tbody>
         <Table.Tfoot>
           <Table.Tr>
-            <Table.Th colSpan={3}>Total</Table.Th>
+            <Table.Th colSpan={3 + Number(budgeted)}>Total</Table.Th>
             <Table.Th ta="right">
               <Money value={l.spent} />
             </Table.Th>
@@ -549,7 +597,7 @@ function Receipts({ row: l }: { row: LiquidationDetail }) {
       <Problem text={error} />
       {open && (
         <ReceiptForm
-          key={editing?.id ?? "new"}
+          key={editing?.[0]?.id ?? "new"}
           row={l}
           edit={editing}
           onDone={() => setEditing(null)}
@@ -559,6 +607,18 @@ function Receipts({ row: l }: { row: LiquidationDetail }) {
   );
 }
 
+interface Item {
+  key: number;
+  id: number | null;
+  line: string | null;
+  particulars: string;
+  quantity: number | null;
+  unitCost: number | null;
+  amount: number | null;
+}
+
+const NOT_BUDGETED = "none";
+
 /** Stays in place after each receipt, ready for the next one in the pile. */
 function ReceiptForm({
   row: l,
@@ -566,25 +626,55 @@ function ReceiptForm({
   onDone,
 }: {
   row: LiquidationDetail;
-  edit: Receipt | null;
+  edit: Receipt[] | null;
   onDone: () => void;
 }) {
+  const blank = (line: string | null = null): Item => ({
+    key: nextKey(),
+    id: null,
+    line,
+    particulars: "",
+    quantity: null,
+    unitCost: null,
+    amount: null,
+  });
+  const head = edit?.[0];
   const [date, setDate] = useState(
-    edit?.date ?? l.receipts.at(-1)?.date ?? l.activityStartsOn ?? l.releasedOn,
+    head?.date ?? l.receipts.at(-1)?.date ?? l.activityStartsOn ?? l.releasedOn,
   );
-  const [reference, setReference] = useState(edit?.reference ?? "");
-  const [particulars, setParticulars] = useState(edit?.particulars ?? "");
-  const [count, setCount] = useState(edit?.quantityMilli ?? null);
-  const [unitCost, setUnitCost] = useState(edit?.unitCost ?? null);
-  const [amount, setAmount] = useState(edit?.amount ?? null);
+  const [reference, setReference] = useState(head?.reference ?? "");
+  const [ownMoney, setOwnMoney] = useState(head?.ownMoney ?? false);
+  const [items, setItems] = useState<Item[]>(
+    () =>
+      edit?.map((r) => ({
+        key: nextKey(),
+        id: r.id,
+        line: r.lineId === null ? NOT_BUDGETED : String(r.lineId),
+        particulars: r.particulars,
+        quantity: r.quantityMilli,
+        unitCost: r.unitCost,
+        amount: r.amount,
+      })) ?? [blank()],
+  );
   const first = useRef<HTMLInputElement>(null);
   const { busy, error, run } = useAction();
-  // Filled in from the quantity and cost, and still free to change.
-  const compute = (q: number | null, u: number | null) => {
-    setCount(q);
-    setUnitCost(u);
-    if (q !== null && u !== null) setAmount(lineAmount(q, u));
-  };
+  // The vendor signed for these, so only the budget lines can change.
+  const signed = Boolean(head?.arNumber);
+  const change = (key: number, part: Partial<Item>) =>
+    setItems((o) =>
+      o.map((i) => {
+        if (i.key !== key) return i;
+        const next = { ...i, ...part };
+        // Filled in from the quantity and cost, and still free to change.
+        if (
+          ("quantity" in part || "unitCost" in part) &&
+          next.quantity !== null &&
+          next.unitCost !== null
+        )
+          next.amount = lineAmount(next.quantity, next.unitCost);
+        return next;
+      }),
+    );
   return (
     <form
       style={{ borderTop: "1px solid var(--line)", padding: 18 }}
@@ -592,25 +682,30 @@ function ReceiptForm({
         e.preventDefault();
         if (busy) return;
         const ok = await run(async () => {
-          if (!amount) throw new Error("Enter the amount on the receipt.");
           await api.saveReceipt({
-            id: edit?.id ?? null,
+            id: head?.id ?? null,
             expenseId: l.expenseId,
             date,
             reference,
-            particulars,
-            quantityMilli: count,
-            unitCost,
-            amount,
+            ownMoney,
+            items: items.map((i) => {
+              if (!i.amount) throw new Error("Enter the amount of every item.");
+              return {
+                id: i.id,
+                lineId: i.line && i.line !== NOT_BUDGETED ? Number(i.line) : null,
+                particulars: i.particulars,
+                quantityMilli: i.quantity,
+                unitCost: i.unitCost,
+                amount: i.amount,
+              };
+            }),
           });
         });
         if (!ok) return;
         if (edit) return onDone();
         setReference("");
-        setParticulars("");
-        setCount(null);
-        setUnitCost(null);
-        setAmount(null);
+        setOwnMoney(false);
+        setItems([blank()]);
         first.current?.focus();
       }}
     >
@@ -618,42 +713,138 @@ function ReceiptForm({
         <Text size="sm" fw={600}>
           {edit ? "Correct this receipt" : "Add a receipt"}
         </Text>
-        <Group align="flex-start" wrap="nowrap">
-          <DateField label="Date" required w={160} value={date} onChange={setDate} />
+        <Group align="flex-end">
+          <DateField
+            label="Date"
+            required
+            w={160}
+            disabled={signed}
+            value={date}
+            onChange={setDate}
+          />
           <TextField
             ref={first}
             label="Receipt no."
-            w={150}
+            w={170}
+            placeholder={signed ? "Has an AR" : undefined}
+            disabled={signed}
             value={reference}
             onChange={setReference}
           />
-          <TextField
-            label="What was bought"
-            required
-            style={{ flex: 1 }}
-            value={particulars}
-            onChange={setParticulars}
+          <Checkbox
+            pb={8}
+            label="Paid with someone's own money, to be paid back from the released cash"
+            checked={ownMoney}
+            onChange={(e) => setOwnMoney(e.currentTarget.checked)}
           />
         </Group>
-        <Group align="flex-end" wrap="nowrap">
-          <ParsedField
-            label="Quantity"
-            w={110}
-            value={count}
-            onChange={(q) => compute(q, unitCost)}
-            parse={parseQuantity}
-            format={quantity}
-            problem="Type a number, such as 10 or 1.5"
-          />
-          <MoneyField
-            label="Unit cost"
-            w={140}
-            value={unitCost}
-            onChange={(u) => compute(count, u)}
-          />
-          <MoneyField label="Amount" required w={160} value={amount} onChange={setAmount} />
+        <Table verticalSpacing={4} withRowBorders={false}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th w={190}>Budget line</Table.Th>
+              <Table.Th>What was bought</Table.Th>
+              <Table.Th w={90} ta="right">
+                Quantity
+              </Table.Th>
+              <Table.Th w={120} ta="right">
+                Unit cost
+              </Table.Th>
+              <Table.Th w={130} ta="right">
+                Amount
+              </Table.Th>
+              <Table.Th w={90} />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {items.map((i, n) => (
+              <Table.Tr key={i.key}>
+                <Table.Td>
+                  <Select
+                    aria-label={`Budget line ${n + 1}`}
+                    placeholder="Choose"
+                    required
+                    allowDeselect={false}
+                    data={[
+                      ...l.budget.map((b) => ({ value: String(b.lineId), label: b.particulars })),
+                      { value: NOT_BUDGETED, label: "Not in the budget" },
+                    ]}
+                    value={i.line}
+                    onChange={(line) => change(i.key, { line })}
+                  />
+                </Table.Td>
+                <Table.Td>
+                  <TextField
+                    aria-label={`What was bought ${n + 1}`}
+                    required
+                    disabled={signed}
+                    value={i.particulars}
+                    onChange={(particulars) => change(i.key, { particulars })}
+                  />
+                </Table.Td>
+                <Table.Td>
+                  <ParsedField
+                    aria-label={`Quantity ${n + 1}`}
+                    disabled={signed}
+                    value={i.quantity}
+                    onChange={(q) => change(i.key, { quantity: q })}
+                    parse={parseQuantity}
+                    format={quantity}
+                    problem="Type a number, such as 10 or 1.5"
+                  />
+                </Table.Td>
+                <Table.Td>
+                  <MoneyField
+                    aria-label={`Unit cost ${n + 1}`}
+                    disabled={signed}
+                    value={i.unitCost}
+                    onChange={(unitCost) => change(i.key, { unitCost })}
+                  />
+                </Table.Td>
+                <Table.Td>
+                  <MoneyField
+                    aria-label={`Amount ${n + 1}`}
+                    required
+                    disabled={signed}
+                    value={i.amount}
+                    onChange={(amount) => change(i.key, { amount })}
+                  />
+                </Table.Td>
+                <Table.Td>
+                  <Button
+                    variant="subtle"
+                    color="gray"
+                    size="compact-sm"
+                    disabled={items.length === 1 || signed}
+                    aria-label={`Remove item ${n + 1}`}
+                    onClick={() => setItems((o) => o.filter((x) => x.key !== i.key))}
+                  >
+                    Remove
+                  </Button>
+                </Table.Td>
+              </Table.Tr>
+            ))}
+            <Table.Tr>
+              <Table.Td colSpan={3}>
+                <Button
+                  variant="light"
+                  size="xs"
+                  disabled={signed}
+                  onClick={() => setItems((o) => [...o, blank(o.at(-1)?.line)])}
+                >
+                  Add an item
+                </Button>
+              </Table.Td>
+              <Table.Th ta="right">Receipt total</Table.Th>
+              <Table.Th ta="right" pr="lg">
+                <Money value={sum(items.map((i) => i.amount))} />
+              </Table.Th>
+              <Table.Td />
+            </Table.Tr>
+          </Table.Tbody>
+        </Table>
+        <Group>
           <Button type="submit" loading={busy}>
-            {edit ? "Save" : "Add"}
+            {edit ? "Save" : "Add the receipt"}
           </Button>
           {edit && (
             <Button variant="default" onClick={onDone}>
@@ -667,6 +858,45 @@ function ReceiptForm({
   );
 }
 
+/** What each line of the DV was planned to cost, and what it did. */
+function Budget({ row: l }: { row: LiquidationDetail }) {
+  const other = l.spent - sum(l.budget.map((b) => b.spent));
+  const rows = [
+    ...l.budget,
+    ...(other ? [{ lineId: 0, particulars: "Not in the budget", budget: 0, spent: other }] : []),
+  ];
+  return (
+    <Panel title="Budget and spending" note="by the lines of the DV">
+      <Table>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Budget line</Table.Th>
+            <Table.Th ta="right">Budget</Table.Th>
+            <Table.Th ta="right">Spent</Table.Th>
+            <Table.Th ta="right">Left</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {rows.map((b) => (
+            <Table.Tr key={b.lineId}>
+              <Table.Td>{b.particulars}</Table.Td>
+              <Table.Td ta="right">
+                <Money value={b.budget} />
+              </Table.Td>
+              <Table.Td ta="right">
+                <Money value={b.spent} />
+              </Table.Td>
+              <Table.Td ta="right">
+                <Money value={b.budget - b.spent} />
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Panel>
+  );
+}
+
 interface StepProps {
   row: LiquidationDetail;
   onClose: () => void;
@@ -676,30 +906,39 @@ function FinishModal({ row: l, settings, onClose }: StepProps & { settings: Sett
   const [date, setDate] = useState(later(today(), l.releasedOn));
   const { fields, people } = useSigners(settings, ["treasurer"]);
   const back = l.released - l.spent;
+  const own = sum(l.receipts.filter((r) => r.ownMoney).map((r) => r.amount));
+  const [paidBackTo, setPaidBackTo] = useState(l.payee);
   return (
     <FormModal
       title="The receipts are complete"
       submit={back ? `Receive ${php(back)}` : "Mark them complete"}
       onClose={onClose}
       onSubmit={async () => {
-        const crr = await api.finishReceipts(l.expenseId, date, people);
+        const crr = await api.finishReceipts(l.expenseId, date, people, own ? paidBackTo : null);
         done(crr ? `${crr.number} issued.` : "Receipts complete.");
       }}
     >
       {back ? (
-        <>
-          <Text size="sm">
-            {l.payee} spent {php(l.spent)} and gives back {php(back)}. Count it before you record
-            it. It goes into Cash on Hand, and OrgFin issues a Cash Return Receipt.
-          </Text>
-          {fields}
-        </>
+        <Text size="sm">
+          {l.payee} spent {php(l.spent)} and gives back {php(back)}. Count it before you record it.
+          It goes into Cash on Hand, and OrgFin issues a Cash Return Receipt.
+        </Text>
       ) : (
         <Text size="sm">
           All {php(l.released)} was spent, so no cash comes back. The receipts are locked after
           this.
         </Text>
       )}
+      {own > 0 && (
+        <>
+          <Text size="sm">
+            {php(own)} was paid with someone's own money and paid back from the released cash.
+            OrgFin issues a Reimbursement Expense Receipt for them to sign.
+          </Text>
+          <TextField label="Paid back to" required value={paidBackTo} onChange={setPaidBackTo} />
+        </>
+      )}
+      {(back > 0 || own > 0) && fields}
       <DateField label="Date" required value={date} onChange={setDate} />
     </FormModal>
   );
@@ -754,7 +993,9 @@ function ReopenModal({ row: l, settings, onClose }: StepProps & { settings: Sett
   const [reason, setReason] = useState("");
   const [by, setBy] = useState(treasurer(settings));
   const reimbursed = l.kind === "reimbursement";
-  const papers = [l.lrNumber, l.crrNumber].filter(Boolean).join(" and ");
+  const papers = [l.lrNumber, l.crrNumber, reimbursed ? null : l.rerNumber]
+    .filter(Boolean)
+    .join(", ");
   return (
     <FormModal
       title={reimbursed ? "Take the report back" : "Open the receipts again"}

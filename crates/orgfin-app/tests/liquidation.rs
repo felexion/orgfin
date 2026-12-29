@@ -9,8 +9,9 @@ use common::*;
 use orgfin_app::cash::{self, OpeningInput, OpeningLine, Share};
 use orgfin_app::documents::{self, InCharge};
 use orgfin_app::expenses::{self, ExpenseInput, LineInput};
-use orgfin_app::liquidation::{self, ReceiptInput};
+use orgfin_app::liquidation::{self, ItemInput, PaperInput, ReceiptInput};
 use orgfin_app::overview;
+use orgfin_app::papers;
 use orgfin_app::resolutions::{
     self, AllocationInput, AllocationLine, ProjectInput, ResolutionInput,
 };
@@ -79,6 +80,7 @@ fn released() -> (App, i64) {
             resolution_id: Some(resolution_id),
             payee_name: "Fin Proponent".into(),
             payee_position: Some("Councilor".into()),
+            other_proponents: None,
             purpose: "Meals".into(),
             activity_starts_on: Some("2026-11-07".into()),
             activity_ends_on: Some("2026-11-08".into()),
@@ -142,7 +144,7 @@ fn from_receipts_to_a_closed_expense() {
     );
 
     refused(
-        liquidation::finish_receipts(a.db(), &store, x, "2026-11-10", &ic),
+        liquidation::finish_receipts(a.db(), &store, x, "2026-11-10", &ic, &None),
         "at least one receipt",
     );
     let odd = ReceiptInput {
@@ -150,7 +152,7 @@ fn from_receipts_to_a_closed_expense() {
         unit_cost: Some(50_00),
         ..receipt(x, "2026-11-06", 550_00)
     };
-    let first = liquidation::save_receipt(a.db(), &odd).unwrap();
+    let first = save_receipt(a.db(), &odd).unwrap();
     let d = liquidation::get(a.db(), x, "2026-11-10").unwrap();
     assert_eq!(d.receipts[0].flags.len(), 2, "{:?}", d.receipts[0].flags);
     let fixed = ReceiptInput {
@@ -159,20 +161,24 @@ fn from_receipts_to_a_closed_expense() {
         date: "2026-11-07".into(),
         ..odd
     };
-    liquidation::save_receipt(a.db(), &fixed).unwrap();
-    let extra = liquidation::save_receipt(a.db(), &receipt(x, "2026-11-08", 500_01)).unwrap();
+    save_receipt(a.db(), &fixed).unwrap();
+    let extra = save_receipt(a.db(), &receipt(x, "2026-11-08", 500_01)).unwrap();
     refused(
-        liquidation::finish_receipts(a.db(), &store, x, "2026-11-10", &ic),
+        liquidation::finish_receipts(a.db(), &store, x, "2026-11-10", &ic, &None),
         "PHP 0.01 more",
     );
     liquidation::delete_receipt(a.db(), x, extra).unwrap();
-    liquidation::save_receipt(a.db(), &receipt(x, "2026-11-08", 249_99)).unwrap();
+    let other = ReceiptInput {
+        reference: Some("OR 1002".into()),
+        ..receipt(x, "2026-11-08", 249_99)
+    };
+    save_receipt(a.db(), &other).unwrap();
     let d = liquidation::get(a.db(), x, "2026-11-10").unwrap();
     assert!(d.receipts.iter().all(|r| r.flags.is_empty()));
     assert_eq!(d.funds.iter().map(|f| f.returned).sum::<i64>(), 250_01);
 
     let before = (a.balance("MF").0, a.balance("SA").0);
-    let crr = liquidation::finish_receipts(a.db(), &store, x, "2026-11-10", &ic)
+    let crr = liquidation::finish_receipts(a.db(), &store, x, "2026-11-10", &ic, &None)
         .unwrap()
         .unwrap();
     assert_eq!(crr.number, "ORGFIN-SCS-CRR-AY2627-001");
@@ -184,7 +190,7 @@ fn from_receipts_to_a_closed_expense() {
     keep("crr.pdf", &pdf);
     assert_eq!(pages(&pdf), 1);
     refused(
-        liquidation::save_receipt(a.db(), &receipt(x, "2026-11-08", 1)),
+        save_receipt(a.db(), &receipt(x, "2026-11-08", 1)),
         "complete",
     );
     refused(
@@ -200,7 +206,7 @@ fn from_receipts_to_a_closed_expense() {
     assert_eq!(lr.number, "ORGFIN-SCS-LR-AY2627-001");
     let (_, _, pdf) = documents::document_pdf(a.db(), &store, lr.document_id).unwrap();
     keep("lr.pdf", &pdf);
-    assert_eq!(pages(&pdf), 1);
+    assert!(pages(&pdf) <= 2);
     refused(
         liquidation::adopt_report(a.db(), x, "2026-11-11", "2026-11-20"),
         "can't be before",
@@ -218,8 +224,8 @@ fn a_mistake_reopens_the_receipts() {
     let (mut a, x) = released();
     let store = a.store.clone();
     let ic = auditor();
-    let r = liquidation::save_receipt(a.db(), &receipt(x, "2026-11-07", 900_00)).unwrap();
-    let crr = liquidation::finish_receipts(a.db(), &store, x, "2026-11-10", &ic)
+    let r = save_receipt(a.db(), &receipt(x, "2026-11-07", 900_00)).unwrap();
+    let crr = liquidation::finish_receipts(a.db(), &store, x, "2026-11-10", &ic, &None)
         .unwrap()
         .unwrap();
     liquidation::issue_report(a.db(), &store, x, "2026-11-10", &ic).unwrap();
@@ -231,8 +237,8 @@ fn a_mistake_reopens_the_receipts() {
         id: Some(r),
         ..receipt(x, "2026-11-07", 950_00)
     };
-    liquidation::save_receipt(a.db(), &fixed).unwrap();
-    let again = liquidation::finish_receipts(a.db(), &store, x, "2026-11-12", &ic)
+    save_receipt(a.db(), &fixed).unwrap();
+    let again = liquidation::finish_receipts(a.db(), &store, x, "2026-11-12", &ic, &None)
         .unwrap()
         .unwrap();
     assert_eq!(again.number, "ORGFIN-SCS-CRR-AY2627-002");
@@ -249,9 +255,9 @@ fn a_mistake_reopens_the_receipts() {
 
     // Everything spent: no cash comes back and no receipt for it is made.
     liquidation::reopen(a.db(), x, "2026-11-12", "one more receipt", "Alex Sample").unwrap();
-    liquidation::save_receipt(a.db(), &receipt(x, "2026-11-08", 50_00)).unwrap();
+    save_receipt(a.db(), &receipt(x, "2026-11-08", 50_00)).unwrap();
     assert!(
-        liquidation::finish_receipts(a.db(), &store, x, "2026-11-12", &ic)
+        liquidation::finish_receipts(a.db(), &store, x, "2026-11-12", &ic, &None)
             .unwrap()
             .is_none()
     );
@@ -343,6 +349,7 @@ fn budgeted() -> (App, i64) {
             resolution_id: Some(second),
             payee_name: "Fin Proponent".into(),
             payee_position: None,
+            other_proponents: None,
             purpose: "Prizes".into(),
             activity_starts_on: None,
             activity_ends_on: None,
@@ -363,8 +370,9 @@ fn budgeted() -> (App, i64) {
 /// Spends 900 of the 1,000 released, so 60 comes back to MF and 40 to SA.
 fn close(a: &mut App, x: i64) {
     let store = a.store.clone();
-    liquidation::save_receipt(a.db(), &receipt(x, "2026-11-07", 900_00)).unwrap();
-    liquidation::finish_receipts(a.db(), &store, x, "2026-11-10", &InCharge::default()).unwrap();
+    save_receipt(a.db(), &receipt(x, "2026-11-07", 900_00)).unwrap();
+    liquidation::finish_receipts(a.db(), &store, x, "2026-11-10", &InCharge::default(), &None)
+        .unwrap();
     liquidation::issue_report(a.db(), &store, x, "2026-11-12", &auditor()).unwrap();
     liquidation::adopt_report(a.db(), x, "2026-11-18", "2026-11-20").unwrap();
 }
@@ -403,4 +411,243 @@ fn closing_frees_the_leftover_budget() {
         resolutions::reverse_allocation(a.db(), first, "2026-11-21", "oops"),
         "budget is final",
     );
+}
+
+fn item(line_id: Option<i64>, particulars: &str, milli: i64, cost: i64, amount: i64) -> ItemInput {
+    ItemInput {
+        id: None,
+        line_id,
+        particulars: particulars.into(),
+        quantity_milli: Some(milli),
+        unit_cost: Some(cost),
+        amount,
+    }
+}
+
+fn paper(expense_id: i64, reference: Option<&str>, items: Vec<ItemInput>) -> PaperInput {
+    PaperInput {
+        id: None,
+        expense_id,
+        date: "2026-11-07".into(),
+        reference: reference.map(Into::into),
+        own_money: false,
+        items,
+    }
+}
+
+#[test]
+fn one_receipt_holds_items_of_several_budget_lines() {
+    let (mut a, x) = released();
+    let store = a.store.clone();
+    let ic = auditor();
+    a.db()
+        .execute(
+            "UPDATE expense SET other_proponents = 'Gab Second' WHERE id = ?1",
+            [x],
+        )
+        .unwrap();
+    let meals = liquidation::get(a.db(), x, "2026-11-10").unwrap().budget[0].line_id;
+
+    let mut groceries = paper(
+        x,
+        Some("OR 500"),
+        vec![
+            item(Some(meals), "Juice", 4_000, 50_00, 200_00),
+            item(Some(meals), "Biscuits", 2_000, 75_00, 150_00),
+            item(None, "Trash bags", 1_000, 50_00, 50_00),
+        ],
+    );
+    let first = liquidation::save_receipt(a.db(), &groceries).unwrap();
+    refused(
+        liquidation::save_receipt(a.db(), &paper(x, None, vec![])),
+        "at least one item",
+    );
+    refused(
+        liquidation::save_receipt(
+            a.db(),
+            &paper(
+                x,
+                None,
+                vec![item(Some(meals + 1_000), "Rice", 1_000, 1_00, 1_00)],
+            ),
+        ),
+        "budget line of this expense",
+    );
+    let d = liquidation::get(a.db(), x, "2026-11-10").unwrap();
+    assert_eq!(d.receipts.len(), 3);
+    assert!(d
+        .receipts
+        .iter()
+        .all(|r| r.paper == first && r.flags.is_empty()));
+    assert_eq!((d.budget[0].budget, d.budget[0].spent), (1_000_00, 350_00));
+
+    // A new date and number go to every item, and a dropped item goes away.
+    groceries.id = Some(d.receipts[1].id);
+    groceries.reference = Some("OR 501".into());
+    groceries.date = "2026-11-08".into();
+    for (i, r) in groceries.items.iter_mut().zip(&d.receipts) {
+        i.id = Some(r.id);
+    }
+    let bags = groceries.items.pop().unwrap();
+    liquidation::save_receipt(a.db(), &groceries).unwrap();
+    let d = liquidation::get(a.db(), x, "2026-11-10").unwrap();
+    assert_eq!(d.receipts.len(), 2);
+    assert!(d
+        .receipts
+        .iter()
+        .all(|r| r.reference.as_deref() == Some("OR 501") && r.date == "2026-11-08"));
+    // Not even by hand can one item move to another day.
+    let moved = a.db().execute(
+        "UPDATE expense_receipt SET receipt_date = '2026-11-07' WHERE id = ?1",
+        [first],
+    );
+    assert!(moved.unwrap_err().to_string().contains("same date"));
+
+    // The same receipt entered twice.
+    let again = liquidation::save_receipt(
+        a.db(),
+        &paper(x, Some("or 501 "), vec![ItemInput { id: None, ..bags }]),
+    )
+    .unwrap();
+    let d = liquidation::get(a.db(), x, "2026-11-10").unwrap();
+    let flagged = d
+        .receipts
+        .iter()
+        .filter(|r| r.flags.iter().any(|f| f.contains("same number")));
+    assert_eq!(flagged.count(), 2);
+    liquidation::delete_receipt(a.db(), x, again).unwrap();
+
+    // One paper for everything a vendor sold.
+    let sweets = liquidation::save_receipt(
+        a.db(),
+        &paper(
+            x,
+            None,
+            vec![
+                item(Some(meals), "Yema", 1_000, 60_00, 60_00),
+                item(Some(meals), "Pastillas", 1_000, 40_00, 40_00),
+            ],
+        ),
+    )
+    .unwrap();
+    let ar = papers::issue_ar(a.db(), &store, sweets + 1, "Gia Vendor", "2026-11-08").unwrap();
+    let (_, _, pdf) = documents::document_pdf(a.db(), &store, ar.document_id).unwrap();
+    keep("ar-items.pdf", &pdf);
+    let d = liquidation::get(a.db(), x, "2026-11-10").unwrap();
+    let signed = d.receipts.iter().filter(|r| r.ar_number.is_some());
+    assert_eq!(signed.count(), 2);
+    refused(
+        liquidation::delete_receipt(a.db(), x, sweets),
+        "Void that Acknowledgement Receipt",
+    );
+
+    // The hall was paid by the other proponent, who gets it back from the
+    // released cash.
+    let mut hall = paper(
+        x,
+        Some("OR 9"),
+        vec![item(None, "Hall rental", 1_000, 1_200_00, 1_200_00)],
+    );
+    hall.own_money = true;
+    let id = liquidation::save_receipt(a.db(), &hall).unwrap();
+    hall.id = Some(id);
+    hall.items[0] = ItemInput {
+        id: Some(id),
+        ..item(None, "Hall rental", 1_000, 300_00, 300_00)
+    };
+    liquidation::save_receipt(a.db(), &hall).unwrap();
+    let to = Some("Gab Second".to_owned());
+    let crr = liquidation::finish_receipts(a.db(), &store, x, "2026-11-10", &ic, &to)
+        .unwrap()
+        .unwrap();
+    // Paying it back moved no cash: 1,000 less 350, 100 and 300.
+    assert_eq!(a.cash_in("cash_on_hand"), 250_00);
+    let d = liquidation::get(a.db(), x, "2026-11-10").unwrap();
+    assert_eq!(d.rer_number.as_deref(), Some("ORGFIN-SCS-RER-AY2627-001"));
+    assert_eq!(crr.number, "ORGFIN-SCS-CRR-AY2627-001");
+    let (_, _, pdf) = documents::document_pdf(a.db(), &store, d.rer_document_id.unwrap()).unwrap();
+    keep("rer-own-money.pdf", &pdf);
+    assert_eq!(pages(&pdf), 1);
+
+    let lr = liquidation::issue_report(a.db(), &store, x, "2026-11-12", &ic).unwrap();
+    let (_, _, pdf) = documents::document_pdf(a.db(), &store, lr.document_id).unwrap();
+    keep("lr-items.pdf", &pdf);
+    let data: String = a
+        .db()
+        .query_row(
+            "SELECT data_json FROM document WHERE id = ?1",
+            [lr.document_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let data: serde_json::Value = serde_json::from_str(&data).unwrap();
+    assert_eq!(data["groups"][0]["heading"], "Meals");
+    assert_eq!(data["groups"][0]["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(data["groups"][1]["heading"], "Not in the budget");
+    assert_eq!(data["groups"][1]["entries"][0]["number"], 3);
+    assert_eq!(data["paidBack"][0]["amount"], "PHP 300.00");
+    assert_eq!(data["proponents"][1], "Gab Second");
+
+    // Opening the receipts again takes back all three papers.
+    liquidation::reopen(a.db(), x, "2026-11-12", "wrong price", "Alex Sample").unwrap();
+    assert!(expenses::get_expense(a.db(), x)
+        .unwrap()
+        .rer_number
+        .is_none());
+    let void: i64 = a
+        .db()
+        .query_row(
+            "SELECT COUNT(*) FROM document WHERE status = 'void'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(void, 3);
+
+    // More than the release can't be paid back from it.
+    hall.items[0].amount = 1_000_01;
+    liquidation::save_receipt(a.db(), &hall).unwrap();
+    refused(
+        liquidation::finish_receipts(a.db(), &store, x, "2026-11-12", &ic, &None),
+        "more than the",
+    );
+}
+
+/// A report whose stored PDF is lost is laid out again as it was signed.
+#[test]
+fn reports_from_before_the_beta_keep_their_layout() {
+    let (mut a, x) = released();
+    let store = a.store.clone();
+    save_receipt(a.db(), &receipt(x, "2026-11-07", 1_000_00)).unwrap();
+    liquidation::finish_receipts(a.db(), &store, x, "2026-11-10", &auditor(), &None).unwrap();
+    let lr = liquidation::issue_report(a.db(), &store, x, "2026-11-12", &auditor()).unwrap();
+    let letterhead: String = a
+        .db()
+        .query_row(
+            "SELECT json_extract(data_json, '$.letterhead') FROM document WHERE id = ?1",
+            [lr.document_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let person = serde_json::json!({ "name": "Fin Proponent", "title": "Councilor" });
+    let old = serde_json::json!({
+        "number": "LR-1", "date": "November 12, 2026", "dvNumber": "DV-1", "project": "Sample",
+        "activity": null, "purpose": "Meals", "payee": "Fin Proponent", "position": null,
+        "resolution": null, "releasedOn": "November 4, 2026", "released": "PHP 1.00",
+        "receipts": [], "spent": "PHP 1.00", "returned": "PHP 0.00", "crrNumber": null, "funds": [],
+        "signatories": { "certified": person, "checked": person, "approved": person, "noted": person },
+        "letterhead": serde_json::from_str::<serde_json::Value>(&letterhead).unwrap(),
+    });
+    a.db()
+        .execute_batch("DROP TRIGGER document_locked;")
+        .unwrap();
+    a.db()
+        .execute(
+            "UPDATE document SET pdf_attachment_id = NULL, data_json = ?1 WHERE id = ?2",
+            (old.to_string(), lr.document_id),
+        )
+        .unwrap();
+    let (_, _, pdf) = documents::document_pdf(a.db(), &store, lr.document_id).unwrap();
+    keep("lr-alpha.pdf", &pdf);
+    assert_eq!(pages(&pdf), 1);
 }

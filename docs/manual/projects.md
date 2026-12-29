@@ -1,5 +1,9 @@
+---
+title: "How to make a development plan and compare budget with actual"
+description: "Write the semester's projects and budgets in OrgFin, adopt and print the development plan, and compare each budget with what was really spent."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Projects and the development plan
+# Make the development plan
 
 The **Projects** page lists every project of the semester. Its first tab compares each budget with what was really spent. Its second tab holds the development plan.
 
@@ -17,7 +21,7 @@ The development plan is the list of projects and budgets agreed on at the semest
 
 **Open a draft to print** gives you a copy without a number, to discuss before the vote.
 
-## Adopt the plan
+## Adopt the development plan
 
 When the body has approved the plan, click **Adopt the plan** and enter the date. Every project then has its budget. No cash moves.
 
@@ -32,15 +36,15 @@ The plan sets budgets. It does not release money. Each project still needs [its 
 
 Then click **Print the plan**. The paper has the projects by committee, the funds charged, the enrollment fees and the lines of every budget. The Treasurer, the Auditor, the President and the Adviser sign it.
 
-## Change an adopted plan
+## Change an adopted development plan
 
 An adopted plan is locked. Click **Reopen the plan** and give the reason. Its budgets are undone and its printed copy becomes void until you adopt it again. Expenses that were already recorded are not touched.
 
 A project you remove stays on the first tab if it already has a record. It then counts as added later.
 
-To give more money to one project without reopening the plan, [set a budget by resolution](/manual/budgets#set-a-budget).
+To give more money to one project without reopening the plan, [set a budget by resolution](/manual/budgets#set-a-budget-for-a-project).
 
-## Budget against actual
+## Compare the budget with actual spending
 
 ![Budget against actual for every project](/screens/projects.png)
 
@@ -56,4 +60,4 @@ To give more money to one project without reopening the plan, [set a budget by r
 
 ## Add a project outside the plan
 
-Click **Add a project outside the plan** for something that came up later, or if there is no plan. Then [set its budget by resolution](/manual/budgets#set-a-budget). Every expense belongs to a project.
+Click **Add a project outside the plan** for something that came up later, or if there is no plan. Then [set its budget by resolution](/manual/budgets#set-a-budget-for-a-project). Every expense belongs to a project.

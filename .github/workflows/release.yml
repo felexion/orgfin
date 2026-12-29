@@ -2,7 +2,7 @@
 # A version tag, such as v0.2.0-alpha.1, builds OrgFin and puts it with its
 # checksums in a DRAFT release. Its notes are that version's section of
 # CHANGELOG.md. A person tries it and publishes it.
-# macOS and Linux are best effort: a problem there does not stop the draft.
+# macOS is best effort: a problem there does not stop the draft.
 # When tauri.conf.json holds the public update key, the draft also has the
 # signed files and the latest.json that OrgFin's updater reads.
 # A pull request that changes how OrgFin is built builds it to try, signs
@@ -18,6 +18,7 @@ on:
       - app/scripts/licenses.mjs
       - app/src-tauri/tauri*.conf.json
       - app/src-tauri/Cargo.toml
+      - rust-toolchain.toml
 
 permissions:
   contents: read
@@ -41,7 +42,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: rustup toolchain install # the version in rust-toolchain.toml
         shell: bash
       # No build cache: a release is built from a clean start.
       - name: Build the installer
@@ -56,20 +57,10 @@ jobs:
           path: target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
 
-  others:
-    name: Build for ${{ matrix.name }}
+  mac:
+    name: Build for macOS
     continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: macOS
-            runner: macos-latest
-          # The oldest Ubuntu with the needed WebKitGTK, so that the AppImage
-          # also starts on older systems.
-          - name: Linux
-            runner: ubuntu-22.04
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-latest
     env:
       ORGFIN_DATA_DIR: ${{ github.workspace }}/practice-books
     steps:
@@ -77,23 +68,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - name: Libraries for the window
-        if: matrix.name == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential curl file libayatana-appindicator3-dev librsvg2-dev \
-            libssl-dev libwebkit2gtk-4.1-dev libxdo-dev wget xdg-utils xvfb imagemagick dbus-x11
-      - name: Build for Linux
-        if: matrix.name == 'Linux'
-        working-directory: app
-        run: |
-          npx --yes pnpm@12.30.1 install --frozen-lockfile
-          npx --yes pnpm@12.30.1 tauri build -- --locked
-          mkdir ../files
-          cp ../target/release/bundle/appimage/*.AppImage ../target/release/bundle/deb/*.deb ../files
+      - run: rustup toolchain install # the version in rust-toolchain.toml
       - name: Build for macOS
-        if: matrix.name == 'macOS'
         working-directory: app
         run: |
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
@@ -107,24 +83,7 @@ jobs:
           name=$(basename dmg/*.dmg .dmg)
           COPYFILE_DISABLE=1 tar -czf "$GITHUB_WORKSPACE/files/$name.app.tar.gz" -C macos OrgFin.app
       # Starts what was built, waits for new books, and takes a picture.
-      - name: Start it on Linux
-        if: matrix.name == 'Linux'
-        run: |
-          sudo apt-get install -y ./files/*.deb
-          cat > start.sh <<'S'
-          "$@" & app=$!
-          sleep 25
-          import -window root "picture-$NAME.png"
-          kill -0 $app && [ -s "$ORGFIN_DATA_DIR/orgfin.sqlite" ]; ok=$?
-          kill $app; exit $ok
-          S
-          NAME=deb xvfb-run -a -s "-screen 0 1400x900x24" dbus-run-session bash start.sh OrgFin
-          rm -r "$ORGFIN_DATA_DIR"
-          chmod +x files/*.AppImage
-          NAME=appimage APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a -s "-screen 0 1400x900x24" \
-            dbus-run-session bash start.sh ./files/*.AppImage
       - name: Start it on macOS
-        if: matrix.name == 'macOS'
         run: |
           target/universal-apple-darwin/release/bundle/macos/OrgFin.app/Contents/MacOS/OrgFin & app=$!
           sleep 25
@@ -134,19 +93,19 @@ jobs:
           kill $app
       - uses: actions/upload-artifact@v7
         with:
-          name: installer-${{ matrix.name }}
+          name: installer-macOS
           path: files/*
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: pictures-${{ matrix.name }}
+          name: pictures-macOS
           path: picture-*.png
           if-no-files-found: ignore
 
   draft:
     name: Draft release
-    needs: [build, others]
+    needs: [build, mac]
     if: always() && needs.build.result == 'success' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -179,7 +138,7 @@ jobs:
             exit 0
           fi
           [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is missing."; exit 1; }
-          for f in ../installer/*-setup.exe ../installer/*.app.tar.gz ../installer/*.AppImage; do
+          for f in ../installer/*-setup.exe ../installer/*.app.tar.gz; do
             [ -e "$f" ] || continue
             npx --yes pnpm@12.30.1 tauri signer sign --app-version "$version" "$f"
           done

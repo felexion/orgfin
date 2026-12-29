@@ -1,5 +1,9 @@
+---
+title: "How to track receipt booklets and skipped receipt numbers"
+description: "List your official receipt booklets in OrgFin to get the next number, find skipped receipts, and record a torn or spoiled page."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Receipt booklets
+# Track receipt booklets
 
 List your receipt booklets on the **Receipt booklets** page. OrgFin then offers the next number wherever you write a receipt, shows which numbers were skipped, and tells you when it is time to get another booklet.
 
@@ -7,7 +11,7 @@ List your receipt booklets on the **Receipt booklets** page. OrgFin then offers 
 
 You can also work without this list. OrgFin then offers the number after the last one of the same kind.
 
-## Add a booklet
+## Add a receipt booklet
 
 1. Click **Add a booklet**.
 2. Type the first and the last number as printed, with the zeros in front.
@@ -22,7 +26,7 @@ Enrollment, fines, promissory notes and [other income](/manual/income#record-inc
 
 You can always type another number. OrgFin lists skipped numbers but does not stop you.
 
-## A torn or spoiled page
+## Record a torn or spoiled receipt
 
 Click **Record a spoiled receipt** and type its number. It is then not reported as skipped. Keep the page in the booklet. During an enrollment session, use the button on the session's page instead.
 

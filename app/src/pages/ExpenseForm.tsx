@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Button, Checkbox, Group, SegmentedControl, Select, Table, Text } from "@mantine/core";
+import {
+  Button,
+  Checkbox,
+  Group,
+  SegmentedControl,
+  Select,
+  Table,
+  Text,
+  Textarea,
+} from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -333,6 +342,7 @@ function Fields({
   const [v, setV] = useState({
     payeeName: edit?.payeeName ?? "",
     payeePosition: edit?.payeePosition ?? "",
+    otherProponents: edit?.otherProponents ?? "",
     purpose: edit?.purpose ?? "",
     activityStartsOn: edit?.activityStartsOn ?? "",
     activityEndsOn: edit?.activityEndsOn ?? "",
@@ -447,12 +457,23 @@ function Fields({
           onChange={(activityEndsOn) => set({ activityEndsOn })}
         />
       </Group>
-      <TextField
-        label="Purpose"
-        required
-        value={v.purpose}
-        onChange={(purpose) => set({ purpose })}
-      />
+      <Group grow align="flex-start">
+        <TextField
+          label="Purpose"
+          required
+          value={v.purpose}
+          onChange={(purpose) => set({ purpose })}
+        />
+        <Textarea
+          label="Other proponents"
+          description="One name per line. The liquidation report lists them after the payee."
+          inputWrapperOrder={["label", "input", "description"]}
+          autosize
+          minRows={1}
+          value={v.otherProponents}
+          onChange={(e) => set({ otherProponents: e.currentTarget.value })}
+        />
+      </Group>
 
       <LineEditor
         lines={lines}
@@ -515,6 +536,7 @@ export function AdditionalForm({ parentId, edit, onClose, onSaved }: Props & { p
           resolutionId: resolution ? Number(resolution) : null,
           payeeName: l.payee,
           payeePosition: null,
+          otherProponents: null,
           purpose,
           activityStartsOn: null,
           activityEndsOn: null,

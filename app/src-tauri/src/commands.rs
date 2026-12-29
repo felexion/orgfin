@@ -13,7 +13,9 @@ use base64::prelude::{Engine, BASE64_STANDARD};
 use orgfin_app::booklets::{self, BookletInput, Booklets};
 use orgfin_app::budgets::{budgets, ProjectBudget};
 use orgfin_app::calendar::{self, Deadline, Meeting};
-use orgfin_app::cash::{self, IncomeInput, JournalEntry, OpeningInput, TransferInput};
+use orgfin_app::cash::{
+    self, FundTransferInput, IncomeInput, JournalEntry, OpeningInput, TransferInput,
+};
 use orgfin_app::checks::{self, BankInput, CheckInput, Checks, Sheet};
 use orgfin_app::clearance::{self, Scope, Standing};
 use orgfin_app::common::{audit, internal, rule};
@@ -27,7 +29,7 @@ use orgfin_app::expenses::{self, Expense, ExpenseInput, ExpenseRow};
 use orgfin_app::files::{self, RecordFile, Target};
 use orgfin_app::fines::{self, EventInput, FinesPayment, FinesSheet, MarkInput};
 use orgfin_app::fines_import::{self, ImportInput, Imported, Layout, Preview};
-use orgfin_app::liquidation::{self, Liquidation, LiquidationDetail, ReceiptInput};
+use orgfin_app::liquidation::{self, Liquidation, LiquidationDetail, PaperInput};
 use orgfin_app::meeting::{self, Report};
 use orgfin_app::membership::{self, FileKind};
 use orgfin_app::notes::{self, NoteInput, NotePayment, NotesBook, Route};
@@ -288,6 +290,16 @@ fn save_settings(s: S, input: SettingsInput) -> Res<()> {
 #[tauri::command(async)]
 fn add_location(s: S, input: LocationInput) -> Res<i64> {
     with(&s, |c| settings::add_location(c, &input))
+}
+
+#[tauri::command(async)]
+fn edit_location(s: S, id: i64, input: LocationInput) -> Res<()> {
+    with(&s, |c| settings::edit_location(c, id, &input))
+}
+
+#[tauri::command(async)]
+fn close_account(s: S, id: i64, closed: bool) -> Res<()> {
+    with(&s, |c| settings::close_account(c, id, closed))
 }
 
 #[tauri::command(async)]
@@ -750,6 +762,11 @@ fn transfer(s: S, input: TransferInput) -> Res<i64> {
 }
 
 #[tauri::command(async)]
+fn transfer_funds(s: S, input: FundTransferInput, commit: bool) -> Res<Vec<String>> {
+    with(&s, |c| cash::transfer_funds(c, &input, commit))
+}
+
+#[tauri::command(async)]
 fn reverse_entry(s: S, id: i64, date: String, reason: String, by: String) -> Res<i64> {
     with(&s, |c| cash::reverse(c, id, &date, &reason, &by))
 }
@@ -959,7 +976,7 @@ fn get_liquidation(s: S, id: i64, today: String) -> Res<LiquidationDetail> {
 }
 
 #[tauri::command(async)]
-fn save_receipt(s: S, input: ReceiptInput) -> Res<i64> {
+fn save_receipt(s: S, input: PaperInput) -> Res<i64> {
     with(&s, |c| liquidation::save_receipt(c, &input))
 }
 
@@ -969,9 +986,15 @@ fn delete_receipt(s: S, expense: i64, id: i64) -> Res<()> {
 }
 
 #[tauri::command(async)]
-fn finish_receipts(s: S, id: i64, date: String, in_charge: InCharge) -> Res<Option<Issued>> {
+fn finish_receipts(
+    s: S,
+    id: i64,
+    date: String,
+    in_charge: InCharge,
+    paid_back_to: Option<String>,
+) -> Res<Option<Issued>> {
     with(&s, |c| {
-        liquidation::finish_receipts(c, &s.store, id, &date, &in_charge)
+        liquidation::finish_receipts(c, &s.store, id, &date, &in_charge, &paid_back_to)
     })
 }
 
@@ -1147,7 +1170,9 @@ fn issue_meeting_report(
 
 // Updates
 
-// The only commands that use the internet, and only when someone asks.
+// The only commands that use the internet. The first asks GitHub for the newest
+// version after signing in, unless that is turned off on the Help page. The
+// second runs only when someone clicks.
 
 #[tauri::command(async)]
 fn check_updates(app: AppHandle, s: S) -> Res<Update> {
@@ -1290,6 +1315,8 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         get_settings,
         save_settings,
         add_location,
+        edit_location,
+        close_account,
         add_fund,
         add_category,
         set_image,
@@ -1363,6 +1390,7 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         opening_balances,
         record_income,
         transfer,
+        transfer_funds,
         reverse_entry,
         list_journal,
         list_resolutions,

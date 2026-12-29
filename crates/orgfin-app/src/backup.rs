@@ -39,7 +39,12 @@ pub const BEFORE_CLOSING: &str = "before-closing";
 /// measured, so a backup made on a fast machine opens on a slow one.
 const WORK_FACTOR: u8 = 18;
 /// Refuse to unpack anything beyond this, whatever a file claims.
-const MAX_UNPACKED: u64 = 2 * 1024 * 1024 * 1024;
+const MAX_UNPACKED: u64 = 2 * GB;
+/// What a backup may hold. The rest of the limit is room for the manifest.
+const MAX_BOOKS: u64 = MAX_UNPACKED - GB / 16;
+const GB: u64 = 1024 * 1024 * 1024;
+/// Days of work without a backup saved by hand before the Overview says so.
+const REMIND_AFTER: i64 = 14;
 pub const MIN_PASSPHRASE: usize = 12;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -128,6 +133,11 @@ pub fn create(
 ) -> Res<BackupFile> {
     check_passphrase(passphrase)?;
     check_health(conn)?;
+    if books_size(conn)? > MAX_BOOKS {
+        return Err(rule(
+            "The books and attached files are over 2 GB, which is more than a backup can hold. No backup was made. Report this from the Help page.",
+        ));
+    }
     let mut files: NamedFiles = vec![(DATABASE.to_owned(), snapshot(conn, store)?)];
     let ids: Vec<(i64, String)> = conn
         .prepare("SELECT id, rel_path FROM attachment ORDER BY id")?
@@ -175,6 +185,57 @@ pub fn create(
         path: to.to_owned(),
         size_bytes: written.len() as u64,
     })
+}
+
+/// What a backup would unpack to: the database and every stored file.
+fn books_size(conn: &Connection) -> Res<u64> {
+    let size: i64 = conn.query_row(
+        "SELECT (SELECT page_count FROM pragma_page_count) * (SELECT page_size FROM pragma_page_size)
+              + (SELECT COALESCE(SUM(size_bytes), 0) FROM attachment)",
+        [],
+        |r| r.get(0),
+    )?;
+    size.try_into().map_err(internal)
+}
+
+/// What the Overview says about backups. The automatic ones stay on this
+/// computer, so only those saved by hand count.
+pub(crate) fn reminders(conn: &Connection, today: &str) -> Res<Vec<String>> {
+    let mut out = Vec::new();
+    let size = books_size(conn)?;
+    if size > MAX_BOOKS / 2 {
+        out.push(format!(
+            "The books and attached files take up {:.1} GB. A backup holds 2 GB at most. Attach smaller scans from now on.",
+            size as f64 / GB as f64
+        ));
+    }
+    // From the last backup, or from the first thing recorded. Books with
+    // nothing new since then need no other backup.
+    let (last, days): (Option<String>, Option<i64>) = conn.query_row(
+        "WITH saved AS (
+             SELECT MAX(id) AS id FROM audit_log
+              WHERE action = 'restore'
+                 OR (action = 'backup' AND json_extract(after_json, '$.kind') = 'manual')),
+         work AS (
+             SELECT MIN(at) AS at FROM audit_log, saved
+              WHERE audit_log.id > COALESCE(saved.id, 0) AND action <> 'backup')
+         SELECT (SELECT date(at, 'localtime') FROM audit_log WHERE id = saved.id),
+                CAST(julianday(?1) - julianday(date(work.at, 'localtime')) AS INTEGER)
+           FROM saved, work",
+        [today],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    if days.is_some_and(|d| d >= REMIND_AFTER) {
+        out.push(match last {
+            Some(day) => format!(
+                "The last backup you saved was on {}. Save a new one and keep it off this computer.",
+                long_date(&day)
+            ),
+            None => "You have not saved a backup yet. Save one and keep it off this computer."
+                .to_owned(),
+        });
+    }
+    Ok(out)
 }
 
 /// A backup into the data folder's own `backups`, keeping the newest ones and
@@ -229,7 +290,8 @@ fn snapshot(conn: &Connection, store: &Store) -> Res<Vec<u8>> {
 }
 
 /// A database and the files SQLite may keep beside it. They move together: a
-/// leftover log would be replayed into whatever database took its place.
+/// leftover log would be replayed into whatever database took its place. The
+/// database comes first, so a crash halfway never leaves it without its log.
 fn database_files(path: &Path) -> [PathBuf; 4] {
     ["", "-wal", "-shm", "-journal"].map(|suffix| {
         let mut p = path.as_os_str().to_owned();
@@ -247,8 +309,20 @@ fn move_database(from: &Path, to: &Path) -> Res<()> {
     Ok(())
 }
 
+/// Puts back what `move_database` moved, even if it stopped halfway. The
+/// database comes last, so this can stop halfway too and be run again.
+fn put_back(from: &Path, to: &Path) -> Res<()> {
+    for (a, b) in database_files(from).iter().zip(database_files(to)).rev() {
+        if a.exists() {
+            fs::rename(a, b)?;
+        }
+    }
+    Ok(())
+}
+
+/// The database goes last, so no log is ever left without it.
 fn remove_database(path: &Path) -> Res<()> {
-    for file in database_files(path) {
+    for file in database_files(path).into_iter().rev() {
         match fs::remove_file(file) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
             _ => {}
@@ -457,10 +531,27 @@ pub fn restore(
             })
         }
         Err(e) => {
+            // Never open an empty file where the books should be.
+            recover(store)?;
             *conn = Some(store.open()?);
             Err(e)
         }
     }
+}
+
+/// Where the current books wait while a restore puts others in their place.
+fn previous(store: &Store) -> PathBuf {
+    store.dir.join("orgfin.previous.sqlite")
+}
+
+/// Finishes what a restore left undone when the computer stopped in the middle
+/// of it. Without this, OrgFin would find no books and start empty ones.
+fn recover(store: &Store) -> Res<()> {
+    let previous = previous(store);
+    if previous.exists() && !store.database().exists() {
+        put_back(&previous, &store.database())?;
+    }
+    Ok(())
 }
 
 /// Puts the staged database and files in place. On failure the previous
@@ -475,7 +566,7 @@ fn swap(store: &Store, staging: &Store) -> Res<Connection> {
         write_new(&to, &fs::read(entry.path())?)?;
     }
     let live = store.database();
-    let previous = store.dir.join("orgfin.previous.sqlite");
+    let previous = previous(store);
     remove_database(&previous)?;
     let had_previous = live.exists();
     if had_previous {
@@ -492,7 +583,7 @@ fn swap(store: &Store, staging: &Store) -> Res<Connection> {
         Err(e) => {
             if had_previous {
                 remove_database(&live)?;
-                move_database(&previous, &live)?;
+                put_back(&previous, &live)?;
             }
             Err(e)
         }
@@ -502,18 +593,21 @@ fn swap(store: &Store, staging: &Store) -> Res<Connection> {
 /// Opens the store, first backing up a database that an older version wrote
 /// and this one is about to migrate. Without a saved passphrase the copy is a
 /// plain database in the same private folder. If the update of the books fails
-/// partway, they are put back as they were.
+/// partway, they are put back as they were. Books that an interrupted restore
+/// left aside come back first.
 pub fn open_with_migration_backup(store: &Store, passphrase: Option<&str>) -> Res<Connection> {
+    recover(store)?;
     if let Some(v) = store.schema_on_disk()? {
         if v > 0 && v < orgfin_db::SCHEMA_VERSION {
             fs::create_dir_all(store.backups())?;
             let old = Connection::open(store.database())?;
             let before = snapshot(&old, store)?;
             match passphrase {
-                Some(p) => {
+                // Books too large for a backup still have to open.
+                Some(p) if books_size(&old)? <= MAX_BOOKS => {
                     create_automatic(&old, store, p, "before-migration")?;
                 }
-                None => {
+                _ => {
                     let to = store
                         .backups()
                         .join(format!("before-migration-v{v}.sqlite"));

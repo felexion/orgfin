@@ -1,4 +1,6 @@
 ---
+title: "Use case diagrams"
+description: "Use case diagrams of OrgFin: what the treasurer does with the app, and how officers, members and the adviser take part."
 pageClass: diagrams
 aside: false
 ---
@@ -105,6 +107,7 @@ flowchart LR
     treasurer["Treasurer or<br/>Associate Treasurer"]
     subgraph orgfin["OrgFin"]
         move(["Deposit or withdraw"])
+        switch(["Move to another bank"])
         cash(["Count the cash"])
         passbook(["Check the passbook"])
         bank(["Record interest, tax or a charge"])
@@ -120,7 +123,8 @@ flowchart LR
     signers["President, Auditor<br/>and Adviser"]
     new["New Treasurer"]
     github["GitHub"]
-    treasurer --- move & cash & passbook & bank & statement & report & calendar & close & backup & restore & update
+    treasurer --- move & switch & cash & passbook & bank & statement & report & calendar & close & backup & restore & update
+    switch -.->|"includes"| move
     turnover -.->|"extends"| close
     close -.->|"includes"| cash
     close -.->|"includes"| backup

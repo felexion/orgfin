@@ -1,4 +1,6 @@
 ---
+title: "State and sequence diagrams"
+description: "State and sequence diagrams of OrgFin: the stages of an expense and other records, and what happens inside the app at each step."
 pageClass: diagrams
 aside: false
 ---
@@ -164,11 +166,11 @@ sequenceDiagram
     participant O as OrgFin
     participant G as GitHub
     participant B as The books
-    T->>O: Check for updates
+    T->>O: Sign in, or check for updates
     O->>G: Which versions are published?
     G-->>O: versions and what changed
     O-->>T: The newer version, if there is one
-    T->>O: Install it
+    T->>O: Back up and install
     O->>O: Is an enrollment session open? Is there a passphrase?
     O->>G: download that version
     G-->>O: file and its signature

@@ -94,16 +94,12 @@ pub fn check(app: &AppHandle) -> Res<Update> {
 }
 
 /// Whether this copy can replace itself: it was built with the public half of
-/// the update key, and came from an installer that the updater can run. A
-/// `.deb` belongs to the system's own package manager.
+/// the update key, and came from an installer that the updater can run.
 fn installs_itself(app: &AppHandle) -> bool {
     let key = &app.config().plugins.0;
     let key = key.get("updater").and_then(|u| u.get("pubkey"));
     key.and_then(|k| k.as_str()).is_some_and(|k| !k.is_empty())
-        && matches!(
-            bundle_type(),
-            Some(BundleType::Nsis | BundleType::AppImage | BundleType::App)
-        )
+        && matches!(bundle_type(), Some(BundleType::Nsis | BundleType::App))
 }
 
 /// How much of the update has arrived.

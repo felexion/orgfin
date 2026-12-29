@@ -273,6 +273,7 @@ export interface Fund {
 
 export interface Location extends LocationInput {
   id: number;
+  balance: number;
 }
 
 export type ImageSlot = "logo" | "header" | "footer" | "background";
@@ -287,7 +288,9 @@ export interface Settings {
   closed: boolean;
   officers: (Officer & { title: string })[];
   funds: Fund[];
+  /** Where money can go. The closed bank accounts are apart. */
   locations: Location[];
+  closedAccounts: Location[];
   categories: { id: number; name: string }[];
   page: PageSetup;
   images: Record<ImageSlot, Text>;
@@ -411,7 +414,7 @@ export interface Overview {
   openExpenses: ExpenseRow[];
   reminders: {
     text: string;
-    page: "liquidation" | "notes" | "journal" | "petty" | "booklets" | "semesters";
+    page: "liquidation" | "notes" | "journal" | "petty" | "booklets" | "semesters" | "backup";
     id: number | null;
   }[];
   /** What falls due in the next seven days. */
@@ -436,6 +439,8 @@ export interface JournalEntry {
   dvNumber: Text;
   pcvNumber: Text;
   bankType: BankKind | null;
+  /** The number of the resolution behind a transfer between funds. */
+  resolution: Text;
   reason: Text;
   recordedBy: Text;
   reverses: number | null;
@@ -619,6 +624,8 @@ export interface ExpenseInput {
   resolutionId: number | null;
   payeeName: string;
   payeePosition: Text;
+  /** Who proposed it with the payee, one name per line. */
+  otherProponents: Text;
   purpose: string;
   activityStartsOn: Text;
   activityEndsOn: Text;
@@ -649,6 +656,7 @@ export interface Expense {
   resolutionTitle: Text;
   payeeName: string;
   payeePosition: Text;
+  otherProponents: Text;
   purpose: string;
   activityStartsOn: Text;
   activityEndsOn: Text;
@@ -706,6 +714,26 @@ export interface ReceiptInput {
   amount: number;
 }
 
+/** One receipt with everything on it. */
+export interface PaperInput {
+  /** Any item of the receipt being corrected. */
+  id: number | null;
+  expenseId: number;
+  date: string;
+  reference: Text;
+  /** Paid with someone's own money, and paid back from the released cash. */
+  ownMoney: boolean;
+  items: {
+    id: number | null;
+    /** The budget line it was spent on. */
+    lineId: number | null;
+    particulars: string;
+    quantityMilli: number | null;
+    unitCost: number | null;
+    amount: number;
+  }[];
+}
+
 /** One line that can have an Acknowledgement Receipt. */
 export interface PaidLine {
   id: number;
@@ -718,8 +746,13 @@ export interface PaidLine {
   arNumber: Text;
 }
 
+/** One item of a receipt. */
 export interface Receipt extends Omit<ReceiptInput, "expenseId">, PaidLine {
   id: number;
+  /** The first item of the same receipt. */
+  paper: number;
+  lineId: number | null;
+  ownMoney: boolean;
   flags: string[];
 }
 
@@ -750,6 +783,8 @@ export interface LiquidationDetail extends Liquidation {
   activityStartsOn: Text;
   activityEndsOn: Text;
   receipts: Receipt[];
+  /** The lines of the DV, and what the receipts say was spent on each. */
+  budget: { lineId: number; particulars: string; budget: number; spent: number }[];
   funds: { fund: string; released: number; returned: number }[];
   rerDocumentId: number | null;
   rerNumber: Text;
@@ -1312,6 +1347,8 @@ export const api = {
   settings: () => invoke<Settings>("get_settings"),
   saveSettings: (input: SettingsInput) => invoke<void>("save_settings", { input }),
   addLocation: (input: LocationInput) => invoke<number>("add_location", { input }),
+  editLocation: (id: number, input: LocationInput) => invoke<void>("edit_location", { id, input }),
+  closeAccount: (id: number, closed: boolean) => invoke<void>("close_account", { id, closed }),
   addFund: (input: FundInput) => invoke<number>("add_fund", { input }),
   addCategory: (name: string) => invoke<number>("add_category", { name }),
   setImage: (slot: ImageSlot, path: string | null) => invoke<void>("set_image", { slot, path }),
@@ -1339,6 +1376,11 @@ export const api = {
     date: string;
     reference: Text;
   }) => invoke<number>("transfer", { input }),
+  /** With `commit` false it only returns the warnings. */
+  transferFunds: (
+    input: { resolutionId: number; date: string; from: Share[]; to: Share[] },
+    commit: boolean,
+  ) => invoke<string[]>("transfer_funds", { input, commit }),
   reverseEntry: (id: number, date: string, reason: string, by: string) =>
     invoke<number>("reverse_entry", { id, date, reason, by }),
   journal: () => invoke<JournalEntry[]>("list_journal"),
@@ -1391,10 +1433,10 @@ export const api = {
   liquidations: (today: string) => invoke<Liquidation[]>("list_liquidations", { today }),
   liquidation: (id: number, today: string) =>
     invoke<LiquidationDetail>("get_liquidation", { id, today }),
-  saveReceipt: (input: ReceiptInput) => invoke<number>("save_receipt", { input }),
+  saveReceipt: (input: PaperInput) => invoke<number>("save_receipt", { input }),
   deleteReceipt: (expense: number, id: number) => invoke<void>("delete_receipt", { expense, id }),
-  finishReceipts: (id: number, date: string, inCharge: InCharge) =>
-    invoke<Issued | null>("finish_receipts", { id, date, inCharge }),
+  finishReceipts: (id: number, date: string, inCharge: InCharge, paidBackTo: Text) =>
+    invoke<Issued | null>("finish_receipts", { id, date, inCharge, paidBackTo }),
   issueReport: (id: number, date: string, inCharge: InCharge) =>
     invoke<Issued>("issue_report", { id, date, inCharge }),
   adoptReport: (id: number, adoptedOn: string, today: string) =>

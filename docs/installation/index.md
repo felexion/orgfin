@@ -1,7 +1,11 @@
+---
+title: "How to install OrgFin on Windows or Mac"
+description: "Download and install OrgFin on Windows or macOS, and get past the Windows protected your PC warning from SmartScreen."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Install OrgFin
 
-::: warning Early test version
+::: warning Beta
 OrgFin is still being tested. Keep your paper records beside it, and read [what is not built yet](/documentation/status) before you rely on it.
 :::
 
@@ -15,19 +19,19 @@ On Windows, which is the system OrgFin is tested on:
 
 You don't need an administrator password. OrgFin installs for the current user only.
 
-An internet connection is needed only to download the installer, and during installation if the computer is missing Microsoft's WebView2 runtime. Up-to-date Windows computers already have it. After that OrgFin works offline. It connects to the internet only when you click **Check for updates**, or install an update.
+An internet connection is needed only to download the installer, and during installation if the computer is missing Microsoft's WebView2 runtime. Up-to-date Windows computers already have it. After that OrgFin works offline. It connects to the internet only to see if [a newer version](./update) is out, and to download it if you choose to install it.
 
-For a Mac or Linux, see [macOS](#macos) and [Linux](#linux) below.
+There is also a version for [a Mac](#install-it-on-a-mac).
 
 ## Install it on Windows
 
 1. Download the installer from the [releases page](https://github.com/felexion/orgfin/releases). Its name ends in `-setup.exe`. Don't use a copy from a chat or another site.
 2. If you like, check the file: run `Get-FileHash` on it in PowerShell and compare the result with `SHA256SUMS.txt` on the releases page.
-3. Open the file. Windows shows a blue **Windows protected your PC** message. See below before you go on.
+3. Open the file. Windows shows a blue **Windows protected your PC** message. See [the SmartScreen warning](#windows-protected-your-pc-the-smartscreen-warning) before you go on.
 4. Read and accept the license, choose the folder, and finish the installer.
 5. Open **OrgFin** from the Start menu.
 
-## The SmartScreen warning
+## Windows protected your PC: the SmartScreen warning
 
 The installer is not signed, because a signing certificate costs money every year. Windows therefore can't say who made it, and SmartScreen reports an **unknown publisher**.
 
@@ -35,10 +39,10 @@ If you downloaded the file from OrgFin's own releases page, choose **More info**
 
 On a computer managed by a school or office, **Run anyway** may be missing. Ask whoever manages it, or use your own laptop.
 
-## macOS
+## Install it on a Mac
 
 ::: warning Best effort
-The macOS and Linux versions are built and started by a machine on GitHub. No treasurer has used them for real work yet. Try yours with [practice books](./build#practice-books) first, and print one voucher.
+The macOS version is built and started by a machine on GitHub. No treasurer has used it for real work yet. Try yours with [practice books](./build#practice-books) first, and print one voucher.
 :::
 
 It needs macOS 13.3 or later, on an Apple or Intel Mac.
@@ -49,15 +53,6 @@ It needs macOS 13.3 or later, on an Apple or Intel Mac.
 4. Open **System Settings**, **Privacy & Security**, scroll down to **Security** and click **Open Anyway**. The button is there for about an hour after you tried to open the app.
 
 Do this only with a file from OrgFin's own releases page.
-
-## Linux
-
-It needs a 64-bit Intel or AMD computer, with Ubuntu 22.04, Debian 12 or a newer system. There are two files on the [releases page](https://github.com/felexion/orgfin/releases):
-
-- **`.AppImage`** runs without installing. Allow it to run as a program in its file properties, then open it. It can [update itself](./update).
-- **`.deb`** is for Ubuntu, Debian and similar systems. Open it with the software installer, or run `sudo apt install ./OrgFin_….deb`. Update it by installing the newer file.
-
-The backup passphrase is saved in the system's keyring, such as GNOME Keyring or KWallet. Without one, OrgFin opens but can't save a passphrase, so it can't make backups. On Linux, dates may have to be typed as year-month-day, such as `2027-01-31`.
 
 ## Next
 

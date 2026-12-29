@@ -12,8 +12,9 @@ use crate::common::{
 };
 use crate::documents::{issue, letterhead, signatory, InCharge, Issued};
 use crate::expenses::{self, Expense};
+use crate::papers;
 use crate::store::Store;
-use crate::text::{in_words, long_date, php, quantity};
+use crate::text::{in_words, long_date, php, quantity, short_date};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,10 +32,43 @@ pub struct ReceiptInput {
     pub amount: i64,
 }
 
+/// One receipt with everything on it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaperInput {
+    /// Any item of the receipt being corrected. Empty for a new one.
+    pub id: Option<i64>,
+    pub expense_id: i64,
+    pub date: String,
+    /// Official receipt or invoice number. Empty when there is none.
+    pub reference: Option<String>,
+    /// Paid with someone's own money, and paid back from the released cash.
+    pub own_money: bool,
+    pub items: Vec<ItemInput>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemInput {
+    /// Set for an item already entered.
+    pub id: Option<i64>,
+    /// The budget line it was spent on. Empty when it was not in the budget.
+    pub line_id: Option<i64>,
+    pub particulars: String,
+    pub quantity_milli: Option<i64>,
+    pub unit_cost: Option<i64>,
+    pub amount: i64,
+}
+
+/// One item of a receipt.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Receipt {
     pub id: i64,
+    /// The first item of the same receipt, this one included.
+    pub paper: i64,
+    pub line_id: Option<i64>,
+    pub own_money: bool,
     pub date: String,
     pub reference: Option<String>,
     pub particulars: String,
@@ -80,6 +114,15 @@ pub struct Liquidation {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct BudgetUse {
+    pub line_id: i64,
+    pub particulars: String,
+    pub budget: i64,
+    pub spent: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FundUse {
     pub fund: String,
     pub released: i64,
@@ -107,6 +150,8 @@ pub struct LiquidationDetail {
     pub activity_starts_on: Option<String>,
     pub activity_ends_on: Option<String>,
     pub receipts: Vec<Receipt>,
+    /// The lines of the DV, with what the receipts say was spent on each.
+    pub budget: Vec<BudgetUse>,
     /// How the excess goes back to each fund.
     pub funds: Vec<FundUse>,
     pub rer_document_id: Option<i64>,
@@ -209,6 +254,7 @@ pub fn get(conn: &Connection, expense_id: i64, today: &str) -> Res<LiquidationDe
     let x = expenses::load(conn, expense_id)?;
     Ok(LiquidationDetail {
         receipts: receipts(conn, &x)?,
+        budget: budget_use(conn, expense_id)?,
         funds: fund_use(conn, &x, row.released - row.spent)?,
         additional: additional(conn, expense_id)?,
         rer_document_id: x.rer_document_id,
@@ -217,6 +263,25 @@ pub fn get(conn: &Connection, expense_id: i64, today: &str) -> Res<LiquidationDe
         activity_ends_on: x.activity_ends_on,
         row,
     })
+}
+
+fn budget_use(conn: &Connection, expense_id: i64) -> Res<Vec<BudgetUse>> {
+    let rows = conn
+        .prepare(
+            "SELECT l.id, l.particulars, l.amount,
+                    (SELECT COALESCE(SUM(amount), 0) FROM expense_receipt WHERE expense_line_id = l.id)
+               FROM expense_line l WHERE l.expense_id = ?1 ORDER BY l.line_no",
+        )?
+        .query_map([expense_id], |r| {
+            Ok(BudgetUse {
+                line_id: r.get(0)?,
+                particulars: r.get(1)?,
+                budget: r.get(2)?,
+                spent: r.get(3)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(rows)
 }
 
 /// The payments that add to an expense, cancelled ones left out.
@@ -302,9 +367,12 @@ pub(crate) fn receipts(conn: &Connection, x: &Expense) -> Res<Vec<Receipt>> {
     let mut rows: Vec<Receipt> = conn
         .prepare(
             "SELECT r.id, r.receipt_date, r.reference, r.particulars, r.quantity_milli, r.unit_cost, r.amount,
-                    r.vendor_name, r.ar_document_id, d.number
+                    r.vendor_name, r.ar_document_id, d.number,
+                    COALESCE((SELECT min(o.id) FROM expense_receipt o
+                               WHERE o.expense_id = r.expense_id AND o.slip = r.slip), r.id) AS paper,
+                    r.expense_line_id, r.own_money
                FROM expense_receipt r LEFT JOIN document d ON d.id = r.ar_document_id
-              WHERE r.expense_id = ?1 ORDER BY r.receipt_date, r.id",
+              WHERE r.expense_id = ?1 ORDER BY r.receipt_date, paper, r.id",
         )?
         .query_map([x.id], |r| {
             Ok(Receipt {
@@ -318,11 +386,27 @@ pub(crate) fn receipts(conn: &Connection, x: &Expense) -> Res<Vec<Receipt>> {
                 vendor: r.get(7)?,
                 ar_document_id: r.get(8)?,
                 ar_number: r.get(9)?,
+                paper: r.get(10)?,
+                line_id: r.get(11)?,
+                own_money: r.get(12)?,
                 flags: Vec::new(),
             })
         })?
         .collect::<Result<_, _>>()?;
+    let numbers: Vec<(i64, String)> = rows
+        .iter()
+        .filter_map(|r| Some((r.paper, r.reference.as_ref()?.trim().to_lowercase())))
+        .collect();
     for r in &mut rows {
+        let twice = r.id == r.paper
+            && r.reference.as_ref().is_some_and(|n| {
+                let n = n.trim().to_lowercase();
+                numbers.iter().any(|(p, o)| *p != r.paper && *o == n)
+            });
+        if twice {
+            r.flags
+                .push("Another receipt here has the same number.".to_owned());
+        }
         if let (Some(q), Some(u)) = (r.quantity_milli, r.unit_cost) {
             let expected = (i128::from(q) * i128::from(u) + 500) / 1000;
             if expected != i128::from(r.amount) {
@@ -334,6 +418,10 @@ pub(crate) fn receipts(conn: &Connection, x: &Expense) -> Res<Vec<Receipt>> {
                     php(r.amount)
                 ));
             }
+        }
+        // Said once for each receipt, not for each of its items.
+        if r.id != r.paper {
+            continue;
         }
         // With only one of the two dates set, the activity is that one day.
         let starts = x
@@ -364,15 +452,133 @@ fn check_stage(conn: &Connection, expense_id: i64, wanted: &str, message: &str) 
 const LOCKED: &str =
     "Receipts can be changed only after the release and before they are marked complete.";
 
-pub fn save_receipt(conn: &mut Connection, input: &ReceiptInput) -> Res<i64> {
-    let tx = conn.transaction()?;
-    check_stage(&tx, input.expense_id, "released", LOCKED)?;
-    let id = write_receipt(&tx, input.expense_id, input)?;
-    tx.commit()?;
-    Ok(id)
+/// The items on the same paper as item `?1`.
+pub(crate) const SAME_PAPER: &str =
+    "SELECT o.id FROM expense_receipt o JOIN expense_receipt i ON i.id = ?1
+      WHERE o.id = i.id OR (o.expense_id = i.expense_id AND o.slip = i.slip)";
+
+fn same_paper(conn: &Connection, expense_id: i64, id: i64) -> Res<Vec<i64>> {
+    snapshot(conn, expense_id, id)?;
+    let ids = conn
+        .prepare(&format!("{SAME_PAPER} ORDER BY o.id"))?
+        .query_map([id], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    Ok(ids)
 }
 
-/// Adds or corrects one receipt, inside the caller's transaction.
+/// Adds or corrects a receipt with its items. Returns its first item.
+pub fn save_receipt(conn: &mut Connection, input: &PaperInput) -> Res<i64> {
+    let tx = conn.transaction()?;
+    let expense_id = input.expense_id;
+    check_stage(&tx, expense_id, "released", LOCKED)?;
+    if input.items.is_empty() {
+        return Err(rule("Add at least one item."));
+    }
+    let old = match input.id {
+        Some(id) => same_paper(&tx, expense_id, id)?,
+        None => Vec::new(),
+    };
+    if input
+        .items
+        .iter()
+        .filter_map(|i| i.id)
+        .any(|id| !old.contains(&id))
+    {
+        return Err(rule("That item is not on this receipt."));
+    }
+    for id in old
+        .iter()
+        .filter(|id| !input.items.iter().any(|i| i.id == Some(**id)))
+    {
+        delete_receipt_row(&tx, expense_id, *id)?;
+    }
+    if input.items.iter().any(|i| i.id.is_none()) {
+        for id in &old {
+            no_paper(&tx, *id)?;
+        }
+    }
+    let slip: i64 = tx.query_row(
+        "SELECT COALESCE((SELECT slip FROM expense_receipt WHERE id = ?2),
+                         (SELECT COALESCE(max(slip), 0) + 1 FROM expense_receipt WHERE expense_id = ?1))",
+        params![expense_id, old.first()],
+        |r| r.get(0),
+    )?;
+    // The items come off the receipt first, because its date and number can
+    // change only while no other item still has the old ones.
+    tx.execute(
+        "UPDATE expense_receipt SET slip = NULL WHERE expense_id = ?1 AND slip = ?2",
+        [expense_id, slip],
+    )?;
+    let mut first = i64::MAX;
+    for i in &input.items {
+        let known = match i.line_id {
+            Some(line) => tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM expense_line WHERE id = ?1 AND expense_id = ?2)",
+                [line, expense_id],
+                |r| r.get(0),
+            )?,
+            None => true,
+        };
+        if !known {
+            return Err(rule("Choose a budget line of this expense."));
+        }
+        let id = write_receipt(
+            &tx,
+            expense_id,
+            &ReceiptInput {
+                id: i.id,
+                expense_id,
+                date: input.date.clone(),
+                reference: input.reference.clone(),
+                particulars: i.particulars.clone(),
+                quantity_milli: i.quantity_milli,
+                unit_cost: i.unit_cost,
+                amount: i.amount,
+            },
+        )?;
+        tx.execute(
+            "UPDATE expense_receipt SET slip = ?1, expense_line_id = ?2, own_money = ?3 WHERE id = ?4",
+            params![slip, i.line_id, input.own_money, id],
+        )?;
+        first = first.min(id);
+    }
+    audit(
+        &tx,
+        "save_receipt_items",
+        "expense",
+        Some(expense_id),
+        Some(json!({ "items": old })),
+        Some(serde_json::to_value(input)?),
+    )?;
+    tx.commit()?;
+    Ok(first)
+}
+
+/// Takes every item of an expense off its receipt, before they are written
+/// again.
+pub(crate) fn ungroup(conn: &Connection, expense_id: i64) -> Res<()> {
+    conn.execute(
+        "UPDATE expense_receipt SET slip = NULL WHERE expense_id = ?1 AND slip IS NOT NULL",
+        [expense_id],
+    )?;
+    Ok(())
+}
+
+/// Items with the same date and receipt number are one receipt. The form of a
+/// reimbursement lists items only, so this is how it says so.
+pub(crate) fn group_by_number(conn: &Connection, expense_id: i64) -> Res<()> {
+    conn.execute(
+        "UPDATE expense_receipt AS r SET slip = g.slip
+           FROM (SELECT receipt_date, reference, ROW_NUMBER() OVER (ORDER BY min(id)) AS slip
+                   FROM expense_receipt WHERE expense_id = ?1 AND reference IS NOT NULL
+                  GROUP BY receipt_date, reference HAVING COUNT(*) > 1) g
+          WHERE r.expense_id = ?1 AND r.receipt_date = g.receipt_date AND r.reference = g.reference",
+        [expense_id],
+    )?;
+    Ok(())
+}
+
+/// Adds or corrects one item with its receipt's date and number, inside the caller's transaction.
 pub(crate) fn write_receipt(conn: &Connection, expense_id: i64, input: &ReceiptInput) -> Res<i64> {
     parse_date("The receipt's date", &input.date)?;
     let particulars = required("What was bought", &input.particulars)?;
@@ -468,10 +674,13 @@ fn no_paper(conn: &Connection, receipt_id: i64) -> Res<()> {
     }
 }
 
+/// Removes the whole receipt that an item is on.
 pub fn delete_receipt(conn: &mut Connection, expense_id: i64, id: i64) -> Res<()> {
     let tx = conn.transaction()?;
     check_stage(&tx, expense_id, "released", LOCKED)?;
-    delete_receipt_row(&tx, expense_id, id)?;
+    for id in same_paper(&tx, expense_id, id)? {
+        delete_receipt_row(&tx, expense_id, id)?;
+    }
     tx.commit()?;
     Ok(())
 }
@@ -513,13 +722,16 @@ fn snapshot(conn: &Connection, expense_id: i64, id: i64) -> Res<Value> {
 
 /// Marks the receipts complete. Unspent cash goes back to Cash on Hand and to
 /// the funds it came from, with a numbered Cash Return Receipt. Returns that
-/// receipt, or `None` when everything was spent.
+/// receipt, or `None` when everything was spent. What was paid with someone's
+/// own money gets a Reimbursement Expense Receipt for `paid_back_to`, or for
+/// the payee when that is empty.
 pub fn finish_receipts(
     conn: &mut Connection,
     store: &Store,
     expense_id: i64,
     date: &str,
     in_charge: &InCharge,
+    paid_back_to: &Option<String>,
 ) -> Res<Option<Issued>> {
     let tx = conn.transaction()?;
     let x = check_stage(&tx, expense_id, "released", LOCKED)?;
@@ -554,6 +766,18 @@ pub fn finish_receipts(
             php(row.released - row.spent)
         )));
     }
+    let own: Vec<Receipt> = receipts(&tx, &x)?
+        .into_iter()
+        .filter(|r| r.own_money)
+        .collect();
+    let own_total = total(own.iter().map(|r| r.amount))?;
+    if own_total > x.total {
+        return Err(rule(format!(
+            "{} is marked as paid with someone's own money, but only {} was released to pay it back.",
+            php(own_total),
+            php(x.total)
+        )));
+    }
     let entry = postings::complete_receipts(&tx, expense_id, date, &now())?;
     let crr = if entry.is_some() {
         named(&tx, "treasurer", &in_charge.treasurer, "receives the cash")?;
@@ -570,6 +794,19 @@ pub fn finish_receipts(
     } else {
         None
     };
+    let rer = if own.is_empty() {
+        None
+    } else {
+        Some(papers::issue_own_rer(
+            &tx,
+            store,
+            &x,
+            &own,
+            paid_back_to,
+            date,
+            in_charge,
+        )?)
+    };
     audit(
         &tx,
         "finish_receipts",
@@ -583,6 +820,8 @@ pub fn finish_receipts(
             "entry": entry,
             "document": crr.as_ref().map(|c| c.document_id),
             "number": crr.as_ref().map(|c| &c.number),
+            "reimbursed": own_total,
+            "reimbursement": rer.as_ref().map(|r| &r.number),
         })),
     )?;
     tx.commit()?;
@@ -680,8 +919,8 @@ pub fn adopt_report(
 }
 
 /// Opens the receipts again to fix a mistake found before the report was
-/// adopted. The report and the Cash Return Receipt become void, their numbers
-/// stay used, and the cash return is reversed. The receipts of a reimbursement
+/// adopted. The report, the Cash Return Receipt and the receipt for own money
+/// paid back become void, their numbers stay used, and the cash return is reversed. The receipts of a reimbursement
 /// were paid as they are, so only its report is taken back.
 pub fn reopen(
     conn: &mut Connection,
@@ -710,14 +949,21 @@ pub fn reopen(
         .as_deref()
         .or(row.receipts_complete_on.as_deref());
     check_order("The last step", last.unwrap_or_default(), "The date", date)?;
+    // The RER of a reimbursement belongs to its release, so it stands.
+    let rer = if reimburses {
+        None
+    } else {
+        expenses::load(&tx, expense_id)?.rer_document_id
+    };
     // The link goes first: a report's receipts are locked while it stands.
     tx.execute(
         "UPDATE expense SET lr_document_id = NULL, crr_document_id = NULL,
-                receipts_complete_on = CASE WHEN ?2 THEN receipts_complete_on END
+                receipts_complete_on = CASE WHEN ?2 THEN receipts_complete_on END,
+                rer_document_id = CASE WHEN ?2 THEN rer_document_id END
           WHERE id = ?1",
         params![expense_id, reimburses],
     )?;
-    for document in [row.lr_document_id, row.crr_document_id]
+    for document in [row.lr_document_id, row.crr_document_id, rer]
         .into_iter()
         .flatten()
     {
@@ -833,6 +1079,55 @@ fn crr_data(
     }))
 }
 
+/// The items of a report under the budget lines they were spent on, in the
+/// order of the budget. One numbered entry is what one receipt has there.
+fn report_groups(conn: &Connection, x: &Expense) -> Res<Vec<Value>> {
+    let receipts = receipts(conn, x)?;
+    let lines = budget_use(conn, x.id)?;
+    let budgeted = receipts.iter().any(|r| r.line_id.is_some());
+    let mut number = 0;
+    let mut groups = Vec::new();
+    for (line, heading) in lines
+        .iter()
+        .map(|l| (Some(l.line_id), Some(l.particulars.as_str())))
+        .chain([(None, budgeted.then_some("Not in the budget"))])
+    {
+        let items: Vec<&Receipt> = receipts.iter().filter(|r| r.line_id == line).collect();
+        let entries: Vec<Value> = items
+            .chunk_by(|a, b| a.paper == b.paper)
+            .map(|paper| {
+                number += 1;
+                let items: Vec<Value> = paper
+                    .iter()
+                    .map(|r| {
+                        json!({
+                            "particulars": r.particulars,
+                            "quantity": r.quantity_milli.map(quantity),
+                            "unitCost": r.unit_cost.map(plain),
+                            "amount": plain(r.amount),
+                        })
+                    })
+                    .collect();
+                json!({
+                    "number": number,
+                    "date": short_date(&paper[0].date),
+                    "reference": paper[0].reference.as_ref().or(paper[0].ar_number.as_ref()),
+                    "items": items,
+                })
+            })
+            .collect();
+        if !entries.is_empty() {
+            groups.push(json!({ "heading": heading, "entries": entries }));
+        }
+    }
+    Ok(groups)
+}
+
+/// An amount in a column that already says it is in pesos.
+fn plain(centavos: i64) -> String {
+    php(centavos).replacen("PHP ", "", 1)
+}
+
 fn lr_data(
     conn: &Connection,
     x: &Expense,
@@ -843,62 +1138,58 @@ fn lr_data(
     in_charge: &InCharge,
 ) -> Res<Value> {
     let back = row.released - row.spent;
-    let receipts: Vec<Value> = receipts(conn, x)?
-        .iter()
-        .map(|r| {
-            json!({
-                "date": long_date(&r.date),
-                "reference": r.reference.as_ref().or(r.ar_number.as_ref()),
-                "particulars": r.particulars,
-                "quantity": r.quantity_milli.map(quantity),
-                "unitCost": r.unit_cost.map(php),
-                "amount": php(r.amount),
-            })
-        })
-        .collect();
     let activity = match (&x.activity_starts_on, &x.activity_ends_on) {
         (Some(a), Some(b)) if a != b => Some(format!("{} to {}", long_date(a), long_date(b))),
         (Some(a), _) | (None, Some(a)) => Some(long_date(a)),
         _ => None,
     };
-    let more = additional(conn, x.id)?;
-    let mut payments = Vec::new();
-    if !more.is_empty() {
-        payments.push(json!({
-            "what": "Released",
-            "dvNumber": row.dv_number,
-            "rerNumber": null,
-            "date": long_date(&row.released_on),
-            "amount": php(x.total),
-        }));
-        payments.extend(more.iter().map(|a| {
-            json!({
-                "what": "Additional payment",
-                "dvNumber": a.dv_number,
-                "rerNumber": a.rer_number,
-                "date": a.released_on.as_deref().map(long_date),
-                "amount": php(a.amount),
-            })
-        }));
+    // Every fund of every payment, and what was paid back to someone.
+    let mut inflows = Vec::new();
+    let mut paid_back = Vec::new();
+    let mut payment = |x: &Expense, amount: i64| {
+        for s in &x.shares {
+            inflows.push(json!({
+                "fund": s.fund,
+                "date": x.released_on.as_deref().map(long_date),
+                "reference": x.dv_number,
+                "amount": php(s.amount),
+            }));
+        }
+        if let Some(n) = &x.rer_number {
+            paid_back.push(json!({ "number": n, "amount": php(amount) }));
+        }
+    };
+    let own = if x.kind == "reimbursement" {
+        x.total
+    } else {
+        conn.query_row(
+            "SELECT COALESCE(SUM(amount), 0) FROM expense_receipt WHERE expense_id = ?1 AND own_money = 1",
+            [x.id],
+            |r| r.get(0),
+        )?
+    };
+    payment(x, own);
+    for a in additional(conn, x.id)? {
+        payment(&expenses::load(conn, a.expense_id)?, a.amount);
     }
+    let short_code: String = conn.query_row("SELECT short_code FROM org", [], |r| r.get(0))?;
+    let proponents: Vec<&str> = std::iter::once(x.payee_name.as_str())
+        .chain(x.other_proponents.iter().flat_map(|n| n.lines()))
+        .collect();
     Ok(json!({
         "expenseId": x.id,
-        "kind": x.kind,
-        "rerNumber": x.rer_number,
-        "payments": payments,
         "number": number,
         "date": long_date(date),
-        "payee": x.payee_name,
-        "position": x.payee_position,
+        "shortCode": short_code,
+        "proponents": proponents,
         "project": x.project,
-        "purpose": x.purpose,
         "activity": activity,
         "resolution": x.resolution.as_ref().map(|r| format!("Resolution No. {r}, s. {ay_label}")),
-        "dvNumber": row.dv_number,
-        "releasedOn": long_date(&row.released_on),
-        "receipts": receipts,
+        "inflows": inflows,
+        "groups": report_groups(conn, x)?,
         "released": php(row.released),
         "spent": php(row.spent),
+        "paidBack": paid_back,
         "returned": php(back),
         "crrNumber": row.crr_number,
         "funds": fund_rows(conn, x, back)?,

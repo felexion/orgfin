@@ -8,7 +8,9 @@ mod common;
 
 use common::*;
 use orgfin_app::booklets::{self, BookletInput};
-use orgfin_app::cash::{self, IncomeInput, OpeningInput, OpeningLine, Share, TransferInput};
+use orgfin_app::cash::{
+    self, FundTransferInput, IncomeInput, OpeningInput, OpeningLine, Share, TransferInput,
+};
 use orgfin_app::checks::{self, BankInput, CheckInput};
 use orgfin_app::documents::{self, InCharge};
 use orgfin_app::enrollment::{self, *};
@@ -17,9 +19,9 @@ use orgfin_app::liquidation::{self, ReceiptInput};
 use orgfin_app::petty::{self, FundingInput, VoucherInput, VoucherLine};
 use orgfin_app::resolutions::{self, ProjectInput, ResolutionInput};
 use orgfin_app::semesters::{self, CloseInput, Count, NextSemester};
-use orgfin_app::settings::{AcademicYear, SemesterInput};
+use orgfin_app::settings::{self, AcademicYear, LocationInput, SemesterInput};
 use orgfin_app::statements::{self, Statement};
-use orgfin_app::{fines, overview};
+use orgfin_app::{fines, overview, packet};
 
 const BY: &str = "Alex Sample";
 
@@ -135,6 +137,132 @@ fn agrees(s: &Statement) {
         assert_eq!(f.opening + f.received - f.spent + f.transferred, f.closing);
     }
     assert_eq!(s.funds.iter().map(|f| f.closing).sum::<i64>(), c.ending);
+}
+
+#[test]
+fn money_moves_between_funds_by_resolution() {
+    let mut a = books();
+    let share = |a: &App, code: &str, amount| Share {
+        fund_id: a.fund(code),
+        amount,
+    };
+    let res = resolution(&mut a, "31");
+    // MF holds 3,000.00 and SA 4,000.00.
+    let good = FundTransferInput {
+        resolution_id: res,
+        date: "2026-10-05".into(),
+        from: vec![share(&a, "MF", 1_000_00), share(&a, "SA", 500_00)],
+        to: vec![share(&a, "PREV_ADMIN", 1_500_00)],
+    };
+
+    // A look changes nothing.
+    assert!(cash::transfer_funds(a.db(), &good, false)
+        .unwrap()
+        .is_empty());
+    assert_eq!(a.balance("MF").0, 3_000_00);
+    type Edit = fn(&mut FundTransferInput);
+    let cases: [(Edit, &str); 7] = [
+        (|i| i.to[0].amount = 1_499_00, "Both must be the same"),
+        (|i| i.to[0].amount = -1, "more than zero"),
+        (|i| i.to.clear(), "at least one fund"),
+        (|i| i.to[0].fund_id = i.from[0].fund_id, "only once"),
+        (|i| i.resolution_id = 999, "Choose the resolution"),
+        (|i| i.date = "2026-09-30".into(), "can't be before"),
+        (
+            |i| {
+                i.from[0].amount = 3_000_01;
+                i.to[0].amount = 3_500_01;
+            },
+            "is short by PHP 0.01",
+        ),
+    ];
+    for (edit, needle) in cases {
+        let mut input = good.clone();
+        edit(&mut input);
+        refused(cash::transfer_funds(a.db(), &input, true), needle);
+    }
+
+    cash::transfer_funds(a.db(), &good, true).unwrap();
+    assert_eq!(a.balance("MF").0, 2_000_00);
+    assert_eq!(a.balance("SA").0, 3_500_00);
+    assert_eq!(a.balance("PREV_ADMIN").0, 1_500_00);
+    assert_eq!(a.cash_in("bank"), 5_000_00);
+
+    // It is no receipt and no payment, and the funds' report shows it.
+    let s = statements::statement(a.db(), "2026-10-01", "2026-10-31").unwrap();
+    agrees(&s);
+    assert_eq!((s.cash.received, s.cash.paid), (0, 0));
+    let moved = |s: &Statement, name: &str| {
+        let f = s.funds.iter().find(|f| f.name.starts_with(name)).unwrap();
+        (f.received, f.spent, f.transferred)
+    };
+    assert_eq!(moved(&s, "Membership"), (0, 0, -1_000_00));
+    let p = packet::contents(a.db(), res).unwrap();
+    assert!(p.notes[0].contains("moved money between funds"));
+
+    // Out of a restricted fund only when the resolution says so.
+    let back = FundTransferInput {
+        from: vec![share(&a, "PREV_ADMIN", 100_00)],
+        to: vec![share(&a, "MF", 100_00)],
+        ..good.clone()
+    };
+    refused(cash::transfer_funds(a.db(), &back, true), "is restricted");
+
+    let e = cash::journal(a.db()).unwrap().remove(0);
+    assert_eq!(e.kind, "fund_transfer");
+    assert_eq!(e.resolution.as_deref(), Some("31"));
+    assert!(e.reversible);
+    cash::reverse(a.db(), e.id, "2026-10-06", "typo", BY).unwrap();
+    assert_eq!(a.balance("MF").0, 3_000_00);
+    assert_eq!(a.balance("PREV_ADMIN").0, 0);
+    let p = packet::contents(a.db(), res).unwrap();
+    assert!(p.notes[0].contains("No payment was made"));
+    agrees(&statements::statement(a.db(), "2026-10-01", "2026-10-31").unwrap());
+}
+
+/// The money set aside for a project may still move, after a warning.
+#[test]
+fn moving_budgeted_money_warns() {
+    let mut a = books();
+    let res = resolution(&mut a, "32");
+    let project = ProjectInput {
+        name: "Sample Fair".into(),
+        proposal_no: None,
+        proponent_name: None,
+        proponent_position: None,
+        starts_on: None,
+        ends_on: None,
+    };
+    let project_id = resolutions::create_project(a.db(), &project).unwrap();
+    let (mf, sa) = (a.fund("MF"), a.fund("SA"));
+    let budget = resolutions::AllocationInput {
+        kind: "allocate".into(),
+        date: "2026-10-02".into(),
+        resolution_id: res,
+        memo: None,
+        lines: vec![resolutions::AllocationLine {
+            project_id,
+            fund_id: mf,
+            amount: 2_500_00,
+        }],
+    };
+    resolutions::allocate(a.db(), &budget, true).unwrap();
+    let input = FundTransferInput {
+        resolution_id: res,
+        date: "2026-10-05".into(),
+        from: vec![Share {
+            fund_id: mf,
+            amount: 1_000_00,
+        }],
+        to: vec![Share {
+            fund_id: sa,
+            amount: 1_000_00,
+        }],
+    };
+    let warnings = cash::transfer_funds(a.db(), &input, false).unwrap();
+    assert!(warnings[0].contains("PHP 500.00 more than its cash"));
+    cash::transfer_funds(a.db(), &input, true).unwrap();
+    assert_eq!(a.balance("MF"), (2_000_00, -500_00));
 }
 
 #[test]
@@ -410,6 +538,7 @@ fn busy(a: &mut App) {
         resolution_id: Some(res),
         payee_name: "Fin Proponent".into(),
         payee_position: None,
+        other_proponents: None,
         purpose: "Meals".into(),
         activity_starts_on: None,
         activity_ends_on: None,
@@ -440,8 +569,8 @@ fn busy(a: &mut App) {
         unit_cost: None,
         amount: 850_00,
     };
-    liquidation::save_receipt(a.db(), &r).unwrap();
-    liquidation::finish_receipts(a.db(), &store, x, "2026-11-04", &people()).unwrap();
+    save_receipt(a.db(), &r).unwrap();
+    liquidation::finish_receipts(a.db(), &store, x, "2026-11-04", &people(), &None).unwrap();
     liquidation::issue_report(a.db(), &store, x, "2026-11-04", &people()).unwrap();
     liquidation::adopt_report(a.db(), x, "2026-11-05", "2026-11-05").unwrap();
 
@@ -654,4 +783,126 @@ fn a_closed_semester_keeps_its_statement() {
     .unwrap();
     show(&mut a, "scf-closed.pdf", doc.document_id);
     assert!(checks::save(a.db(), &c).is_err());
+}
+
+#[test]
+fn the_organization_moves_to_another_bank() {
+    let mut a = books();
+    let old = a.place("bank");
+    let named = |name: &str, bank: &str, digits: &str| LocationInput {
+        kind: "bank".into(),
+        name: name.into(),
+        bank_name: Some(bank.into()),
+        account_ref: Some(digits.into()),
+    };
+    let new =
+        settings::add_location(a.db(), &named("New Bank savings", "New Bank", "5678")).unwrap();
+
+    // The old account gets its own name. Names stay unique, and a place never
+    // changes its kind.
+    refused(
+        settings::edit_location(a.db(), old, &named("New Bank savings", "", "")),
+        "already exists",
+    );
+    refused(
+        settings::edit_location(a.db(), old, &named("Old", "Old Bank", "12345")),
+        "last 4 digits",
+    );
+    let mut renamed = named(" Old Bank savings ", "Old Bank", "1234");
+    renamed.kind = "cash_on_hand".into();
+    settings::edit_location(a.db(), old, &renamed).unwrap();
+    // Saving it with its own name is no clash.
+    settings::edit_location(a.db(), old, &renamed).unwrap();
+    let cash = a.place("cash_on_hand");
+    let vault = LocationInput {
+        kind: "cash_on_hand".into(),
+        name: "Cash box".into(),
+        bank_name: Some("no bank".into()),
+        account_ref: None,
+    };
+    settings::edit_location(a.db(), cash, &vault).unwrap();
+    refused(
+        settings::edit_location(a.db(), 999, &vault),
+        "does not exist",
+    );
+    let s = settings::settings(a.db()).unwrap();
+    let place = |id| s.locations.iter().find(|l| l.id == id).unwrap();
+    assert_eq!(
+        (place(old).kind.as_str(), place(old).name.as_str()),
+        ("bank", "Old Bank savings")
+    );
+    assert_eq!(
+        (place(cash).name.as_str(), place(cash).bank_name.clone()),
+        ("Cash box", None)
+    );
+
+    // Closing waits for the last centavo.
+    refused(
+        settings::close_account(a.db(), old, true),
+        "still holds PHP 5,000.00",
+    );
+    refused(
+        settings::close_account(a.db(), cash, true),
+        "Only a bank account",
+    );
+    let funds = (a.balance("MF"), a.balance("SA"));
+    let mut switch = TransferInput {
+        from_location: old,
+        to_location: new,
+        amount: 5_000_00,
+        date: "2026-10-05".into(),
+        reference: Some("Slip 1".into()),
+    };
+    let moved = cash::transfer(a.db(), &switch).unwrap();
+    settings::close_account(a.db(), old, true).unwrap();
+    assert_eq!((a.balance("MF"), a.balance("SA")), funds);
+
+    // It is no longer offered, and takes nothing, not even an undo.
+    let s = settings::settings(a.db()).unwrap();
+    assert!(s.locations.iter().all(|l| l.id != old));
+    assert_eq!(s.closed_accounts.len(), 1);
+    assert!(checks::checks(a.db())
+        .unwrap()
+        .places
+        .iter()
+        .all(|p| p.location_id != old));
+    let mut into_old = switch.clone();
+    (
+        into_old.from_location,
+        into_old.to_location,
+        into_old.amount,
+    ) = (cash, old, 1_00);
+    refused(
+        cash::transfer(a.db(), &into_old),
+        "Old Bank savings is closed. Reopen it",
+    );
+    refused(
+        cash::reverse(a.db(), moved, "2026-10-06", "typo", BY),
+        "is closed",
+    );
+    let mut interest = bank(&a, "interest", "INCOME", 1_00, "2026-10-06");
+    interest.location_id = old;
+    refused(checks::record_bank(a.db(), &interest), "is closed");
+
+    // The report for the month still shows it, and still agrees.
+    let f = statements::statement(a.db(), "2026-10-01", "2026-10-31")
+        .unwrap()
+        .cash;
+    let row = |name: &str| {
+        let p = f.places.iter().find(|p| p.name == name).unwrap();
+        (p.beginning, p.ending)
+    };
+    assert_eq!(row("Old Bank savings"), (5_000_00, 0));
+    assert_eq!(row("New Bank savings"), (0, 5_000_00));
+    assert_eq!(
+        (f.beginning, f.received, f.paid, f.ending),
+        (7_000_00, 0, 0, 7_000_00)
+    );
+
+    // Reopened, it works as before.
+    settings::close_account(a.db(), old, false).unwrap();
+    cash::transfer(a.db(), &into_old).unwrap();
+    switch.amount = 1_00;
+    cash::transfer(a.db(), &switch).unwrap();
+    settings::close_account(a.db(), old, true).unwrap();
 }

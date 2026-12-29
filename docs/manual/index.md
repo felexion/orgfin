@@ -1,3 +1,7 @@
+---
+title: "User manual: every task of the treasurer"
+description: "The OrgFin user manual for a student organization's treasurer: the order of work in a semester, what each page does, and what the words mean."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Start here
 
@@ -9,7 +13,7 @@ All names, numbers and amounts in the pictures are invented.
 
 1. [Set up the books](/manual/setup): the organization, the school year, the officers, the funds and the opening balances.
 2. [Set the backup passphrase](/manual/backup) and give the recovery sheet to the Adviser.
-3. [Take enrollment payments](/manual/enrollment) and print the member list.
+3. [Take enrollment payments](/manual/enrollment) and [print the member list](/manual/members).
 4. [Record attendance at events](/manual/fines) and collect the fines.
 5. [Record other income](/manual/income) and deposit the cash in the bank.
 6. [Write the development plan](/manual/projects), then [record the resolutions](/manual/budgets) that release its budgets.
@@ -17,9 +21,9 @@ All names, numbers and amounts in the pictures are invented.
 8. [Liquidate it](/manual/liquidation): enter the receipts, take back the unspent cash, and issue the report.
 9. [Use petty cash](/manual/petty) for small purchases.
 10. [Count the cash and check the passbook](/manual/counts), and record the bank's interest and charges.
-11. [Make the Statement of Cash Flows](/manual/statements) for a quarter or the semester, and the [Treasurer's Report](/manual/statements#report-at-a-meeting) for a meeting.
+11. [Make the Statement of Cash Flows](/manual/statements) for a quarter or the semester, and the [Treasurer's Report](/manual/meeting) for a meeting.
 12. Look at the [calendar](/manual/calendar) for what is due, and add the meetings.
-13. [End the semester or the school year](/manual/semesters) and open the next one, or [turn the books over](/manual/semesters#turn-over-to-new-officers) to new officers.
+13. [End the semester or the school year](/manual/semesters) and open the next one, or [turn the books over](/manual/turnover) to new officers.
 
 ## The Overview page
 
@@ -53,11 +57,13 @@ It finds members, booklet receipts, events, promissory notes, resolutions, expen
 
 Click a column heading to sort the list by it, and click again to reverse the order. A heading with several words, such as **Member, ID, Course, Year**, sorts by the word you click. Each list remembers its order.
 
-## Help inside OrgFin
+## Get help
 
-The **Help** page has this manual, the [terms](/legal/terms), the [privacy notice](/legal/privacy) and the [licenses](/legal/credits). It works without the internet.
+The **Help** page has this manual, the [terms](/legal/terms), the [privacy notice](/legal/privacy) and the [licenses](/legal/credits). It works without the internet. The same manual is on the web at [felexion.github.io/orgfin](https://felexion.github.io/orgfin/manual/).
 
-**Check for updates** on the same page tells you if a newer version is out, and can install it if you want. OrgFin connects to GitHub only when you click, and never installs anything without asking. See [how to update](/installation/update).
+If something goes wrong, see [Fix a problem](/manual/problems) and the list of [error messages](/manual/messages). You can also [ask an AI assistant](/manual/assistant), if you give it this manual first.
+
+When a newer version is out, OrgFin says so after you sign in, shows what changed, and can install it. It never installs anything without asking. **Check for updates** on the same page looks again. See [how to update](/installation/update).
 
 ## Leaving the computer
 

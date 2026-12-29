@@ -1,5 +1,9 @@
+---
+title: "How to see deadlines and add meetings to the calendar"
+description: "See when receipts, liquidation reports and promissory notes are due in OrgFin, add meetings, and save the deadlines for a phone calendar."
+---
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Deadlines and the calendar
+# See deadlines on the calendar
 
 OrgFin knows the dates that have to do with money, because they come from the records. The **Calendar** page shows them by month, or as a list under **Agenda**. A deadline leaves the calendar when its work is done.
 
@@ -25,7 +29,7 @@ Click a deadline to open its record. Notes that are due on the same day are one 
 2. Enter its name and day. The note is for the time and the place.
 3. Click **Save**.
 
-Add the meetings where you report on the money. When the day comes, open the meeting and click **Make its report** to get the [Treasurer's Report](/manual/statements#report-at-a-meeting) for it.
+Add the meetings where you report on the money. When the day comes, open the meeting and click **Make its report** to get the [Treasurer's Report](/manual/meeting) for it.
 
 To change or remove a meeting, click it. Removing one keeps the reports that were made for it.
 

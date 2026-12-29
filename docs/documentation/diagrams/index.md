@@ -1,4 +1,6 @@
 ---
+title: "System architecture and deployment diagrams"
+description: "Diagrams of the OrgFin system: what the app is made of, where it runs, and links to its use case, data flow, activity and entity diagrams."
 pageClass: diagrams
 aside: false
 ---

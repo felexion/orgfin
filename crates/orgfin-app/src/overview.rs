@@ -9,7 +9,7 @@ use crate::common::{open_semester, Res};
 use crate::expenses::{list_expenses, ExpenseRow};
 use crate::petty;
 use crate::text::{long_date, php};
-use crate::{booklets, turnover};
+use crate::{backup, booklets, turnover};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -183,6 +183,9 @@ pub fn overview(conn: &Connection, today: &str) -> Res<Overview> {
     }
     if let Some(text) = booklets::reminder(conn)? {
         remind("booklets", None, text);
+    }
+    for text in backup::reminders(conn, today)? {
+        remind("backup", None, text);
     }
     if turnover::handover(conn)?
         .is_some_and(|h| h.finished_on.is_none() && !(h.passphrase && h.sign_in && h.backup))
