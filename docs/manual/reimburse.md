@@ -9,7 +9,7 @@ Sometimes a proponent buys something with their own money before the resolution 
 
 1. Click **New expense**, then choose **Pay back someone who already paid**.
 2. Choose the project and the resolution, and enter the person to pay back and the purpose.
-3. Add each receipt with its date, number and amount.
+3. Add each thing bought with its date, receipt number and amount. Lines with the same date and number are one receipt.
 4. Divide the total among the funds and save.
 5. Issue the DV, have it signed and release the cash, as with any expense.
 

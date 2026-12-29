@@ -51,6 +51,9 @@ pub struct ExpenseInput {
     pub resolution_id: Option<i64>,
     pub payee_name: String,
     pub payee_position: Option<String>,
+    /// Who proposed it with the payee, one name per line.
+    #[serde(default)]
+    pub other_proponents: Option<String>,
     pub purpose: String,
     pub activity_starts_on: Option<String>,
     pub activity_ends_on: Option<String>,
@@ -169,7 +172,7 @@ pub fn save_expense(conn: &mut Connection, input: &ExpenseInput) -> Res<i64> {
             }
             tx.execute(
                 "UPDATE expense SET resolution_id = ?1, payee_name = ?2, payee_position = ?3, purpose = ?4,
-                        activity_starts_on = ?5, activity_ends_on = ?6 WHERE id = ?7",
+                        activity_starts_on = ?5, activity_ends_on = ?6, other_proponents = ?8 WHERE id = ?7",
                 params![
                     input.resolution_id,
                     payee,
@@ -177,7 +180,8 @@ pub fn save_expense(conn: &mut Connection, input: &ExpenseInput) -> Res<i64> {
                     purpose,
                     starts,
                     ends,
-                    id
+                    id,
+                    names(&input.other_proponents)
                 ],
             )?;
             tx.execute("DELETE FROM expense_line WHERE expense_id = ?1", [id])?;
@@ -187,8 +191,9 @@ pub fn save_expense(conn: &mut Connection, input: &ExpenseInput) -> Res<i64> {
         None => {
             tx.execute(
                 "INSERT INTO expense (project_id, resolution_id, payee_name, payee_position, purpose,
-                                      activity_starts_on, activity_ends_on, created_at, kind, parent_expense_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                                      activity_starts_on, activity_ends_on, created_at, kind, parent_expense_id,
+                                      other_proponents)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     input.project_id,
                     input.resolution_id,
@@ -199,7 +204,8 @@ pub fn save_expense(conn: &mut Connection, input: &ExpenseInput) -> Res<i64> {
                     ends,
                     now(),
                     input.kind,
-                    input.parent_id
+                    input.parent_id,
+                    names(&input.other_proponents)
                 ],
             )?;
             tx.last_insert_rowid()
@@ -261,6 +267,17 @@ pub fn save_expense(conn: &mut Connection, input: &ExpenseInput) -> Res<i64> {
     Ok(id)
 }
 
+/// Names, one per line, without blank lines.
+fn names(text: &Option<String>) -> Option<String> {
+    let names: Vec<&str> = text
+        .iter()
+        .flat_map(|t| t.lines())
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .collect();
+    (!names.is_empty()).then(|| names.join("\n"))
+}
+
 /// Fills an additional payment from the expense it adds to. Its amount is
 /// what the receipts are above everything released so far.
 fn supplement(conn: &Connection, input: &mut ExpenseInput) -> Res<()> {
@@ -286,6 +303,7 @@ fn supplement(conn: &Connection, input: &mut ExpenseInput) -> Res<()> {
     input.project_id = parent.project_id;
     input.payee_name = parent.payee_name;
     input.payee_position = parent.payee_position;
+    input.other_proponents = parent.other_proponents;
     input.activity_starts_on = parent.activity_starts_on;
     input.activity_ends_on = parent.activity_ends_on;
     input.contingency = false;
@@ -322,10 +340,11 @@ fn save_paid_receipts(conn: &Connection, expense_id: i64, receipts: &[ReceiptInp
     for id in old.into_iter().filter(|id| !kept.contains(id)) {
         liquidation::delete_receipt_row(conn, expense_id, id)?;
     }
+    liquidation::ungroup(conn, expense_id)?;
     for r in receipts {
         liquidation::write_receipt(conn, expense_id, r)?;
     }
-    Ok(())
+    liquidation::group_by_number(conn, expense_id)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -425,6 +444,7 @@ pub struct Expense {
     pub resolution_title: Option<String>,
     pub payee_name: String,
     pub payee_position: Option<String>,
+    pub other_proponents: Option<String>,
     pub purpose: String,
     pub activity_starts_on: Option<String>,
     pub activity_ends_on: Option<String>,
@@ -466,7 +486,8 @@ pub(crate) fn load(conn: &Connection, id: i64) -> Res<Expense> {
                     x.dv_document_id, d.number, d.issued_on, x.dv_signed_on, x.withdrawn_on,
                     x.withdrawal_slip_no, x.released_on, x.cancelled_on, d.void_reason, x.replaces_expense_id,
                     (SELECT id FROM expense n WHERE n.replaces_expense_id = x.id),
-                    x.kind, x.parent_expense_id, md.number, x.rer_document_id, rd.number
+                    x.kind, x.parent_expense_id, md.number, x.rer_document_id, rd.number,
+                    x.other_proponents
                FROM expense x
                JOIN expense_status s ON s.expense_id = x.id
                JOIN project p ON p.id = x.project_id
@@ -508,6 +529,7 @@ pub(crate) fn load(conn: &Connection, id: i64) -> Res<Expense> {
                     parent_dv: r.get(26)?,
                     rer_document_id: r.get(27)?,
                     rer_number: r.get(28)?,
+                    other_proponents: r.get(29)?,
                     total: 0,
                     lines: Vec::new(),
                     receipts: Vec::new(),

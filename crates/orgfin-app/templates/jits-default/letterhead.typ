@@ -10,10 +10,28 @@
 // Printed at the bottom of every page.
 #let credit = text(size: 7pt, fill: luma(90))[Generated with OrgFin]
 
+// The organization at the top of every page: its logo on the left, its name on
+// the right.
+#let typed-header(lh) = {
+  let org = lh.org
+  grid(
+    columns: (15mm, 1fr),
+    align: (left + horizon, right + horizon),
+    if lh.images.logo != none { image(lh.images.logo.file, width: 14mm, height: 14mm, fit: "contain") },
+    {
+      set par(leading: 0.45em)
+      text(size: 12pt, weight: "bold", upper(org.name))
+      if org.unit != none [ \ #text(size: 9pt, upper(org.unit))]
+      if org.institution != none [ \ #text(size: 9pt, upper(org.institution))]
+    },
+  )
+}
+
 // Applies the organization's page setup. The body always stays clear of the
 // header and footer images. The credit line sits under the footer image, in the
-// bottom margin.
-#let page-setup(letterhead, draft: false, body) = {
+// bottom margin. With a `label`, every page also has the organization at the top
+// and its number at the bottom.
+#let page-setup(letterhead, draft: false, label: none, body) = {
   let p = letterhead.page
   let img = letterhead.images
   let (width, full) = papers.at(p.paper)
@@ -27,6 +45,9 @@
   // Room for the credit line, clear of the edge that printers can't reach.
   let reserve = calc.max(0mm, 9mm - bottom)
   let gap(i) = if i == none { 0mm } else { 4mm }
+  let typed = label != none and img.header == none
+  let typed-height = if typed { 18mm } else { 0mm }
+  let label-height = if label != none { 4mm } else { 0mm }
 
   set page(
     width: width,
@@ -34,15 +55,23 @@
     margin: (
       left: left,
       right: right,
-      top: top + banner(img.header) + gap(img.header),
-      bottom: bottom + reserve + banner(img.footer) + gap(img.footer),
+      top: top + banner(img.header) + gap(img.header) + typed-height,
+      bottom: bottom + reserve + label-height + banner(img.footer) + gap(img.footer),
     ),
-    header-ascent: gap(img.header),
+    header-ascent: if typed { 4mm } else { gap(img.header) },
     footer-descent: if img.footer == none { 2mm } else { gap(img.footer) },
-    header: if img.header != none { align(std.bottom, image(img.header.file, width: 100%)) },
+    header: if img.header != none {
+      align(std.bottom, image(img.header.file, width: 100%))
+    } else if typed {
+      align(std.bottom, typed-header(letterhead))
+    },
     footer: align(std.top + center, {
       if img.footer != none {
         block(spacing: 0pt, image(img.footer.file, width: 100%))
+        v(1.5mm, weak: true)
+      }
+      if label != none {
+        block(spacing: 0pt, text(size: 8pt)[Page #context counter(page).display() | #label])
         v(1.5mm, weak: true)
       }
       block(spacing: 0pt, credit)

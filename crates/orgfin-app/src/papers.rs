@@ -6,10 +6,10 @@
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 
-use crate::common::{audit, check_order, clean, open_semester, required, rule, Res};
+use crate::common::{audit, check_order, clean, open_semester, required, rule, total, Res};
 use crate::documents::{issue, letterhead, signatory, InCharge, Issued};
 use crate::expenses::{self, Expense};
-use crate::liquidation::{self, last_void, named, proponent};
+use crate::liquidation::{self, last_void, named, proponent, Receipt, SAME_PAPER};
 use crate::store::Store;
 use crate::text::{in_words, long_date, php};
 
@@ -42,6 +42,58 @@ pub(crate) fn issue_rer(
     Ok(rer)
 }
 
+/// Issues the RER of what someone paid with their own money and got back from
+/// the released cash, inside the transaction that completes the receipts. No
+/// cash moves in the books: it left with the release.
+pub(crate) fn issue_own_rer(
+    tx: &Transaction,
+    store: &Store,
+    x: &Expense,
+    paid: &[Receipt],
+    to: &Option<String>,
+    date: &str,
+    in_charge: &InCharge,
+) -> Res<Issued> {
+    named(tx, "treasurer", &in_charge.treasurer, "signs the receipt")?;
+    let sem = open_semester(tx)?;
+    let replaces = last_void(tx, "RER", "expenseId", x.id)?;
+    let amount = total(paid.iter().map(|r| r.amount))?;
+    let other = clean(to).filter(|name| *name != x.payee_name);
+    let rer = issue(tx, store, "RER", &sem, date, replaces, |number| {
+        let mut data = rer_data(tx, x, number, date, &sem.ay_label, in_charge)?;
+        data["receipts"] = paid_rows(paid);
+        data["total"] = json!(php(amount));
+        data["words"] = json!(in_words(amount));
+        data["funds"] = json!([]);
+        data["fromRelease"] = json!(true);
+        if let Some(name) = &other {
+            data["payee"] = json!(name);
+            data["position"] = Value::Null;
+            data["signatories"]["received"] = json!({ "name": name, "title": "Paid back" });
+        }
+        Ok(data)
+    })?;
+    tx.execute(
+        "UPDATE expense SET rer_document_id = ?1 WHERE id = ?2",
+        [rer.document_id, x.id],
+    )?;
+    Ok(rer)
+}
+
+fn paid_rows(receipts: &[Receipt]) -> Value {
+    receipts
+        .iter()
+        .map(|r| {
+            json!({
+                "date": long_date(&r.date),
+                "reference": r.reference.as_ref().or(r.ar_number.as_ref()),
+                "particulars": r.particulars,
+                "amount": php(r.amount),
+            })
+        })
+        .collect()
+}
+
 fn rer_data(
     conn: &Connection,
     x: &Expense,
@@ -60,23 +112,9 @@ fn rer_data(
                 "spent": php(spent),
                 "released": php(spent - x.total),
             });
-            (Vec::new(), Some(over))
+            (json!([]), Some(over))
         }
-        None => {
-            let paid = x
-                .receipts
-                .iter()
-                .map(|r| {
-                    json!({
-                        "date": long_date(&r.date),
-                        "reference": r.reference.as_ref().or(r.ar_number.as_ref()),
-                        "particulars": r.particulars,
-                        "amount": php(r.amount),
-                    })
-                })
-                .collect();
-            (paid, None)
-        }
+        None => (paid_rows(&x.receipts), None),
     };
     let funds: Vec<Value> = x
         .shares
@@ -106,8 +144,11 @@ fn rer_data(
     }))
 }
 
-/// A receipt line, and the expense or petty cash voucher it belongs to.
+/// A receipt with all its items, and the expense or petty cash voucher it
+/// belongs to.
 struct Line {
+    /// Its first item, which names the receipt in the paper's data.
+    id: i64,
     date: String,
     reference: Option<String>,
     particulars: String,
@@ -121,10 +162,13 @@ struct Line {
 }
 
 fn line(conn: &Connection, receipt_id: i64) -> Res<Line> {
-    let (expense, voucher, date, reference, particulars, amount, document) = conn
+    let (expense, voucher, date, reference, particulars, amount, document, id) = conn
         .query_row(
-            "SELECT expense_id, petty_cash_voucher_id, receipt_date, reference, particulars, amount, ar_document_id
-               FROM expense_receipt WHERE id = ?1",
+            &format!(
+                "SELECT max(expense_id), max(petty_cash_voucher_id), max(receipt_date), max(reference),
+                        group_concat(particulars, '; ' ORDER BY id), SUM(amount), max(ar_document_id), min(id)
+                   FROM expense_receipt WHERE id IN ({SAME_PAPER}) HAVING COUNT(*) > 0"
+            ),
             [receipt_id],
             |r| {
                 Ok((
@@ -135,6 +179,7 @@ fn line(conn: &Connection, receipt_id: i64) -> Res<Line> {
                     r.get(4)?,
                     r.get(5)?,
                     r.get(6)?,
+                    r.get(7)?,
                 ))
             },
         )
@@ -169,6 +214,7 @@ fn line(conn: &Connection, receipt_id: i64) -> Res<Line> {
         (None, None) => return Err(rule("That receipt does not exist.")),
     };
     Ok(Line {
+        id,
         date,
         reference,
         particulars,
@@ -202,10 +248,10 @@ pub fn issue_ar(
     }
     check_order("The purchase", &l.date, "The date", date)?;
     let sem = open_semester(&tx)?;
-    let replaces = last_void(&tx, "AR", "receiptId", receipt_id)?;
+    let replaces = last_void(&tx, "AR", "receiptId", l.id)?;
     let ar = issue(&tx, store, "AR", &sem, date, replaces, |number| {
         Ok(json!({
-            "receiptId": receipt_id,
+            "receiptId": l.id,
             "number": number,
             "date": long_date(date),
             "vendor": vendor,
@@ -223,8 +269,8 @@ pub fn issue_ar(
         }))
     })?;
     tx.execute(
-        "UPDATE expense_receipt SET vendor_name = ?1, ar_document_id = ?2 WHERE id = ?3",
-        params![vendor, ar.document_id, receipt_id],
+        &format!("UPDATE expense_receipt SET vendor_name = ?2, ar_document_id = ?3 WHERE id IN ({SAME_PAPER})"),
+        params![receipt_id, vendor, ar.document_id],
     )?;
     audit(
         &tx,
@@ -258,7 +304,7 @@ pub fn void_ar(conn: &mut Connection, receipt_id: i64, date: &str, reason: &str)
         params![date, reason, document],
     )?;
     tx.execute(
-        "UPDATE expense_receipt SET ar_document_id = NULL WHERE id = ?1",
+        &format!("UPDATE expense_receipt SET ar_document_id = NULL WHERE id IN ({SAME_PAPER})"),
         [receipt_id],
     )?;
     audit(

@@ -1,83 +1,122 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Liquidation Report.
+// Liquidation Report. Its expenses are under the lines of the budget, and what
+// one receipt has under a line is one numbered entry.
 
-#import "letterhead.typ": masthead, page-setup, signature
+#import "letterhead.typ": page-setup
 
 #let d = json("data.json")
-#let lh = d.letterhead
 #let or-blank(v) = if v == none { "" } else { v }
 #let rule = 0.6pt
-// Reports from before these were added don't have them.
-#let reimbursed = d.at("kind", default: "standard") == "reimbursement"
-#let payments = d.at("payments", default: ())
 
 #set document(title: "Liquidation Report " + d.number)
-#show: page-setup.with(lh)
+#show: page-setup.with(d.letterhead, label: "Liquidation Report")
 #set table(stroke: rule, inset: (x: 5pt, y: 4.5pt))
 #set par(leading: 0.5em)
 
-#masthead(lh, "LIQUIDATION REPORT", (
-  strong[LR No.], [#d.number],
-  strong[Date], [#d.date],
-  strong[DV No.], [#d.dvNumber],
-))
+#v(4pt)
+#align(center, text(size: 12pt, weight: "bold")[LIQUIDATION REPORT])
 
 #v(4pt)
 #table(
-  columns: (43mm, 1fr),
-  [*Project / Activity:*], [#upper(d.project)],
-  [*Date of Activity:*], [#or-blank(d.activity)],
-  [*Purpose:*], [#d.purpose],
-  [*Proponent:*], [#upper(d.payee)#if d.position != none [, #d.position]],
-  [*Reference:*], [#or-blank(d.resolution)],
-  [#if reimbursed [*Paid back on:*] else [*Cash released on:*]],
-  [#d.releasedOn#if reimbursed [, with Reimbursement Expense Receipt No. #d.rerNumber]],
+  columns: (52mm, 1fr),
+  [*Project/Event/Activity Title*], [#d.project],
+  [*Proponent/s*], d.proponents.join(linebreak()),
+  [*Date of Implementation*], [#or-blank(d.activity)],
+  [*Resolution Number*], [#or-blank(d.resolution)],
+  [*Liquidation Date*], [#d.date],
+  [*Liquidation Reference No.*], [#d.number],
 )
-#if payments.len() > 0 {
-  v(4pt)
-  block(breakable: false, table(
-    columns: (1fr, auto, auto, 30mm),
-    align: (left, left, left, right),
-    table.header([*PAYMENT*], [*DV NO.*], [*DATE*], [*AMOUNT*]),
-    ..payments.map(p => (
-      [#p.what#if p.rerNumber != none [ \ #text(size: 9pt)[RER No. #p.rerNumber]]], [#p.dvNumber], [#p.date], [#p.amount],
-    )).flatten(),
-    table.cell(colspan: 3, align: right)[*TOTAL RELEASED*], [*#d.released*],
-  ))
+
+#v(4pt)
+#table(
+  columns: (1fr, auto, auto, 34mm),
+  align: (left, left, left, right),
+  table.header(
+    table.cell(colspan: 4, align: center)[*CASH INFLOWS*],
+    [*SOURCE OF FUND*], [*DATE*], [*REFERENCE*], [*AMOUNT*],
+  ),
+  ..d.inflows.map(i => ([#i.fund], [#or-blank(i.date)], [DV No. #or-blank(i.reference)], [#i.amount])).flatten(),
+  table.cell(colspan: 3, align: right)[*TOTAL CASH RECEIVED*], [*#d.released*],
+)
+
+// Lines between the items of one entry stay on the right of its shared cells.
+#let entry(e) = {
+  let n = e.items.len()
+  let shared(body) = table.cell(rowspan: n, align: center + horizon, body)
+  let cells = ()
+  for (i, item) in e.items.enumerate() {
+    if i == 0 { cells.push(shared[*#e.number*]) }
+    cells.push([#item.particulars])
+    if i == 0 {
+      cells.push(shared[#e.date])
+      cells.push(shared[#if e.reference == none [-] else [#e.reference]])
+    }
+    cells.push([#or-blank(item.quantity)])
+    cells.push([#or-blank(item.unitCost)])
+    cells.push([#item.amount])
+  }
+  cells
 }
 
 #v(4pt)
 #{
   set text(size: 9pt)
   table(
-    columns: (auto, 27mm, 1fr, auto, auto, 30mm),
-    align: (left, left, left, right, right, right),
-    table.header([*DATE*], [*RECEIPT NO.*], [*PARTICULARS*], [*QTY*], [*UNIT COST*], [*AMOUNT*]),
-    ..d.receipts.map(r => (
-      [#r.date], [#or-blank(r.reference)], [#r.particulars], [#or-blank(r.quantity)], [#or-blank(r.unitCost)], [#r.amount],
+    columns: (9mm, 1fr, 18mm, 34mm, auto, 22mm, 28mm),
+    align: (center, left, center, center, right, right, right),
+    table.header(
+      table.cell(colspan: 7, align: center, text(size: 10pt)[*CASH OUTFLOWS*]),
+      [*No.*], [*PARTICULARS*], [*DATE*], [*REF.*], [*QTY*], [*UNIT COST \ (PHP)*], [*AMOUNT \ (PHP)*],
+    ),
+    ..d.groups.map(g => (
+      if g.heading != none { (table.cell(colspan: 7, align: left, breakable: false)[*#g.heading*],) } else { () }
+      + g.entries.map(entry).flatten()
     )).flatten(),
-    table.cell(colspan: 5, align: right)[*TOTAL SPENT*], [*#d.spent*],
+    table.cell(colspan: 6, align: right)[*TOTAL EXPENSES*], [*#d.spent*],
+    ..d.paidBack.map(p => (
+      table.cell(colspan: 3, align: left)[*Doc No.* #p.number],
+      table.cell(colspan: 3, align: right)[*CASH REIMBURSEMENT*], [*#p.amount*],
+    )).flatten(),
+    table.cell(colspan: 3, align: left)[#if d.crrNumber != none [*Doc No.* #d.crrNumber]],
+    table.cell(colspan: 3, align: right)[*CASH RETURN*], [*#d.returned*],
   )
 }
 
-#v(4pt)
-#block(breakable: false, table(
-  columns: (1fr, 34mm, 34mm, 34mm),
-  align: (left, right, right, right),
-  table.header([*FUND*], [*RELEASED*], [*SPENT*], [*RETURNED*]),
-  ..d.funds.map(f => ([#f.fund], [#f.released], [#f.spent], [#f.returned])).flatten(),
-  [*TOTAL*], [*#d.released*], [*#d.spent*], [*#d.returned*],
-))
-#if d.crrNumber != none [
-  #v(2pt)
-  Unspent cash was returned under Cash Return Receipt No. #d.crrNumber.
+// With one fund, the totals above say it all.
+#if d.funds.len() > 1 {
+  v(4pt)
+  block(breakable: false, table(
+    columns: (1fr, 34mm, 34mm, 34mm),
+    align: (left, right, right, right),
+    table.header([*FUND*], [*RELEASED*], [*SPENT*], [*RETURNED*]),
+    ..d.funds.map(f => ([#f.fund], [#f.released], [#f.spent], [#f.returned])).flatten(),
+  ))
+}
+
+#let signs(label, s) = [
+  #text(size: 9pt, label)
+  #v(26pt)
+  #align(center)[
+    *#upper(s.name)* \
+    #s.title
+    #v(8pt)
+    Date Signed: #box(width: 34mm, stroke: (bottom: rule))
+  ]
 ]
 
-#v(4pt)
-#block(breakable: false, table(
-  columns: (1fr, 1fr),
-  [*CERTIFIED CORRECT:*], [*SUPPORTING DOCUMENTS COMPLETE:*],
-  signature(d.signatories.certified), signature(d.signatories.checked),
-  [*APPROVED:*], [*NOTED:*],
-  signature(d.signatories.approved), signature(d.signatories.noted),
-))
+#v(10pt)
+#block(breakable: false)[
+  #align(center, text(size: 11pt, weight: "bold")[CERTIFICATION])
+  #v(4pt)
+  #par(justify: true, first-line-indent: (amount: 10mm, all: true))[I hereby certify that the information provided in *#d.shortCode Liquidation Report No. #d.number* is true, correct, and complete and that all expenses listed were incurred solely for the purposes stated. I understand that any willful falsification of statements or misrepresentation is punishable by law.]
+  #v(8pt)
+  #grid(
+    columns: (1fr, 1fr),
+    column-gutter: 4mm,
+    row-gutter: 18pt,
+    signs([Certified supporting documents complete and proper:], d.signatories.checked),
+    signs([Certified correct:], d.signatories.certified),
+    signs([Approved by:], d.signatories.approved),
+    signs([Noted by:], d.signatories.noted),
+  )
+]

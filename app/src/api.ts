@@ -624,6 +624,8 @@ export interface ExpenseInput {
   resolutionId: number | null;
   payeeName: string;
   payeePosition: Text;
+  /** Who proposed it with the payee, one name per line. */
+  otherProponents: Text;
   purpose: string;
   activityStartsOn: Text;
   activityEndsOn: Text;
@@ -654,6 +656,7 @@ export interface Expense {
   resolutionTitle: Text;
   payeeName: string;
   payeePosition: Text;
+  otherProponents: Text;
   purpose: string;
   activityStartsOn: Text;
   activityEndsOn: Text;
@@ -711,6 +714,26 @@ export interface ReceiptInput {
   amount: number;
 }
 
+/** One receipt with everything on it. */
+export interface PaperInput {
+  /** Any item of the receipt being corrected. */
+  id: number | null;
+  expenseId: number;
+  date: string;
+  reference: Text;
+  /** Paid with someone's own money, and paid back from the released cash. */
+  ownMoney: boolean;
+  items: {
+    id: number | null;
+    /** The budget line it was spent on. */
+    lineId: number | null;
+    particulars: string;
+    quantityMilli: number | null;
+    unitCost: number | null;
+    amount: number;
+  }[];
+}
+
 /** One line that can have an Acknowledgement Receipt. */
 export interface PaidLine {
   id: number;
@@ -723,8 +746,13 @@ export interface PaidLine {
   arNumber: Text;
 }
 
+/** One item of a receipt. */
 export interface Receipt extends Omit<ReceiptInput, "expenseId">, PaidLine {
   id: number;
+  /** The first item of the same receipt. */
+  paper: number;
+  lineId: number | null;
+  ownMoney: boolean;
   flags: string[];
 }
 
@@ -755,6 +783,8 @@ export interface LiquidationDetail extends Liquidation {
   activityStartsOn: Text;
   activityEndsOn: Text;
   receipts: Receipt[];
+  /** The lines of the DV, and what the receipts say was spent on each. */
+  budget: { lineId: number; particulars: string; budget: number; spent: number }[];
   funds: { fund: string; released: number; returned: number }[];
   rerDocumentId: number | null;
   rerNumber: Text;
@@ -1403,10 +1433,10 @@ export const api = {
   liquidations: (today: string) => invoke<Liquidation[]>("list_liquidations", { today }),
   liquidation: (id: number, today: string) =>
     invoke<LiquidationDetail>("get_liquidation", { id, today }),
-  saveReceipt: (input: ReceiptInput) => invoke<number>("save_receipt", { input }),
+  saveReceipt: (input: PaperInput) => invoke<number>("save_receipt", { input }),
   deleteReceipt: (expense: number, id: number) => invoke<void>("delete_receipt", { expense, id }),
-  finishReceipts: (id: number, date: string, inCharge: InCharge) =>
-    invoke<Issued | null>("finish_receipts", { id, date, inCharge }),
+  finishReceipts: (id: number, date: string, inCharge: InCharge, paidBackTo: Text) =>
+    invoke<Issued | null>("finish_receipts", { id, date, inCharge, paidBackTo }),
   issueReport: (id: number, date: string, inCharge: InCharge) =>
     invoke<Issued>("issue_report", { id, date, inCharge }),
   adoptReport: (id: number, adoptedOn: string, today: string) =>

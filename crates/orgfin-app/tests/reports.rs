@@ -124,6 +124,7 @@ fn spend(a: &mut App, project: i64, res: i64, amount: i64, receipts: i64) -> i64
         resolution_id: Some(res),
         payee_name: "Fin Proponent".into(),
         payee_position: None,
+        other_proponents: None,
         purpose: "Meals".into(),
         activity_starts_on: Some("2026-10-10".into()),
         activity_ends_on: Some("2026-10-11".into()),
@@ -151,13 +152,13 @@ fn spend(a: &mut App, project: i64, res: i64, amount: i64, receipts: i64) -> i64
         unit_cost: None,
         amount: receipts,
     };
-    liquidation::save_receipt(a.db(), &r).unwrap();
+    save_receipt(a.db(), &r).unwrap();
     x
 }
 
 fn liquidate(a: &mut App, x: i64) {
     let store = a.store.clone();
-    liquidation::finish_receipts(a.db(), &store, x, "2026-10-12", &people()).unwrap();
+    liquidation::finish_receipts(a.db(), &store, x, "2026-10-12", &people(), &None).unwrap();
     liquidation::issue_report(a.db(), &store, x, "2026-10-12", &people()).unwrap();
     liquidation::adopt_report(a.db(), x, "2026-10-13", "2026-10-13").unwrap();
 }

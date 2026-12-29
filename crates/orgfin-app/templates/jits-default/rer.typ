@@ -49,12 +49,16 @@
 }
 
 #v(4pt)
-#table(
-  columns: (1fr, 38mm),
-  align: (left, right),
-  table.header([*FUND CHARGED*], [*AMOUNT*]),
-  ..d.funds.map(f => ([#f.fund], [#f.amount])).flatten(),
-)
+#if d.at("fromRelease", default: false) [
+  Paid from the cash released under DV No. #d.dvNumber.
+] else {
+  table(
+    columns: (1fr, 38mm),
+    align: (left, right),
+    table.header([*FUND CHARGED*], [*AMOUNT*]),
+    ..d.funds.map(f => ([#f.fund], [#f.amount])).flatten(),
+  )
+}
 
 #v(4pt)
 #block(breakable: false)[
