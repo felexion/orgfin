@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { defineConfig, type HeadConfig } from "vitepress";
 
 const repo = "https://github.com/felexion/orgfin";
@@ -14,6 +16,22 @@ const own = (what: string, text: string, page: string) => {
   if (!text || (other && other !== page))
     throw new Error(`${page}: ${text ? `same ${what} as ${other}` : `no ${what}`}`);
   taken.set(what + text, page);
+};
+
+/** The pages of the single text file that people can give to an AI assistant. */
+const TOLD = /^\/(manual\/(?!assistant)\w*|installation\/(update)?|documentation\/(data|status)?)$/;
+
+/** A page as plain Markdown: no title lines, comments or pictures, and full addresses. */
+const plain = (folder: string, link: string) => {
+  const file = `${link.slice(1)}${link.endsWith("/") ? "index" : ""}.md`;
+  const text = readFileSync(join(folder, file), "utf8")
+    .replace(/^---\n.*?\n---\n/s, "")
+    .replace(/^(<!--.*-->|!\[.*)\n/gm, "")
+    .replace(/\]\(\//g, `](${site}`)
+    .replace(/\]\(\.\//g, `](${site}installation/`)
+    .replace(/\]\(#/g, `](${address(file)}#`)
+    .replace(/\n{3,}/g, "\n\n");
+  return `Page: ${address(file)}\n\n${text.trim()}\n`;
 };
 
 export default defineConfig({
@@ -48,6 +66,19 @@ export default defineConfig({
       property("image:alt", "OrgFin, Student Organization Finances Assistant"),
       ["meta", { name: "twitter:card", content: "summary_large_image" }],
     ];
+  },
+  buildEnd({ srcDir, outDir, site: { themeConfig } }) {
+    const parts: { items: { link: string }[] }[] = themeConfig.sidebar;
+    const links = parts.flatMap((p) => p.items.map((i) => i.link)).filter((l) => TOLD.test(l));
+    const cargo = readFileSync(join(srcDir, "../Cargo.toml"), "utf8");
+    const version = /^version = "(.+)"$/m.exec(cargo)?.[1];
+    if (!version) throw new Error("Cargo.toml has no version");
+    const about = `# The OrgFin manual in one file
+
+OrgFin is a free, offline desktop app for the treasurer of a student organization. This file has its installation guide, its user manual and how it keeps the books, for version ${version}. The same pages, with pictures, are at ${site}. Something that is not described here may not exist in OrgFin.
+`;
+    const pages = links.map((l) => plain(srcDir, l));
+    writeFileSync(join(outDir, "orgfin-manual.txt"), [about, ...pages].join("\n---\n\n"));
   },
   markdown: {
     config(md) {
@@ -133,6 +164,7 @@ export default defineConfig({
           { text: "Change the settings", link: "/manual/settings" },
           { text: "Fix a problem", link: "/manual/problems" },
           { text: "Error messages", link: "/manual/messages" },
+          { text: "Ask an AI assistant", link: "/manual/assistant" },
         ],
       },
       {

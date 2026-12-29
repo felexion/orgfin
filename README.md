@@ -59,6 +59,7 @@ The installation guide, the documentation and the user manual are at <https://fe
 - [Make a liquidation report](https://felexion.github.io/orgfin/manual/liquidation)
 - [End a semester or school year](https://felexion.github.io/orgfin/manual/semesters)
 - [Fix a problem](https://felexion.github.io/orgfin/manual/problems) and [error messages](https://felexion.github.io/orgfin/manual/messages)
+- [Ask ChatGPT, Claude or another AI](https://felexion.github.io/orgfin/manual/assistant), with the whole manual as one text file
 
 [`docs/v1-cut-line.md`](docs/v1-cut-line.md) lists what ships when.
 

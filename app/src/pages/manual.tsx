@@ -45,6 +45,7 @@ const ORDER = [
   "settings",
   "problems",
   "messages",
+  "assistant",
 ];
 
 export type Block =
