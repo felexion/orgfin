@@ -635,3 +635,100 @@ fn spent_money_is_liquidated_not_cancelled() {
     );
     assert_eq!(stage_and_dv(&tx, x).0, "released");
 }
+
+#[test]
+fn a_redone_reimbursement_keeps_what_its_receipts_say() {
+    let mut conn = orgfin_db::open_in_memory().unwrap();
+    let o = seed(&conn);
+    let tx = conn.transaction().unwrap();
+    let project: i64 = {
+        tx.execute(
+            "INSERT INTO project (semester_id, name, created_at) VALUES (?1, 'Sample', ?2)",
+            rusqlite::params![o.sem, NOW],
+        )
+        .unwrap();
+        tx.last_insert_rowid()
+    };
+    tx.execute(
+        "INSERT INTO expense (project_id, kind, payee_name, purpose, created_at)
+         VALUES (?1, 'reimbursement', 'Gio Sponsor', 'Supplies', ?2)",
+        rusqlite::params![project, NOW],
+    )
+    .unwrap();
+    let x = tx.last_insert_rowid();
+    let mut budget = Vec::new();
+    for (no, text) in [(1, "Paper"), (2, "Ink")] {
+        tx.execute(
+            "INSERT INTO expense_line (expense_id, line_no, particulars, amount) VALUES (?1, ?2, ?3, 10000)",
+            rusqlite::params![x, no, text],
+        )
+        .unwrap();
+        budget.push(tx.last_insert_rowid());
+    }
+    for (line, own) in [
+        (Some(budget[1]), true),
+        (Some(budget[0]), false),
+        (None, false),
+    ] {
+        tx.execute(
+            "INSERT INTO expense_receipt (expense_id, receipt_date, particulars, amount, expense_line_id, own_money, created_at)
+             VALUES (?1, '2026-09-05', 'Supplies', 5000, ?2, ?3, ?4)",
+            rusqlite::params![x, line, own, NOW],
+        )
+        .unwrap();
+    }
+    postings::cancel_expense(&tx, x, "2026-09-06", "wrong payee", "Alex Sample", NOW).unwrap();
+    let y = postings::replace_expense(&tx, x, NOW).unwrap();
+    let kept: Vec<(Option<String>, Option<i64>, bool)> = tx
+        .prepare(
+            "SELECT l.particulars, l.expense_id, r.own_money
+               FROM expense_receipt r LEFT JOIN expense_line l ON l.id = r.expense_line_id
+              WHERE r.expense_id = ?1 ORDER BY r.id",
+        )
+        .unwrap()
+        .query_map([y], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            (Some("Ink".into()), Some(y), true),
+            (Some("Paper".into()), Some(y), false),
+            (None, None, false),
+        ]
+    );
+}
+
+#[test]
+fn closing_a_semester_cannot_be_reversed() {
+    for turnover in [false, true] {
+        let mut conn = orgfin_db::open_in_memory().unwrap();
+        let o = seed(&conn);
+        let tx = conn.transaction().unwrap();
+        let b = [Opening {
+            fund_id: o.mf,
+            location_id: o.bank,
+            amount: 1_000_00,
+        }];
+        postings::opening_balance(&tx, o.sem, "2026-08-10", &b, NOW).unwrap();
+        let (next, _) = next_semester(&tx, &o);
+        let end = if turnover {
+            tx.execute(
+                "INSERT INTO fund (semester_id, code, name, role, restricted)
+                 SELECT ?1, 'PREV_ADMIN', 'Funds from the Previous Administration', 'previous_administration', 1
+                  WHERE NOT EXISTS (SELECT 1 FROM fund WHERE semester_id = ?1 AND role = 'previous_administration')",
+                [next],
+            )
+            .unwrap();
+            postings::turnover
+        } else {
+            postings::close_semester
+        };
+        let entry = end(&tx, o.sem, next, "2026-12-18", NOW).unwrap().unwrap();
+        expect_err(
+            postings::reverse_entry(&tx, entry, "2027-01-15", "too early", "Alex Sample", NOW),
+            "the end of a semester cannot be reversed",
+        );
+    }
+}

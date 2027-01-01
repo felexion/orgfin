@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.0--beta.1-b3541e" alt="Version 0.3.0-beta.1"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.1--beta.1-b3541e" alt="Version 0.3.1-beta.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-1f8a5b" alt="License: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-1d6fa5" alt="Platforms: Windows and macOS">
   <br>
@@ -18,7 +18,7 @@ OrgFin is a free, open-source, offline desktop app for a student organization's 
 
 OrgFin was created by Philip Bentoso, who designs and maintains it.
 
-> **Beta.** `v0.3.0-beta.1` has every feature planned for 1.0.0, and gets only fixes from here. It is for treasurers who want to try OrgFin on Windows. The macOS build is best effort and hardly tried. Keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
+> **Beta.** `v0.3.1-beta.1` has every feature planned for 1.0.0, and gets only fixes from here. It is for treasurers who want to try OrgFin on Windows. The macOS build is best effort and hardly tried. Keep paper records beside it. [`CHANGELOG.md`](CHANGELOG.md) lists its limits.
 
 ## What it does
 
@@ -153,7 +153,7 @@ To change the app icon, replace `app/icon.png`, run `pnpm tauri icon icon.png -o
 
 [`CONTRIBUTING.md`](CONTRIBUTING.md) says what is accepted during the beta, and how. Pull requests go to the `develop` branch, where `.github/workflows/checks.yml` tests them. `main` holds reviewed releases. Report a vulnerability as [`SECURITY.md`](SECURITY.md) says, not as an issue.
 
-A version tag on `main`, such as `v0.3.0-beta.1`, builds the installers and their checksums into a draft release, with that version's section of `CHANGELOG.md` as the notes. The maintainer tries it, then publishes it. [The update key](docs/installation/build.md#the-update-key) says how releases are signed so that OrgFin can install them.
+A version tag on `main`, such as `v0.3.1-beta.1`, builds the installers and their checksums into a draft release, with that version's section of `CHANGELOG.md` as the notes. The maintainer tries it, then publishes it. [The update key](docs/installation/build.md#the-update-key) says how releases are signed so that OrgFin can install them.
 
 ## Use of AI
 

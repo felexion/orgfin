@@ -154,21 +154,38 @@ pub(crate) fn issue(
     })
 }
 
+/// Who holds an office in the school year that is shown, and the title to
+/// print. A paper about a closed semester names the officers of that year.
+pub(crate) fn officer(conn: &Connection, role: &str) -> Res<(Option<String>, String)> {
+    let sem = open_semester(conn)?;
+    Ok(conn.query_row(
+        "SELECT o.full_name, COALESCE(o.printed_title, g.short_code || ' ' || k.title)
+           FROM officer_role k JOIN org g
+           LEFT JOIN officer o ON o.role_key = k.key AND o.academic_year_id = ?2
+          WHERE k.key = ?1",
+        params![role, sem.ay_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?)
+}
+
 /// Name and printed title of an officer, or of whoever signs in their place.
 pub(crate) fn signatory(conn: &Connection, role: &str, deputy: &Option<String>) -> Res<Value> {
     // The title prints even when nobody holds the office and a deputy signs.
-    let (name, title): (String, String) = conn.query_row(
-        "SELECT COALESCE(o.full_name, ''), COALESCE(o.printed_title, g.short_code || ' ' || k.title)
-           FROM officer_role k JOIN org g JOIN semester s ON s.status = 'open'
-           LEFT JOIN officer o ON o.role_key = k.key AND o.academic_year_id = s.academic_year_id
-          WHERE k.key = ?1",
-        [role],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
+    let (name, title) = officer(conn, role)?;
     Ok(match clean(deputy) {
         Some(d) => json!({ "name": d, "title": format!("for the {title}") }),
-        None => json!({ "name": name, "title": title }),
+        None => json!({ "name": name.unwrap_or_default(), "title": title }),
     })
+}
+
+/// Marks a paper void, never before the day it was issued.
+pub(crate) fn void(conn: &Connection, document: i64, date: &str, reason: &str) -> Res<()> {
+    conn.execute(
+        "UPDATE document SET status = 'void', voided_on = max(?2, issued_on), void_reason = ?3
+          WHERE id = ?1 AND status <> 'void'",
+        params![document, date, reason],
+    )?;
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize)]

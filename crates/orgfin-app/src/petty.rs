@@ -17,9 +17,9 @@ use crate::cash::Share;
 use crate::common::{
     audit, check_order, clean, now, open_semester, parse_date, required, rule, total, Res,
 };
-use crate::documents::{issue, letterhead, signatory, InCharge, Issued};
+use crate::documents::{issue, letterhead, signatory, void, InCharge, Issued};
 use crate::liquidation::named;
-use crate::resolutions::{authorizes, check_fund, FundUse};
+use crate::resolutions::{adopted_resolution, authorizes, check_fund, FundUse};
 use crate::store::Store;
 use crate::text::{in_words, long_date, php};
 
@@ -267,20 +267,7 @@ pub fn fund(conn: &mut Connection, input: &FundingInput) -> Res<i64> {
     let sem = open_semester(&tx)?;
     let (box_id, _) =
         location(&tx)?.ok_or_else(|| rule("Add Petty Cash as a place for money in Settings."))?;
-    let adopted: String = tx
-        .query_row(
-            "SELECT adopted_on FROM resolution WHERE id = ?1",
-            [input.resolution_id],
-            |r| r.get(0),
-        )
-        .optional()?
-        .ok_or_else(|| rule("Choose the resolution."))?;
-    check_order(
-        "The resolution's adoption",
-        &adopted,
-        "The date",
-        &input.date,
-    )?;
+    adopted_resolution(&tx, &sem, input.resolution_id, "The date", &input.date)?;
     let loose = state(&tx)?.loose;
     let petty = match project(&tx, sem.id)? {
         Some(id) => id,
@@ -754,10 +741,7 @@ pub fn void_voucher(conn: &mut Connection, id: i64, date: &str, reason: &str, by
         ));
     }
     let reversal = postings::reverse_entry(&tx, entry, date, &reason, &by, &now())?;
-    tx.execute(
-        "UPDATE document SET status = 'void', voided_on = ?1, void_reason = ?2 WHERE id = ?3",
-        params![date, reason, document],
-    )?;
+    void(&tx, document, date, &reason)?;
     audit(
         &tx,
         "void_pcv",

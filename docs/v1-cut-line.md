@@ -73,6 +73,7 @@ Planned on December 24, 2026. It ships in parts, each as its own test version. F
 7. **App** (`v0.3.0-alpha.7`, built): updates that install themselves when you allow it, and macOS and Linux builds, best effort.
 8. **Changing banks** (`v0.3.0-alpha.8`, built, added on December 29, 2026): places can be renamed, an empty bank account can be closed and reopened, and the manual says how to move to another bank.
 9. **The beta** (`v0.3.0-beta.1`, built, planned on December 29, 2026): transfers between funds by resolution, a notice of new versions after signing in, a reminder to save backups, and fixes from an audit of the alpha. The Linux builds are dropped, because no treasurer who uses OrgFin has Linux.
+10. **Fixes to the beta** (`v0.3.1-beta.1`, built, planned on December 31, 2026): fixes from two audits of the beta. Nothing new is added.
 
 Closing a semester, turnover, the calendar, the privacy tools, the updater, and the macOS and Linux builds were planned for v1.0 before.
 

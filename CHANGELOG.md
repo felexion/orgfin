@@ -3,6 +3,32 @@
 
 What changed in each published version of OrgFin. The section of a version is also its release notes on GitHub.
 
+## [0.3.1-beta.1]
+
+Fixes for the first beta. Nothing new is added, and the books don't change, so books made with 0.3.0-beta.1 open as they are. Books made with older versions are backed up first, then updated.
+
+### Fixed
+
+- **Papers about an earlier school year name that year's officers.** Before, a statement or a member list printed for a closed semester named the officers of the current year.
+- **A bank entry that was undone no longer counts as money received and spent** in the Fund Movement Report. The balances were right, and so was the Statement of Cash Flows.
+- **The Cash Return Receipt and the liquidation report match the books to the centavo** when cash goes back to several funds. Before, the odd centavo could be printed beside another fund than the one that got it. Papers already issued stay as they are.
+- **Budgets, petty cash and the development plan accept only a resolution of the current school year**, as transfers between funds already did.
+- A very small amount that is split over several funds can't give one of them less than zero, or more than it is owed.
+- Without internet, OrgFin looks for a new version once after you sign in. Before, it tried again each time you saved something, and you waited for it.
+- A paper that is replaced or taken back is never marked void on a day before its own date.
+- When you cancel a reimbursement and redo it, its receipts keep their budget line and the **own money** tick.
+- OrgFin says plainly that a former member can't be edited after their details were removed.
+- The [page on personal information](https://felexion.github.io/orgfin/documentation/data#removing-old-details) said that approvals on notes are removed with a former member's details. The name of the officer who approved a note stays, and the page now says so.
+
+### Security
+
+- The end of a semester can't be reversed by any part of OrgFin. Before, only the screens refused it.
+- The window of the app refuses embedded objects, forms that send data elsewhere, and a changed base address.
+
+### Limits
+
+- The limits of 0.3.0-beta.1 below still apply. Keep your paper records. The books on the computer are not encrypted.
+
 ## [0.3.0-beta.1]
 
 The first beta. It has every feature planned for 1.0.0, and only fixes will be added until then. Books made with earlier versions open in it. OrgFin makes a backup first, then updates them. They can't be opened with an earlier version afterwards.

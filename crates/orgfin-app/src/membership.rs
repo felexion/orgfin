@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::common::{audit, internal, open_semester, rule, semester_label, AppError, Res};
+use crate::documents::signatory;
 use crate::enrollment::{day_label, full_name, year_label};
 use crate::notes::full_page;
 use crate::render;
@@ -299,20 +300,10 @@ fn pdf(
     number: &str,
     today: &str,
 ) -> Res<Vec<u8>> {
-    let treasurer: Option<(String, String)> = conn
-        .query_row(
-            "SELECT f.full_name, COALESCE(f.printed_title, o.short_code || ' Treasurer')
-               FROM officer f JOIN semester s ON s.academic_year_id = f.academic_year_id AND s.status = 'open', org o
-              WHERE f.role_key = 'treasurer'",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()?;
-    let (name, title) = treasurer.unwrap_or_default();
     let mut data = serde_json::to_value(list)?;
     data["number"] = json!(number);
     data["date"] = json!(long_date(today));
-    data["treasurer"] = json!({ "name": name, "title": title });
+    data["treasurer"] = signatory(conn, "treasurer", &None)?;
     data["letterhead"] = full_page(conn)?;
     render::render(conn, store, "members", &data)
 }

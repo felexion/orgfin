@@ -670,10 +670,7 @@ pub fn void(conn: &mut Connection, id: i64, date: &str, reason: &str) -> Res<()>
         params![date, reason, id],
     )?;
     if let Some(document) = n.document {
-        tx.execute(
-            "UPDATE document SET status = 'void', voided_on = ?1, void_reason = ?2 WHERE id = ?3",
-            params![date, reason, document],
-        )?;
+        documents::void(&tx, document, date, &reason)?;
     }
     audit(
         &tx,

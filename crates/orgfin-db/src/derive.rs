@@ -501,15 +501,13 @@ pub(crate) fn cash_return_lines(tx: &Transaction, expense_id: i64) -> R<Vec<Deri
         )));
     }
     let shares = expense_shares(tx, expense_id)?;
-    let weights: Vec<i64> = shares.iter().map(|s| s.1).collect();
     let split =
-        rules::pro_rata(back, &weights).ok_or_else(|| rule("the expense has no fund shares"))?;
+        rules::return_split(back, &shares).ok_or_else(|| rule("the expense has no fund shares"))?;
     let cash = cash_on_hand(tx)?;
-    Ok(shares
+    Ok(split
         .into_iter()
-        .zip(split)
         .filter(|(_, v)| *v != 0)
-        .map(|((fund, _), v)| Derived {
+        .map(|(fund, v)| Derived {
             fund_id: Some(fund),
             location_id: Some(cash),
             fee_part_id: None,

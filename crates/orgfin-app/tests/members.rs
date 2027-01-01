@@ -469,6 +469,14 @@ fn details_are_removed_only_when_nothing_needs_them() {
         privacy::remove(a.db(), &store, ana, "Alex Sample", late),
         "does not exist",
     );
+    let again = MemberInput {
+        id: Some(ana),
+        ..input("26-0001", "Reyes", "Ana")
+    };
+    refused(
+        enrollment::save_member(a.db(), &again),
+        "This member's details were removed",
+    );
 }
 
 #[test]

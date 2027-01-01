@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::common::{
-    audit, check_order, clean, now, open_semester, parse_date, required, rule, total, Res,
+    audit, check_order, clean, now, open_semester, parse_date, required, rule, total, Res, Semester,
 };
 use crate::text::php;
 
@@ -342,6 +342,26 @@ pub struct AllocationInput {
     pub lines: Vec<AllocationLine>,
 }
 
+/// Checks the resolution that an entry is based on. Refuses one of another
+/// school year, and a `date` before its adoption. `what` names that date.
+pub(crate) fn adopted_resolution(
+    conn: &Connection,
+    sem: &Semester,
+    id: i64,
+    what: &str,
+    date: &str,
+) -> Res<()> {
+    let adopted: String = conn
+        .query_row(
+            "SELECT adopted_on FROM resolution WHERE id = ?1 AND academic_year_id = ?2",
+            [id, sem.ay_id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| rule("Choose the resolution."))?;
+    check_order("The resolution's adoption", &adopted, what, date)
+}
+
 /// Posts an allocation and returns its warnings: funds now allocated beyond
 /// their cash. The body adopted it, so it only warns; the cash check at DV
 /// time is what blocks. With `commit` false every check runs and nothing is
@@ -359,20 +379,7 @@ pub fn allocate(conn: &mut Connection, input: &AllocationInput, commit: bool) ->
     total(input.lines.iter().map(|l| l.amount))?;
     let tx = conn.transaction()?;
     let sem = open_semester(&tx)?;
-    let adopted: String = tx
-        .query_row(
-            "SELECT adopted_on FROM resolution WHERE id = ?1",
-            [input.resolution_id],
-            |r| r.get(0),
-        )
-        .optional()?
-        .ok_or_else(|| rule("Choose the resolution."))?;
-    check_order(
-        "The resolution's adoption",
-        &adopted,
-        "The date",
-        &input.date,
-    )?;
+    adopted_resolution(&tx, &sem, input.resolution_id, "The date", &input.date)?;
     tx.execute(
         "INSERT INTO allocation_entry (semester_id, kind, entry_date, resolution_id, memo, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",

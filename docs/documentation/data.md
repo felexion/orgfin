@@ -70,9 +70,10 @@ You set how many years to keep the details of a former member. After that, and o
 | Removed | Stays |
 | --- | --- |
 | The name and the student ID | Every amount, date and receipt number |
-| Explanations and approvals on notes | The course and year level of each semester, without a name |
+| The explanations on notes | The name of the officer who approved each note |
 | The stored PDFs of the member's notes, clearances and statements | Numbered lists already issued, printed papers and attached scans |
-| Their name in OrgFin's record of changes | Reasons that officers typed when they corrected an entry or waived a fine |
+| | The course and year level of each semester, without a name |
+| | Reasons that officers typed when they corrected an entry or waived a fine, in OrgFin's record of changes |
 
 **Backups made before the removal still have everything, and restoring one brings the details back.** Delete the ones you no longer need.
 

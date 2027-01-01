@@ -64,6 +64,6 @@ The money goes to the new semester's funds.
 
 Click **Open** beside it. A bar at the top of every page says which semester you are looking at. The lists show what that semester held before its leftovers moved on, and you can save its member list, vouchers, reports and summaries again, or make its [statements](/manual/statements).
 
-What was paid later shows too. A fine from the closed semester is marked as paid once it is collected.
+Papers that you print for it name the officers of its school year. What was paid later shows too. A fine from the closed semester is marked as paid once it is collected.
 
 Click **Back to the current semester** when you are done.

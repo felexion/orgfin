@@ -508,6 +508,16 @@ fn the_summary_of_collection_adds_up() {
     assert_eq!(old, "void");
     let session = enrollment::get_session(db, s).unwrap().session;
     assert_eq!(session.soc_number, Some(new.number));
+    // One more, dated before the last: that one is not void before its date.
+    soc::issue(db, store, s, "2026-09-02", &nobody).unwrap();
+    let voided: String = db
+        .query_row(
+            "SELECT voided_on FROM document WHERE id = ?1",
+            [new.document_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(voided, "2026-09-03");
     assert_eq!(pdf(&mut a, new.document_id, "soc.pdf"), 1);
     check_health(a.db()).unwrap();
 }

@@ -401,6 +401,9 @@ fn movements(conn: &Connection, sem: &Semester, from: &str, to: &str) -> Res<Vec
         .prepare(
             "WITH line AS (
                  SELECT l.fund_id, l.amount, COALESCE(o.kind, e.kind) AS kind,
+                        -- Interest, also when it is undone. Charges and tax are not.
+                        COALESCE(o.kind, e.kind) = 'bank_adjustment'
+                            AND (l.amount > 0) = (o.id IS NULL) AS interest,
                         e.semester_id <> ?1 OR e.entry_date < ?2
                             OR COALESCE(o.kind, e.kind) = 'opening_balance' AS before
                    FROM journal_line l JOIN journal_entry e ON e.id = l.entry_id
@@ -410,10 +413,10 @@ fn movements(conn: &Connection, sem: &Semester, from: &str, to: &str) -> Res<Vec
              SELECT f.name, f.restricted,
                     COALESCE(SUM(l.amount) FILTER (WHERE l.before), 0),
                     COALESCE(SUM(l.amount) FILTER (WHERE NOT l.before AND (l.kind = 'income'
-                        OR (l.kind = 'bank_adjustment' AND l.amount > 0))), 0),
+                        OR l.interest)), 0),
                     -COALESCE(SUM(l.amount) FILTER (WHERE NOT l.before
                         AND l.kind NOT IN ('income', 'fund_transfer')
-                        AND NOT (l.kind = 'bank_adjustment' AND l.amount > 0)), 0),
+                        AND NOT l.interest), 0),
                     COALESCE(SUM(l.amount) FILTER (WHERE NOT l.before AND l.kind = 'fund_transfer'), 0),
                     COALESCE(SUM(l.amount), 0)
                FROM fund f LEFT JOIN line l ON l.fund_id = f.id
@@ -597,11 +600,7 @@ pub(crate) fn issue_with(
         )
         .optional()?;
     if let Some(old) = old {
-        tx.execute(
-            "UPDATE document SET status = 'void', voided_on = ?1, void_reason = 'Replaced by a newer statement'
-              WHERE id = ?2",
-            params![date, old],
-        )?;
+        documents::void(&tx, old, date, "Replaced by a newer statement")?;
     }
     let doc = documents::issue(&tx, store, kind, &sem, date, old, |number| {
         let mut data = fill(&tx, &s)?;
