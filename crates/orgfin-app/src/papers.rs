@@ -7,7 +7,7 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 
 use crate::common::{audit, check_order, clean, open_semester, required, rule, total, Res};
-use crate::documents::{issue, letterhead, signatory, InCharge, Issued};
+use crate::documents::{issue, letterhead, signatory, void, InCharge, Issued};
 use crate::expenses::{self, Expense};
 use crate::liquidation::{self, last_void, named, proponent, Receipt, SAME_PAPER};
 use crate::store::Store;
@@ -299,10 +299,7 @@ pub fn void_ar(conn: &mut Connection, receipt_id: i64, date: &str, reason: &str)
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     check_order("The receipt's date", &issued, "The date", date)?;
-    tx.execute(
-        "UPDATE document SET status = 'void', voided_on = ?1, void_reason = ?2 WHERE id = ?3 AND status = 'issued'",
-        params![date, reason, document],
-    )?;
+    void(&tx, document, date, &reason)?;
     tx.execute(
         &format!("UPDATE expense_receipt SET ar_document_id = NULL WHERE id IN ({SAME_PAPER})"),
         [receipt_id],

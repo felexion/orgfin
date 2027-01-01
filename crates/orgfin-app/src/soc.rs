@@ -38,11 +38,7 @@ pub fn issue(
     };
     check_order("The session", &s.session.date, "The date", date)?;
     if let Some(old) = s.session.soc_document_id {
-        tx.execute(
-            "UPDATE document SET status = 'void', voided_on = ?1, void_reason = 'Replaced by a newer summary'
-              WHERE id = ?2",
-            params![date, old],
-        )?;
+        documents::void(&tx, old, date, "Replaced by a newer summary")?;
     }
     let doc = documents::issue(
         &tx,

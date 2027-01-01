@@ -284,6 +284,16 @@ pub fn save_member(conn: &mut Connection, m: &MemberInput) -> Res<i64> {
     let first = required("The first name", &m.first_name)?;
     check_level(&m.year_level)?;
     let tx = conn.transaction()?;
+    let removed: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM member WHERE id = ?1 AND anonymized_at IS NOT NULL)",
+        [m.id],
+        |r| r.get(0),
+    )?;
+    if removed {
+        return Err(rule(
+            "This member's details were removed, so they can't be edited.",
+        ));
+    }
     let taken: Option<String> = tx
         .query_row(
             "SELECT last_name || ', ' || first_name FROM member

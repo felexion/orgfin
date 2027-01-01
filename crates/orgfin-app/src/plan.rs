@@ -15,11 +15,13 @@ use crate::common::{
     audit, check_order, clean, now, open_semester, parse_date, required, rule, semester_label,
     total, Res, Semester,
 };
-use crate::documents::{self, signatory, InCharge, Issued};
+use crate::documents::{self, signatory, void, InCharge, Issued};
 use crate::expenses::LineInput;
 use crate::notes::full_page;
 use crate::render;
-use crate::resolutions::{activity_dates, authorizes, check_fund, ProjectInput};
+use crate::resolutions::{
+    activity_dates, adopted_resolution, authorizes, check_fund, ProjectInput,
+};
 use crate::store::Store;
 use crate::text::{long_date, php, quantity};
 
@@ -491,20 +493,7 @@ pub fn adopt(
         return Err(rule("Add the projects of the plan first."));
     }
     if let Some(id) = resolution {
-        let adopted: String = tx
-            .query_row(
-                "SELECT adopted_on FROM resolution WHERE id = ?1",
-                [id],
-                |r| r.get(0),
-            )
-            .optional()?
-            .ok_or_else(|| rule("Choose the resolution."))?;
-        check_order(
-            "The resolution's adoption",
-            &adopted,
-            "The day it was adopted",
-            date,
-        )?;
+        adopted_resolution(&tx, &sem, id, "The day it was adopted", date)?;
     }
     for f in &p.funds {
         let (_, restricted) = check_fund(&tx, sem.id, f.id)?;
@@ -622,15 +611,6 @@ pub fn reopen(conn: &mut Connection, date: &str, reason: &str) -> Res<()> {
         Some(json!({ "date": date, "reason": reason })),
     )?;
     tx.commit()?;
-    Ok(())
-}
-
-fn void(tx: &Transaction, document: i64, date: &str, reason: &str) -> Res<()> {
-    tx.execute(
-        "UPDATE document SET status = 'void', voided_on = max(?2, issued_on), void_reason = ?3
-          WHERE id = ?1 AND status <> 'void'",
-        params![document, date, reason],
-    )?;
     Ok(())
 }
 

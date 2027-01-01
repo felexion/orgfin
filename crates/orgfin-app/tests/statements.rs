@@ -17,11 +17,13 @@ use orgfin_app::enrollment::{self, *};
 use orgfin_app::expenses::{self, ExpenseInput, LineInput};
 use orgfin_app::liquidation::{self, ReceiptInput};
 use orgfin_app::petty::{self, FundingInput, VoucherInput, VoucherLine};
-use orgfin_app::resolutions::{self, ProjectInput, ResolutionInput};
+use orgfin_app::resolutions::{
+    self, AllocationInput, AllocationLine, ProjectInput, ResolutionInput,
+};
 use orgfin_app::semesters::{self, CloseInput, Count, NextSemester};
 use orgfin_app::settings::{self, AcademicYear, LocationInput, SemesterInput};
 use orgfin_app::statements::{self, Statement};
-use orgfin_app::{fines, overview, packet};
+use orgfin_app::{fines, overview, packet, plan};
 
 const BY: &str = "Alex Sample";
 
@@ -905,4 +907,143 @@ fn the_organization_moves_to_another_bank() {
     switch.amount = 1_00;
     cash::transfer(a.db(), &switch).unwrap();
     settings::close_account(a.db(), old, true).unwrap();
+}
+
+/// The report for the funds and the statement of cash flows agree on what an
+/// undone bank entry did: nothing.
+#[test]
+fn an_undone_bank_entry_is_neither_received_nor_spent() {
+    let mut a = books();
+    let sums = |a: &mut App, from: &str, to: &str| {
+        let s = statements::statement(a.db(), from, to).unwrap();
+        agrees(&s);
+        let received: i64 = s.funds.iter().map(|f| f.received).sum();
+        let spent: i64 = s.funds.iter().map(|f| f.spent).sum();
+        ((received, spent), (s.cash.received, s.cash.paid))
+    };
+    for (kind, standing) in [("charge", (0, 50_00)), ("interest", (50_00, 0))] {
+        let b = bank(&a, kind, "MF", 50_00, "2026-09-05");
+        checks::record_bank(a.db(), &b).unwrap();
+        let got = sums(&mut a, "2026-09-01", "2026-10-31");
+        assert_eq!(got, (standing, standing), "{kind}");
+        let e = cash::journal(a.db()).unwrap().remove(0);
+        cash::reverse(a.db(), e.id, "2026-10-06", "typo", BY).unwrap();
+        let got = sums(&mut a, "2026-09-01", "2026-10-31");
+        assert_eq!(got, ((0, 0), (0, 0)), "{kind} undone");
+        // Undone in a later period, it is taken off what it was.
+        let (received, spent) = standing;
+        let (funds, _) = sums(&mut a, "2026-10-01", "2026-10-31");
+        assert_eq!(funds, (-received, -spent), "{kind} undone later");
+        // The next one starts with clean days.
+        a = books();
+    }
+}
+
+#[test]
+fn a_paper_is_never_void_before_its_own_date() {
+    let mut a = books();
+    let store = a.store.clone();
+    let days = ("2026-08-10", "2026-10-31");
+    let old = statements::issue(a.db(), &store, "SCF", days, "2026-12-05", &people()).unwrap();
+    statements::issue(a.db(), &store, "SCF", days, "2026-12-01", &people()).unwrap();
+    let voided: String = a
+        .db()
+        .query_row(
+            "SELECT voided_on FROM document WHERE id = ?1",
+            [old.document_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(voided, "2026-12-05");
+}
+
+/// Budgets, petty cash, the development plan and transfers between funds all
+/// need a resolution of the school year.
+#[test]
+fn a_resolution_of_another_school_year_is_refused() {
+    let mut a = books();
+    a.db()
+        .execute_batch(
+            "INSERT INTO academic_year (id, code, label, starts_on, ends_on)
+                VALUES (90, '2526', '2025-2026', '2025-08-01', '2026-07-31');
+             INSERT INTO resolution (id, academic_year_id, number, title, adopted_on)
+                VALUES (90, 90, '31', 'Sample', '2026-05-01');",
+        )
+        .unwrap();
+    let day = "2026-10-05";
+    let (mf, sa) = (a.fund("MF"), a.fund("SA"));
+    let share = |fund_id| Share {
+        fund_id,
+        amount: 100_00,
+    };
+    let details = |name: &str| ProjectInput {
+        name: name.into(),
+        proposal_no: None,
+        proponent_name: None,
+        proponent_position: None,
+        starts_on: None,
+        ends_on: None,
+    };
+    let project = resolutions::create_project(a.db(), &details("Quiz Night")).unwrap();
+    let item = plan::ItemInput {
+        id: None,
+        committee: None,
+        details: details("Sample Camp"),
+        lines: vec![LineInput {
+            particulars: "Meals".into(),
+            quantity_milli: None,
+            unit_cost: None,
+            amount: 100_00,
+        }],
+        contingency: false,
+        shares: vec![share(mf)],
+    };
+    plan::save_item(a.db(), &item).unwrap();
+    let this_year = resolution(&mut a, "31");
+    for (res, fine) in [(90, false), (this_year, true)] {
+        let transfer = FundTransferInput {
+            resolution_id: res,
+            date: day.into(),
+            from: vec![share(mf)],
+            to: vec![share(sa)],
+        };
+        let budget = AllocationInput {
+            kind: "allocate".into(),
+            date: day.into(),
+            resolution_id: res,
+            memo: None,
+            lines: vec![AllocationLine {
+                project_id: project,
+                fund_id: mf,
+                amount: 100_00,
+            }],
+        };
+        let petty_cash = FundingInput {
+            resolution_id: res,
+            date: day.into(),
+            funds: vec![share(sa)],
+            from_location: Some(a.place("cash_on_hand")),
+            reference: None,
+        };
+        let results = [
+            (
+                "transfer",
+                cash::transfer_funds(a.db(), &transfer, true).map(drop),
+            ),
+            (
+                "budget",
+                resolutions::allocate(a.db(), &budget, true).map(drop),
+            ),
+            ("petty cash", petty::fund(a.db(), &petty_cash).map(drop)),
+            ("plan", plan::adopt(a.db(), day, Some(res), true).map(drop)),
+        ];
+        let wrong: Vec<_> = results
+            .iter()
+            .filter(|(_, r)| match r {
+                Ok(()) => !fine,
+                Err(e) => fine || e.message != "Choose the resolution.",
+            })
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
 }

@@ -18,7 +18,10 @@ use orgfin_app::resolutions::{
 
 /// PHP 1,000.00 released, 600 from one fund and 400 from another.
 fn released() -> (App, i64) {
-    let mut a = app();
+    released_from(app(), [600_00, 400_00])
+}
+
+fn released_from(mut a: App, [mf, sa]: [i64; 2]) -> (App, i64) {
     let bank = a.place("bank");
     let lines = ["MF", "SA"].map(|f| OpeningLine {
         fund_id: a.fund(f),
@@ -62,11 +65,11 @@ fn released() -> (App, i64) {
     let shares = vec![
         Share {
             fund_id: a.fund("MF"),
-            amount: 600_00,
+            amount: mf,
         },
         Share {
             fund_id: a.fund("SA"),
-            amount: 400_00,
+            amount: sa,
         },
     ];
     let x = expenses::save_expense(
@@ -650,4 +653,61 @@ fn reports_from_before_the_beta_keep_their_layout() {
     let (_, _, pdf) = documents::document_pdf(a.db(), &store, lr.document_id).unwrap();
     keep("lr-alpha.pdf", &pdf);
     assert_eq!(pages(&pdf), 1);
+}
+
+/// The funds are listed in another order than they were made in, as happens
+/// with a fund that a closing semester adds. The odd centavo still goes to the
+/// same fund on paper and in the ledger.
+#[test]
+fn the_cash_return_receipt_matches_the_ledger() {
+    let mut a = app();
+    let (mf, sa) = (a.fund("MF"), a.fund("SA"));
+    assert!(mf < sa);
+    a.db()
+        .execute("UPDATE fund SET sort_order = 99 WHERE id = ?1", [mf])
+        .unwrap();
+    let (mut a, x) = released_from(a, [500_00, 500_00]);
+    let store = a.store.clone();
+    save_receipt(a.db(), &receipt(x, "2026-11-07", 749_99)).unwrap();
+    let preview = liquidation::get(a.db(), x, "2026-11-10").unwrap();
+    let crr =
+        liquidation::finish_receipts(a.db(), &store, x, "2026-11-10", &InCharge::default(), &None)
+            .unwrap()
+            .unwrap();
+    let lr = liquidation::issue_report(a.db(), &store, x, "2026-11-12", &auditor()).unwrap();
+    let posted: Vec<(String, i64)> = a
+        .db()
+        .prepare(
+            "SELECT f.name, l.amount FROM journal_line l JOIN journal_entry e ON e.id = l.entry_id
+               JOIN fund f ON f.id = l.fund_id WHERE e.kind = 'cash_return' ORDER BY f.sort_order, f.id",
+        )
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(posted.iter().map(|p| p.1).sum::<i64>(), 250_01);
+    let shown: Vec<(String, i64)> = preview
+        .funds
+        .into_iter()
+        .map(|f| (f.fund, f.returned))
+        .collect();
+    assert_eq!(shown, posted);
+    for paper in [crr, lr] {
+        let data: String = a
+            .db()
+            .query_row(
+                "SELECT data_json FROM document WHERE id = ?1",
+                [paper.document_id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let d: serde_json::Value = serde_json::from_str(&data).unwrap();
+        let funds = d["funds"].as_array().unwrap();
+        for (row, (fund, amount)) in funds.iter().zip(&posted) {
+            assert_eq!(row["fund"], fund.as_str(), "{row}");
+            assert_eq!(row["returned"], orgfin_app::text::php(*amount), "{row}");
+        }
+        assert_eq!(funds.len(), 2);
+    }
 }

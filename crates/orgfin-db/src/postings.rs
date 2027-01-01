@@ -514,10 +514,14 @@ pub fn replace_expense(tx: &Transaction, cancelled_expense: i64, now: &str) -> R
     )?;
     tx.execute(
         "INSERT INTO expense_receipt (expense_id, receipt_date, reference, particulars, quantity_milli, unit_cost,
-                                      amount, attachment_id, vendor_name, ar_document_id, slip, created_at)
-         SELECT ?1, receipt_date, reference, particulars, quantity_milli, unit_cost, amount, attachment_id,
-                vendor_name, ar_document_id, slip, ?3
-           FROM expense_receipt WHERE expense_id = ?2 ORDER BY id",
+                                      amount, attachment_id, vendor_name, ar_document_id, slip, own_money,
+                                      expense_line_id, created_at)
+         SELECT ?1, r.receipt_date, r.reference, r.particulars, r.quantity_milli, r.unit_cost, r.amount,
+                r.attachment_id, r.vendor_name, r.ar_document_id, r.slip, r.own_money,
+                -- The same line of the new budget.
+                (SELECT n.id FROM expense_line n JOIN expense_line o ON o.line_no = n.line_no
+                  WHERE n.expense_id = ?1 AND o.id = r.expense_line_id), ?3
+           FROM expense_receipt r WHERE r.expense_id = ?2 ORDER BY r.id",
         params![new, cancelled_expense, now],
     )?;
     Ok(new)

@@ -19,7 +19,7 @@ use crate::cash::Share;
 use crate::common::{
     audit, check_order, clean, now, open_semester, parse_date, required, rule, total, Res,
 };
-use crate::documents::{InCharge, Issued};
+use crate::documents::{officer, InCharge, Issued};
 use crate::liquidation::{self, Receipt, ReceiptInput};
 use crate::papers;
 use crate::resolutions::{activity_dates, authorizes, check_fund};
@@ -617,13 +617,7 @@ pub(crate) fn readiness(tx: &rusqlite::Transaction, x: &Expense) -> Res<Readines
         ));
     }
     for role in ["treasurer", "president", "adviser"] {
-        let named: bool = tx.query_row(
-            "SELECT EXISTS (SELECT 1 FROM officer o JOIN semester s ON s.academic_year_id = o.academic_year_id
-                             WHERE s.status = 'open' AND o.role_key = ?1)",
-            [role],
-            |r| r.get(0),
-        )?;
-        if !named {
+        if officer(tx, role)?.0.is_none() {
             out.blocks.push(format!(
                 "The {role} signs the DV, but no name is set in Settings."
             ));

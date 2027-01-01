@@ -2,6 +2,8 @@
 //! After the release: the receipts, the cash that comes back, the liquidation
 //! report, its adoption and the end of the expense.
 
+use std::collections::HashMap;
+
 use orgfin_db::{postings, rules};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
@@ -10,7 +12,7 @@ use serde_json::{json, Value};
 use crate::common::{
     audit, check_order, clean, now, open_semester, parse_date, required, rule, total, Res,
 };
-use crate::documents::{issue, letterhead, signatory, InCharge, Issued};
+use crate::documents::{issue, letterhead, officer, signatory, void, InCharge, Issued};
 use crate::expenses::{self, Expense};
 use crate::papers;
 use crate::store::Store;
@@ -328,17 +330,18 @@ pub(crate) fn released(conn: &Connection, expense_id: i64) -> Res<i64> {
 /// The same split the cash return posts: in proportion to each fund's share.
 /// Additional payments add to what a fund released, and return nothing.
 fn fund_use(conn: &Connection, x: &Expense, back: i64) -> Res<Vec<FundUse>> {
-    let weights: Vec<i64> = x.shares.iter().map(|s| s.amount).collect();
-    let split = rules::pro_rata(back.max(0), &weights)
-        .ok_or_else(|| rule("This expense has no fund shares."))?;
+    let shares: Vec<(i64, i64)> = x.shares.iter().map(|s| (s.fund_id, s.amount)).collect();
+    let split: HashMap<i64, i64> = rules::return_split(back.max(0), &shares)
+        .ok_or_else(|| rule("This expense has no fund shares."))?
+        .into_iter()
+        .collect();
     let mut out: Vec<FundUse> = x
         .shares
         .iter()
-        .zip(split)
-        .map(|(s, returned)| FundUse {
+        .map(|s| FundUse {
             fund: s.fund.clone(),
             released: s.amount,
-            returned,
+            returned: split.get(&s.fund_id).copied().unwrap_or(0),
         })
         .collect();
     let added: Vec<(String, i64)> = conn
@@ -967,10 +970,7 @@ pub fn reopen(
         .into_iter()
         .flatten()
     {
-        tx.execute(
-            "UPDATE document SET status = 'void', voided_on = ?1, void_reason = ?2 WHERE id = ?3",
-            params![date, reason, document],
-        )?;
+        void(&tx, document, date, &reason)?;
     }
     let entry: Option<i64> = tx
         .query_row(
@@ -998,13 +998,7 @@ pub fn reopen(
 
 /// Someone must be named for each signature.
 pub(crate) fn named(conn: &Connection, role: &str, deputy: &Option<String>, does: &str) -> Res<()> {
-    let set: bool = conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM officer o JOIN semester s ON s.academic_year_id = o.academic_year_id
-                         WHERE s.status = 'open' AND o.role_key = ?1)",
-        [role],
-        |r| r.get(0),
-    )?;
-    if set || clean(deputy).is_some() {
+    if clean(deputy).is_some() || officer(conn, role)?.0.is_some() {
         return Ok(());
     }
     Err(rule(format!(

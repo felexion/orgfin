@@ -13,7 +13,7 @@ use crate::common::{
 };
 use crate::notes::check_no_note_after;
 use crate::petty;
-use crate::resolutions::{authorizes, check_fund};
+use crate::resolutions::{adopted_resolution, authorizes, check_fund};
 use crate::text::php;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -240,20 +240,7 @@ pub fn transfer_funds(
     }
     let tx = conn.transaction()?;
     let sem = open_semester(&tx)?;
-    let adopted: String = tx
-        .query_row(
-            "SELECT adopted_on FROM resolution WHERE id = ?1 AND academic_year_id = ?2",
-            [input.resolution_id, sem.ay_id],
-            |r| r.get(0),
-        )
-        .optional()?
-        .ok_or_else(|| rule("Choose the resolution."))?;
-    check_order(
-        "The resolution's adoption",
-        &adopted,
-        "The date",
-        &input.date,
-    )?;
+    adopted_resolution(&tx, &sem, input.resolution_id, "The date", &input.date)?;
     for s in &input.to {
         check_fund(&tx, sem.id, s.fund_id)?;
     }

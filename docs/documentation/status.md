@@ -5,7 +5,7 @@ description: "What OrgFin can do today, what is not built yet, and the limits to
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # What is built, what is next
 
-OrgFin is at `v0.3.0-beta.1`. It has every feature planned for version 1.0.0, and gets only fixes until then. Keep your paper records beside it.
+OrgFin is at `v0.3.1-beta.1`. It has every feature planned for version 1.0.0, and gets only fixes until then. Keep your paper records beside it.
 
 ## Working now
 

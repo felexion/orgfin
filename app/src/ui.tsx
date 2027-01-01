@@ -17,7 +17,12 @@ import {
   type TextInputProps,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  type UseQueryResult,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   createContext,
   Fragment,
@@ -68,6 +73,11 @@ export function done(text: string) {
   notifications.show({ message: text, color: "teal" });
 }
 
+/** Asks again for what the screens show, but not for updates: a look that failed has no
+ * data, so it would run again, and every saved form would wait for the internet. */
+export const refresh = (client: QueryClient) =>
+  client.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "update" });
+
 /** Runs a command, keeps its error, and refreshes every screen after it. */
 export function useAction() {
   const client = useQueryClient();
@@ -84,7 +94,7 @@ export function useAction() {
       return false;
     } finally {
       // Also after a failure: part of an action may have gone through.
-      await client.invalidateQueries();
+      await refresh(client);
       setBusy(false);
     }
   }

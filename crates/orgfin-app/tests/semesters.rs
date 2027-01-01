@@ -9,6 +9,7 @@ use common::*;
 use orgfin_app::booklets::{self, BookletInput};
 use orgfin_app::calendar::{self, Meeting};
 use orgfin_app::cash::{self, IncomeInput, OpeningInput, OpeningLine, TransferInput};
+use orgfin_app::documents::{self, InCharge};
 use orgfin_app::enrollment::{self, *};
 use orgfin_app::fines::{self, EventInput, FinesPayment, MarkInput};
 use orgfin_app::membership::{self, FileKind};
@@ -16,7 +17,7 @@ use orgfin_app::notes::{self, NoteInput, NotePayment};
 use orgfin_app::semesters::{self, *};
 use orgfin_app::settings::{self, AcademicYear, FundInput, Officer, SemesterInput};
 use orgfin_app::store::check_health;
-use orgfin_app::{backup, clearance, common as app_common, documents, overview, turnover};
+use orgfin_app::{backup, clearance, common as app_common, overview, statements, turnover};
 
 const DAY: &str = "2026-12-18";
 
@@ -575,6 +576,65 @@ fn roster() -> Vec<Officer> {
     .to_vec()
 }
 
+/// The old year had Alex Sample as Treasurer, and the new one has Noel Newcomer.
+fn papers_of_an_old_year_name_its_officers(a: &mut App, old: i64) {
+    let store = a.store.clone();
+    semesters::view(a.db(), Some(old)).unwrap();
+    let days = ("2026-08-10", DAY);
+    let scf = semesters::printing(a.db(), |c| {
+        let auditor = InCharge {
+            auditor: Some("Dana Checker".into()),
+            ..Default::default()
+        };
+        statements::issue(c, &store, "SCF", days, "2027-08-10", &auditor)
+    })
+    .unwrap();
+    let data: String = a
+        .db()
+        .query_row(
+            "SELECT data_json FROM document WHERE id = ?1",
+            [scf.document_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let d: serde_json::Value = serde_json::from_str(&data).unwrap();
+    let signs = |who: &str| d["signatories"][who]["name"].as_str().unwrap().to_owned();
+    assert_eq!(signs("prepared"), "Alex Sample");
+    assert_eq!(signs("approved"), "Cris Example");
+    assert_eq!(signs("noted"), "Prof. Eli Fixture");
+
+    // The member list is not stored, so its PDF is compared: another name for
+    // the old Treasurer changes it, and one for the new Treasurer does not.
+    let list = |a: &mut App| {
+        let mut pdf = Vec::new();
+        let undone = semesters::printing(a.db(), |c| {
+            membership::export(c, &store, None, FileKind::Pdf, "2027-08-10", |b| {
+                pdf = b.to_vec();
+                Err(app_common::rule("Only a look"))
+            })
+        });
+        refused(undone, "Only a look");
+        pdf
+    };
+    let rename = |a: &mut App, from: &str, to: &str| {
+        let sql =
+            "UPDATE officer SET full_name = ?2 WHERE role_key = 'treasurer' AND full_name = ?1";
+        let n = semesters::printing(a.db(), |c| Ok(c.execute(sql, [from, to])?)).unwrap();
+        assert_eq!(n, 1);
+    };
+    let before = list(a);
+    rename(a, "Noel Newcomer", "Someone Else");
+    assert!(list(a) == before, "the list names the new Treasurer");
+    rename(a, "Someone Else", "Noel Newcomer");
+    rename(a, "Alex Sample", "Another Person");
+    assert!(
+        list(a) != before,
+        "the list does not name the old Treasurer"
+    );
+    rename(a, "Another Person", "Alex Sample");
+    semesters::view(a.db(), None).unwrap();
+}
+
 #[test]
 fn new_officers_take_over() {
     let mut a = app();
@@ -621,8 +681,10 @@ fn new_officers_take_over() {
         }),
         "The drive is full",
     );
+    let first = semesters::list(a.db()).unwrap()[0].id;
     close(&mut a, &i);
     check_health(a.db()).unwrap();
+    papers_of_an_old_year_name_its_officers(&mut a, first);
 
     // All of it is in one restricted fund, and the money did not move.
     assert_eq!(a.balance("PREV_ADMIN"), (900_00, 900_00));

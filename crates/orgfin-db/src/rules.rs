@@ -4,7 +4,9 @@
 
 /// Splits `amount` across `weights` in proportion, rounding each share half
 /// up to the centavo. The last non-zero weight takes whatever is left, so
-/// the shares always sum to `amount` exactly. Zero weights get zero.
+/// the shares always sum to `amount` exactly. Zero weights get zero. A share
+/// is never below zero, nor above its weight unless `amount` is more than all
+/// the weights together.
 ///
 /// Returns `None` if the weights are empty, negative, or sum to zero.
 pub fn pro_rata(amount: i64, weights: &[i64]) -> Option<Vec<i64>> {
@@ -17,20 +19,41 @@ pub fn pro_rata(amount: i64, weights: &[i64]) -> Option<Vec<i64>> {
     }
     let last = weights.iter().rposition(|&w| w > 0)?;
     let mut out = vec![0i64; weights.len()];
-    let mut acc = 0i64;
+    // What is still to give, and the weights still to come.
+    let mut left = amount;
+    let mut rest = total;
     for (i, &w) in weights.iter().enumerate() {
         if w == 0 {
             continue;
         }
-        if i == last {
-            out[i] = amount - acc;
+        rest -= w;
+        let v = if i == last {
+            left
         } else {
             let v = div_round_half_up(amount as i128 * w as i128, total as i128) as i64;
-            out[i] = v;
-            acc += v;
-        }
+            let v = v.min(left);
+            // Enough that the weights to come can hold what is left.
+            if amount <= total {
+                v.max(left - rest)
+            } else {
+                v
+            }
+        };
+        out[i] = v;
+        left -= v;
     }
     Some(out)
+}
+
+/// The cash that comes back from an expense, split over its fund shares, given
+/// as (fund, share). Always in the order of the fund ids, so that the ledger
+/// and the papers give the odd centavo to the same fund.
+pub fn return_split(back: i64, shares: &[(i64, i64)]) -> Option<Vec<(i64, i64)>> {
+    let mut shares = shares.to_vec();
+    shares.sort_unstable();
+    let weights: Vec<i64> = shares.iter().map(|s| s.1).collect();
+    let split = pro_rata(back, &weights)?;
+    Some(shares.into_iter().map(|s| s.0).zip(split).collect())
 }
 
 /// `budget × bp / 10000`, half up. 10% is 1000 bp.
@@ -91,6 +114,52 @@ mod tests {
             pro_rata(600_00, &outstanding).unwrap(),
             outstanding.to_vec()
         );
+    }
+
+    /// The rule before 0.3.1, which could take the last share below zero.
+    fn unlimited(amount: i64, weights: &[i64]) -> Vec<i64> {
+        let total: i64 = weights.iter().sum();
+        let last = weights.iter().rposition(|&w| w > 0).unwrap();
+        let mut out: Vec<i64> = weights
+            .iter()
+            .map(|&w| div_round_half_up(amount as i128 * w as i128, total as i128) as i64)
+            .collect();
+        out[last] = amount - out[..last].iter().sum::<i64>();
+        out
+    }
+
+    #[test]
+    fn no_share_is_below_zero_or_above_what_it_is_owed() {
+        assert_eq!(pro_rata(2, &[1, 1, 1, 1]).unwrap(), [1, 1, 0, 0]);
+        // Three shares round down, and the last is owed only one centavo.
+        assert_eq!(pro_rata(4, &[3, 3, 3, 1]).unwrap().iter().sum::<i64>(), 4);
+        let mut fixed = 0;
+        for n in 0..7i64.pow(4) {
+            let weights = [n % 7, n / 7 % 7, n / 49 % 7, n / 343];
+            let total: i64 = weights.iter().sum();
+            if total == 0 {
+                continue;
+            }
+            // Income is split by percentages, so it can be above the weights.
+            for amount in 0..=2 * total {
+                let got = pro_rata(amount, &weights).unwrap();
+                let fits = |s: &[i64]| {
+                    s.iter()
+                        .zip(&weights)
+                        .all(|(&s, &w)| s >= 0 && (amount > total || s <= w))
+                };
+                assert_eq!(got.iter().sum::<i64>(), amount, "{amount} over {weights:?}");
+                assert!(fits(&got), "{amount} over {weights:?}: {got:?}");
+                // A split that was right stays as it was.
+                let old = unlimited(amount, &weights);
+                if fits(&old) {
+                    assert_eq!(got, old, "{amount} over {weights:?}");
+                } else {
+                    fixed += 1;
+                }
+            }
+        }
+        assert!(fixed > 0);
     }
 
     #[test]

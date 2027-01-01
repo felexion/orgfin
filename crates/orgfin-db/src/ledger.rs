@@ -490,6 +490,9 @@ fn check_reversal(tx: &Transaction, e: &NewEntry) -> Result<(), LedgerError> {
             "a reversal cannot itself be reversed; post the entry again",
         ));
     }
+    if kind == "semester_close" || kind == "turnover" {
+        return Err(rule("the end of a semester cannot be reversed"));
+    }
     let reversed: bool = tx.query_row(
         "SELECT EXISTS (SELECT 1 FROM journal_entry WHERE reverses_entry_id = ?1)",
         [orig],
